@@ -1,0 +1,106 @@
+<div class="page-container">
+
+  @if (isLoading() && escalations().length === 0) {
+    <div class="sr-empty-state">
+      <i class="pi pi-spin pi-spinner"></i>
+      <h3>Syncing dispatch paths...</h3>
+    </div>
+  }
+
+  @if (!isLoading() && escalations().length === 0) {
+    <div class="sr-empty-state empty-pad">
+      <i class="pi pi-check-circle alarm-cleared-icon"></i>
+      <h3>No Active Escalations</h3>
+      <p>All emergency tracking cycles and notification dispatches are reporting normal statuses.</p>
+    </div>
+  }
+
+  @if (escalations().length > 0) {
+    <div class="command-grid escalations-grid">
+      @for (e of displayEscalations(); track e.id) {
+        @if (e.isSkeleton) {
+          <div class="command-card skeleton-card">
+            <span class="skeleton-line skeleton-line-30"></span>
+            <span class="skeleton-line skeleton-line-70"></span>
+            <span class="skeleton-line skeleton-line-100-h30"></span>
+          </div>
+        } @else {
+          <div class="command-card escalations-card" [class.danger-state]="e.outcome === 'failed'">
+            
+            <!-- Card Header -->
+            <div class="card-header-row">
+              <div class="title-wrap">
+                <span class="pulse-dot-red"></span>
+                <h3 class="card-title-text">Distress: {{ e.alert?.triggerType || 'Automatic Timeout' }}</h3>
+              </div>
+              <span class="sr-badge apricot"><i class="pi pi-bolt"></i> Tier {{ e.session?.escalationLevel || 1 }}</span>
+            </div>
+
+            <!-- Card Split Info Grid -->
+            <div class="dossier-grid">
+              <!-- Traveling Citizen details -->
+              <div class="card-section-column">
+                <span class="section-col-label">Traveling Citizen</span>
+                <div class="avatar-name-row">
+                  <div class="avatar-round-sm">
+                    {{ (e.session?.user?.name || 'C').charAt(0) }}
+                  </div>
+                  <div>
+                    <div class="citizen-name">{{ e.session?.user?.name || 'Anonymous' }}</div>
+                    <div class="citizen-email">{{ e.session?.user?.email }}</div>
+                  </div>
+                </div>
+                <div class="hash-info">
+                  Session Hash: <code>{{ e.sessionId }}</code>
+                </div>
+              </div>
+
+              <!-- Dispatch Details -->
+              <div class="card-section-column">
+                <span class="section-col-label">Emergency Route Dispatch</span>
+                <div class="avatar-name-row">
+                  <div class="avatar-phone-icon">
+                    <i class="pi pi-phone"></i>
+                  </div>
+                  <div>
+                    <div class="citizen-name">{{ e.contact?.name || 'Primary Contact Loop' }}</div>
+                    <div class="citizen-email">{{ e.contact?.phone }}</div>
+                  </div>
+                </div>
+                <div class="outcome-status-col">
+                  <span class="sr-badge outcome-badge" [class.sage]="e.outcome === 'delivered' || e.outcome === 'responded'" [class.crimson]="e.outcome === 'failed'" [class.apricot]="e.outcome === 'pending'">
+                    Outcome: {{ e.outcome | uppercase }}
+                  </span>
+                  <span class="outcome-stamp">Stamp: {{ e.attemptedAt | date:'shortTime' }}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Pathway progression timeline visual -->
+            <div class="progress-section">
+              <span class="progress-label">Escalation Steps:</span>
+              <div class="timeline-bar">
+                <div class="timeline-step active">1</div>
+                <div class="timeline-connector" [class.completed]="(e.session?.escalationLevel || 1) >= 2"></div>
+                <div class="timeline-step" [class.active]="(e.session?.escalationLevel || 1) >= 2">2</div>
+                <div class="timeline-connector" [class.completed]="(e.session?.escalationLevel || 1) >= 3"></div>
+                <div class="timeline-step" [class.active]="(e.session?.escalationLevel || 1) >= 3">3</div>
+              </div>
+            </div>
+
+            <!-- Actions -->
+            <div class="actions-row">
+              <button (click)="forceEscalate(e.id)" class="sr-btn sr-btn-secondary action-btn-secondary" [disabled]="(e.session?.escalationLevel || 1) >= 3">
+                <i class="pi pi-angle-double-up"></i> Force Upgrade
+              </button>
+              <button (click)="resolveEscalation(e.id)" class="sr-btn sr-btn-sage action-btn-sage">
+                <i class="pi pi-check-circle"></i> Clear Alarm
+              </button>
+            </div>
+
+          </div>
+        }
+      }
+    </div>
+  }
+</div>

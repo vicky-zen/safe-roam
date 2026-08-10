@@ -1,0 +1,140 @@
+// Uses global page-container and header systems.
+
+.gov-card {
+  background-color: var(--surface-card);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--border-radius-lg);
+  padding: var(--spacing-lg);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+
+  .card-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-color);
+    margin: 0;
+    padding-bottom: var(--spacing-xs);
+    border-bottom: 1px solid var(--surface-border);
+  }
+}
+
+/* SafeRoam Table Styles */
+.sr-table {
+  width: 100%;
+}
+
+:host ::ng-deep {
+  .p-datatable {
+    .p-datatable-thead > tr > th {
+      background-color: var(--surface-card) !important;
+      color: var(--text-color-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      padding: var(--spacing-sm) var(--spacing-md);
+      border-bottom: 1px solid var(--surface-border);
+    }
+
+    .p-datatable-tbody > tr {
+      background-color: transparent;
+      color: var(--text-color);
+      border-bottom: 1px solid var(--surface-border);
+      transition: var(--transition-fast);
+
+      &:hover {
+        background-color: var(--surface-hover);
+      }
+
+      td {
+        padding: var(--spacing-sm) var(--spacing-md);
+        font-size: 13px;
+        vertical-align: middle;
+
+        .sub-text {
+          display: block;
+          font-size: 11px;
+          color: var(--text-color-muted);
+          margin-top: 2px;
+        }
+      }
+    }
+  }
+}
+
+.role-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  background-color: var(--surface-overlay);
+  border: 1px solid var(--surface-border);
+  border-radius: 4px;
+  font-family: monospace;
+  font-size: 11.5px;
+  color: var(--text-color-secondary);
+}
+
+.reason-text {
+  font-size: 13px;
+  color: var(--text-color-secondary);
+  max-width: 250px;
+  display: inline-block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.expire-time {
+  font-size: 12.5px;
+  color: var(--text-color-secondary);
+}
+
+/* Badges */
+.sr-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  border: 1px solid transparent;
+
+  &.warning {
+    background-color: var(--color-warning-bg);
+    color: var(--color-warning-text);
+    border-color: var(--color-warning-border);
+  }
+
+  &.success {
+    background-color: var(--color-success-bg);
+    color: var(--color-success-text);
+    border-color: var(--color-success-border);
+  }
+
+  &.danger {
+    background-color: var(--color-danger-bg);
+    color: var(--color-danger-text);
+    border-color: var(--color-danger-border);
+  }
+
+  &.gray {
+    background-color: var(--surface-hover);
+    color: var(--text-color-secondary);
+    border-color: var(--surface-border);
+  }
+}
+
+/* Action Controls */
+.action-buttons {
+  display: flex;
+  gap: var(--spacing-xs);
+}
+
+.completed-label {
+  font-size: 12px;
+  color: var(--text-color-muted);
+}
+
+// Buttons and Dialog layouts delegated to global primitives.

@@ -1,0 +1,660 @@
+/* Reusable UI Component Primitives - Clean Slate System */
+
+/* ─────────────────────────────────────────────────────────────
+   1. PAGE CONTAINERS
+   ───────────────────────────────────────────────────────────── */
+.page-container {
+  padding: 0;
+  max-width: var(--content-max-width);
+  margin: 0 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  width: 100%;
+  flex-grow: 1;
+
+  @media (max-width: 768px) {
+    padding: 0;
+  }
+}
+
+.table-scroll-container {
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: auto;
+  border-radius: var(--border-radius-md);
+
+  &::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: var(--surface-border);
+    border-radius: var(--border-radius-pill);
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   2. CARD SYSTEM
+   ───────────────────────────────────────────────────────────── */
+.sr-card {
+  background: var(--surface-card);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--border-radius-card); /* Rule: 24px */
+  padding: var(--spacing-lg);
+  transition: var(--transition-smooth);
+
+  &:hover {
+    box-shadow: var(--shadow-md);
+  }
+}
+
+.sr-card-sheet {
+  background: var(--surface-card);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--border-radius-sheet); /* Rule: 36px */
+  padding: var(--spacing-xl);
+  box-shadow: var(--shadow-sm);
+}
+
+.sr-card-inset {
+  background: var(--surface-inset);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--border-radius-lg); /* 12px for inner cards */
+  padding: var(--spacing-md);
+}
+
+.sr-card-metric {
+  background: var(--surface-card);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--border-radius-card);
+  padding: var(--spacing-md) var(--spacing-lg);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: var(--transition-smooth);
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   3. INPUT SYSTEM
+   ───────────────────────────────────────────────────────────── */
+.sr-input-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xxs);
+  width: 100%;
+}
+
+.sr-input {
+  background-color: var(--surface-card);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--border-radius-input); /* Rule: 14px for inputs */
+  padding: 0.75rem 1rem;
+  font-family: var(--font-body);
+  color: var(--text-color);
+  outline: none;
+  width: 100%;
+  transition: var(--transition-fast);
+
+  &:focus {
+    border-color: var(--primary-color);
+    background-color: var(--surface-ground);
+    box-shadow: 0 0 0 3px var(--primary-color-bg);
+    outline: none;
+  }
+
+  &::placeholder {
+    color: var(--text-color-muted);
+  }
+
+  &.sr-input-valid {
+    border-color: var(--color-success) !important;
+    background-color: var(--color-success-bg) !important;
+    &:focus { box-shadow: 0 0 0 3px var(--color-success-border) !important; }
+  }
+
+  &.sr-input-invalid {
+    border-color: var(--color-danger) !important;
+    background-color: var(--color-danger-bg) !important;
+    &:focus { box-shadow: 0 0 0 3px var(--color-danger-border) !important; }
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    background-color: var(--surface-hover);
+  }
+}
+
+.sr-input-helper {
+  font-size: 11px;
+  color: var(--text-color-secondary);
+  margin-top: 2px;
+}
+
+.sr-input-error {
+  font-size: 11px;
+  color: var(--color-danger-text);
+  margin-top: 2px;
+  font-weight: 500;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   4. BUTTON SYSTEM
+   ───────────────────────────────────────────────────────────── */
+.sr-btn {
+  background-color: var(--primary-color);
+  color: var(--primary-color-text);
+  border: 1px solid var(--primary-color);
+  border-radius: var(--border-radius-pill);
+  padding: 0.625rem 1.4rem;
+  font-family: var(--font-body);
+  font-weight: 500;
+  font-size: 13.5px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-xs);
+  transition: var(--transition-fast);
+  box-shadow: var(--shadow-sm);
+  white-space: nowrap;
+  text-decoration: none;
+
+  &:hover {
+    background-color: var(--primary-color-hover);
+    border-color: var(--primary-color-hover);
+    transform: translateY(-1px);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+  }
+
+  &:active {
+    transform: scale(0.98); /* Rule: scale(0.98) on active */
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none !important;
+    box-shadow: none !important;
+  }
+
+  /* ── Variants ── */
+  &.sr-btn-secondary {
+    background-color: var(--surface-card);
+    color: var(--text-color);
+    border: 1px solid var(--surface-border);
+    box-shadow: var(--shadow-sm);
+
+    &:hover {
+      background-color: var(--surface-hover);
+      border-color: var(--text-color-muted);
+    }
+  }
+
+  &.sr-btn-ghost {
+    background-color: transparent;
+    color: var(--text-color);
+    border: 1px solid transparent;
+    box-shadow: none;
+
+    &:hover {
+      background-color: var(--surface-hover);
+    }
+  }
+
+  &.sr-btn-outline {
+    background-color: transparent;
+    color: var(--text-color);
+    border: 1px solid var(--surface-border);
+    box-shadow: none;
+
+    &:hover {
+      background-color: var(--surface-hover);
+      border-color: var(--text-color-secondary);
+    }
+  }
+
+  &.sr-btn-sage, &.sr-btn-success {
+    background-color: var(--color-success);
+    color: #ffffff;
+    border-color: var(--color-success);
+    box-shadow: var(--shadow-sm);
+    &:hover {
+      background-color: var(--color-success-text);
+      border-color: var(--color-success-text);
+    }
+  }
+
+  &.sr-btn-danger {
+    background-color: var(--color-danger);
+    color: #ffffff;
+    border-color: var(--color-danger);
+    box-shadow: var(--shadow-sm);
+    &:hover {
+      background-color: var(--color-danger-text);
+      border-color: var(--color-danger-text);
+    }
+  }
+
+  &.sr-btn-warning {
+    background-color: var(--color-warning);
+    color: #ffffff;
+    border-color: var(--color-warning);
+    box-shadow: var(--shadow-sm);
+    &:hover { opacity: 0.85; }
+  }
+
+  /* ── Sizes ── */
+  &.sr-btn-sm {
+    padding: 0.35rem 0.875rem;
+    font-size: 12px;
+    height: 30px;
+  }
+
+  &.sr-btn-lg {
+    padding: 0.875rem 2rem;
+    font-size: 15px;
+    height: 48px;
+  }
+
+  &.sr-btn-icon {
+    padding: 0;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--border-radius-md);
+  }
+
+  &.sr-btn-icon.sr-btn-sm {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   5. BADGE SYSTEM (UNIFIED – replaces badge-stripe everywhere)
+   ───────────────────────────────────────────────────────────── */
+.sr-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--border-radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border: 1px solid transparent;
+  white-space: nowrap;
+
+  /* Semantic variants */
+  &.sr-badge-success, &.sage {
+    background: var(--color-success-bg);
+    color: var(--color-success-text);
+    border-color: var(--color-success-border);
+  }
+  &.sr-badge-warning, &.apricot {
+    background: var(--color-warning-bg);
+    color: var(--color-warning-text);
+    border-color: var(--color-warning-border);
+  }
+  &.sr-badge-danger, &.crimson {
+    background: var(--color-danger-bg);
+    color: var(--color-danger-text);
+    border-color: var(--color-danger-border);
+  }
+  &.sr-badge-info {
+    background: var(--color-info-bg);
+    color: var(--color-info-text);
+    border-color: var(--color-info-border);
+  }
+  &.sr-badge-primary {
+    background: var(--primary-color-bg);
+    color: var(--primary-color);
+    border-color: var(--primary-color-border);
+  }
+  &.sr-badge-accent {
+    background: var(--color-accent-bg);
+    color: var(--color-accent-text);
+    border-color: var(--color-accent-border);
+  }
+  &.sr-badge-neutral, &.graphite {
+    background: var(--surface-hover);
+    color: var(--text-color-secondary);
+    border-color: var(--surface-border);
+  }
+
+  /* Risk variants */
+  &.sr-badge-risk-safe {
+    background: var(--color-risk-safe-bg);
+    color: var(--color-risk-safe-text);
+  }
+  &.sr-badge-risk-low {
+    background: var(--color-risk-low-bg);
+    color: var(--color-risk-low-text);
+  }
+  &.sr-badge-risk-medium {
+    background: var(--color-risk-medium-bg);
+    color: var(--color-risk-medium-text);
+  }
+  &.sr-badge-risk-high {
+    background: var(--color-risk-high-bg);
+    color: var(--color-risk-high-text);
+  }
+  &.sr-badge-risk-critical {
+    background: var(--color-risk-critical-bg);
+    color: var(--color-risk-critical-text);
+  }
+
+  /* Dot indicator */
+  &.sr-badge-dot::before {
+    content: '';
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentColor;
+    flex-shrink: 0;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   6. STATUS DOT SYSTEM
+   ───────────────────────────────────────────────────────────── */
+.sr-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+  background: var(--text-color-muted);
+
+  &.sr-status-dot--live {
+    background: var(--color-success);
+    box-shadow: 0 0 0 0 var(--color-success);
+    animation: statusPulse 2s infinite;
+  }
+  &.sr-status-dot--idle {
+    background: var(--color-warning);
+  }
+  &.sr-status-dot--danger {
+    background: var(--color-danger);
+    box-shadow: 0 0 0 0 var(--color-danger);
+    animation: statusPulseDanger 1.6s infinite;
+  }
+  &.sr-status-dot--offline {
+    background: var(--text-color-muted);
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   7. ALERT BANNER SYSTEM
+   ───────────────────────────────────────────────────────────── */
+.sr-alert-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  padding: var(--spacing-md) var(--spacing-lg);
+  border-radius: var(--border-radius-lg);
+  border: 1px solid transparent;
+
+  .sr-alert-bar-left {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    flex: 1;
+    min-width: 0;
+  }
+
+  .sr-alert-bar-title {
+    font-size: 14px;
+    font-weight: 600;
+    margin: 0 0 2px 0;
+  }
+
+  .sr-alert-bar-text {
+    font-size: 13px;
+    margin: 0;
+    opacity: 0.85;
+  }
+
+  &.sr-alert-bar-danger {
+    background: var(--color-danger-bg);
+    border-color: var(--color-danger-border);
+    color: var(--color-danger-text);
+  }
+  &.sr-alert-bar-warning {
+    background: var(--color-warning-bg);
+    border-color: var(--color-warning-border);
+    color: var(--color-warning-text);
+  }
+  &.sr-alert-bar-success {
+    background: var(--color-success-bg);
+    border-color: var(--color-success-border);
+    color: var(--color-success-text);
+  }
+  &.sr-alert-bar-info {
+    background: var(--color-info-bg);
+    border-color: var(--color-info-border);
+    color: var(--color-info-text);
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   8. EMPTY STATES
+   ───────────────────────────────────────────────────────────── */
+.sr-empty-state {
+  text-align: center;
+  padding: var(--spacing-xxl) var(--spacing-lg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-sm);
+  color: var(--text-color-secondary);
+  border: 1px dashed var(--surface-border);
+  border-radius: var(--border-radius-lg);
+  background: var(--surface-card);
+
+  .sr-empty-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: var(--border-radius-md);
+    background: var(--surface-overlay);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: var(--spacing-xs);
+
+    i {
+      font-size: 20px;
+      color: var(--text-color-muted);
+    }
+  }
+
+  h3 {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text-color);
+    margin: 0;
+  }
+
+  p {
+    font-size: 13.5px;
+    max-width: 320px;
+    margin: 0 auto;
+    color: var(--text-color-secondary);
+    line-height: 1.5;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   9. TAB SWITCHER PRIMITIVES
+   ───────────────────────────────────────────────────────────── */
+.modal-tabs {
+  display: flex;
+  gap: var(--spacing-xs);
+  border-bottom: 1px solid var(--surface-border);
+  padding-bottom: 1px;
+  overflow-x: auto;
+
+  &::-webkit-scrollbar { height: 0; }
+}
+
+.tab-btn {
+  background: transparent;
+  border: none;
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-color-secondary);
+  padding: var(--spacing-xs) var(--spacing-md);
+  cursor: pointer;
+  position: relative;
+  transition: var(--transition-fast);
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  white-space: nowrap;
+  flex-shrink: 0;
+
+  &::after {
+    content: '';
+    position: absolute;
+    bottom: -1px;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: transparent;
+    transition: var(--transition-fast);
+    border-radius: 2px 2px 0 0;
+  }
+
+  &:hover { color: var(--text-color); }
+
+  &.active {
+    color: var(--text-color);
+    font-weight: 600;
+
+    &::after { background: var(--primary-color); }
+  }
+
+  .badge {
+    background-color: var(--color-warning-bg);
+    color: var(--color-warning-text);
+    border: 1px solid var(--color-warning-border);
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 5px;
+    border-radius: var(--border-radius-pill);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    min-width: 16px;
+    height: 16px;
+    transition: var(--transition-fast);
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   10. SKELETON LOADER SYSTEM
+   ───────────────────────────────────────────────────────────── */
+.sr-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--surface-overlay) 25%,
+    var(--surface-hover) 50%,
+    var(--surface-overlay) 75%
+  );
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.5s infinite ease-in-out;
+  border-radius: var(--border-radius-sm);
+  display: block;
+
+  &.sr-skeleton-circle { border-radius: 50%; }
+  &.sr-skeleton-pill { border-radius: var(--border-radius-pill); }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   11. DIALOG SHARED STYLES
+   ───────────────────────────────────────────────────────────── */
+.sr-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.sr-dialog-info {
+  font-size: 13.5px;
+  color: var(--text-color-secondary);
+  line-height: 1.5;
+  margin: 0;
+}
+
+.sr-dialog-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
+.sr-dialog-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-color-muted);
+}
+
+.sr-dialog-textarea {
+  min-height: 100px;
+  resize: vertical;
+}
+
+.sr-dialog-actions {
+  display: flex;
+  gap: var(--spacing-xs);
+  justify-content: flex-end;
+  margin-top: var(--spacing-xs);
+  padding-top: var(--spacing-md);
+  border-top: 1px solid var(--surface-border);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   12. LEGACY MAPPER – btn-stripe & alias mappings
+   ───────────────────────────────────────────────────────────── */
+.btn-stripe {
+  @extend .sr-btn;
+  
+  &.primary { /* base sr-btn style */ }
+  &.secondary { @extend .sr-btn-secondary; }
+  &.ghost { @extend .sr-btn-ghost; }
+  &.outline { @extend .sr-btn-outline; }
+  &.danger, &.danger-btn { @extend .sr-btn-danger; }
+  &.success, &.success-btn { @extend .sr-btn-sage; }
+  &.small { @extend .sr-btn-sm; }
+  &.large { @extend .sr-btn-lg; }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   13. LEGACY MAPPER – badge-stripe & alias mappings
+   ───────────────────────────────────────────────────────────── */
+.badge-stripe {
+  @extend .sr-badge;
+
+  &.warning { @extend .sr-badge-warning; }
+  &.gray, &.neutral { @extend .sr-badge-neutral; }
+  &.success { @extend .sr-badge-success; }
+  &.danger { @extend .sr-badge-danger; }
+}

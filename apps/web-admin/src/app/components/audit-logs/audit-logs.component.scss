@@ -1,0 +1,167 @@
+/* System Audit Logs Stylesheet - Clean Slate */
+
+@use '../../../styles/timeline';
+
+.empty-pad {
+  padding: var(--spacing-xxl) 0;
+}
+
+.logs-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  animation: fadeIn 300ms ease-out;
+}
+
+/* Skeletons */
+.skeleton-event {
+  pointer-events: none;
+  opacity: 0.65;
+}
+
+.skeleton-line {
+  background: var(--surface-overlay);
+  display: block;
+  border-radius: var(--border-radius-sm);
+  
+  &.skeleton-line-30 {
+    width: 30%;
+    height: 8px;
+    margin-bottom: 6px;
+  }
+  
+  &.skeleton-line-70 {
+    width: 70%;
+    height: 12px;
+  }
+}
+
+/* Event payload details */
+.log-content {
+  padding: var(--spacing-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.log-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--surface-border);
+  padding-bottom: 4px;
+}
+
+.log-timestamp {
+  font-size: 11px;
+  color: var(--text-color-muted);
+  font-weight: 600;
+}
+
+.dossier-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--spacing-md);
+
+  @media (max-width: 768px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.triage-grid-three {
+  grid-template-columns: repeat(3, 1fr) !important;
+
+  @media (max-width: 768px) {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.triage-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  label {
+    font-size: 11px;
+    text-transform: uppercase;
+    font-weight: 600;
+    color: var(--text-color-muted);
+  }
+
+  span {
+    font-weight: 600;
+    font-size: 13.5px;
+    color: var(--text-color);
+    word-break: break-all;
+  }
+
+  code {
+    font-family: monospace;
+    background: var(--surface-overlay);
+    padding: 2px 6px;
+    border-radius: var(--border-radius-sm);
+    font-size: 12px;
+    color: var(--text-color);
+  }
+}
+
+.daemon-code {
+  font-size: 11px;
+  font-weight: normal;
+  margin-left: 2px;
+}
+
+.screen-icon {
+  font-size: 12px;
+}
+
+/* Delta Inspect Panel */
+.audit-payload-details {
+  margin-top: 4px;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--border-radius-input); /* Rule: 14px for inputs/details */
+  background: var(--surface-overlay);
+  overflow: hidden;
+}
+
+.audit-payload-summary {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 12px;
+  cursor: pointer;
+  color: var(--text-color);
+  outline: none;
+}
+
+.audit-payload-pre {
+  padding: 12px;
+  font-family: monospace;
+  font-size: 12px;
+  background: var(--surface-card);
+  border-top: 1px solid var(--surface-border);
+  overflow-x: auto;
+  color: var(--text-color);
+  margin: 0;
+}
+
+/* Pagination */
+.logs-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: var(--spacing-md);
+  border-top: 1px solid var(--surface-border);
+  width: 100%;
+  max-width: 400px;
+}
+
+.pagination-btn {
+  padding: 6px 12px !important;
+  font-size: 12px !important;
+}
+
+.pagination-text {
+  font-size: 13px;
+  color: var(--text-color-secondary);
+  font-weight: 600;
+}

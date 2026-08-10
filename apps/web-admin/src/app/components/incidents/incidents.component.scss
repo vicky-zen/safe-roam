@@ -1,0 +1,227 @@
+.incidents-container {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  max-width: var(--content-max-width);
+  margin: 0 auto;
+  font-family: var(--font-body);
+  width: 100%;
+}
+
+.incidents-pillars {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--spacing-md);
+  margin-bottom: var(--spacing-sm);
+
+  .stat-pill {
+    background-color: var(--surface-card);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--border-radius-card);
+    padding: var(--spacing-md) var(--spacing-lg);
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xxs);
+    box-shadow: var(--shadow-sm);
+    transition: var(--transition-smooth);
+
+    &:hover {
+      box-shadow: var(--shadow-md);
+      transform: translateY(-1px);
+    }
+
+    .label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-color-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .value {
+      font-family: var(--font-heading);
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--text-color);
+      letter-spacing: -0.02em;
+      line-height: 1;
+
+      &.red-txt  { color: var(--color-danger-text);  }
+      &.blue-txt { color: var(--color-info-text);    }
+    }
+
+    &.danger-highlight {
+      border-left: 3px solid var(--color-danger);
+      background-color: var(--color-danger-bg);
+    }
+  }
+}
+
+.incidents-split-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--spacing-lg);
+
+  @media (max-width: 1024px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.incidents-col-6 {
+  display: flex;
+  flex-direction: column;
+}
+
+.incidents-card {
+  background-color: var(--surface-card);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--border-radius-card);
+  padding: var(--spacing-lg);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+
+  .card-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-color);
+    margin: 0;
+    padding-bottom: var(--spacing-sm);
+    border-bottom: 1px solid var(--surface-border);
+  }
+}
+
+.incident-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  max-height: 580px;
+  overflow-y: auto;
+  padding-right: var(--spacing-xs);
+}
+
+.incident-item-card {
+  background: var(--surface-overlay);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--border-radius-md);
+  padding: var(--spacing-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  transition: var(--transition-fast);
+
+  &:hover {
+    border-color: var(--surface-border);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .item-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .item-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-color);
+    margin: 0;
+  }
+
+  .item-desc {
+    font-size: 13px;
+    color: var(--text-color-secondary);
+    margin: 0;
+    line-height: 1.4;
+  }
+
+  .item-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: var(--spacing-xs);
+    padding-top: var(--spacing-xs);
+    border-top: 1px solid var(--surface-border);
+
+    .responders-label {
+      font-size: 11px;
+      color: var(--text-color-muted);
+    }
+  }
+}
+
+.status-indicator {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-color-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+
+  &::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: var(--text-color-muted);
+    display: inline-block;
+  }
+
+  &.active {
+    color: var(--color-danger-text);
+    
+    &::before {
+      background-color: var(--color-danger);
+    }
+  }
+}
+
+/* PrimeNG Table Overrides */
+:host ::ng-deep {
+  .p-datatable {
+    .p-datatable-thead > tr > th {
+      background-color: var(--surface-card) !important;
+      color: var(--text-color-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      padding: var(--spacing-sm) var(--spacing-md);
+      border-bottom: 1px solid var(--surface-border);
+    }
+
+    .p-datatable-tbody > tr {
+      background-color: transparent;
+      color: var(--text-color);
+      border-bottom: 1px solid var(--surface-border);
+      transition: var(--transition-fast);
+
+      &:hover {
+        background-color: var(--surface-hover);
+      }
+
+      &.sla-breached {
+        background-color: rgba(193, 123, 123, 0.05);
+        color: var(--color-danger-text);
+
+        &:hover {
+          background-color: rgba(193, 123, 123, 0.08);
+        }
+      }
+
+      td {
+        padding: var(--spacing-sm) var(--spacing-md);
+        font-size: 13px;
+        vertical-align: middle;
+
+        .ticket-user {
+          display: block;
+          font-size: 11px;
+          color: var(--text-color-muted);
+          margin-top: 2px;
+        }
+      }
+    }
+  }
+}

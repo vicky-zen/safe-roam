@@ -1,0 +1,270 @@
+// Uses global page-container and header systems.
+
+/* Template bar shortcuts */
+.template-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  flex-wrap: wrap;
+  padding: var(--spacing-sm) var(--spacing-md);
+  background-color: var(--surface-card);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--border-radius-md);
+  margin-bottom: var(--spacing-xs);
+
+  .template-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-color-secondary);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+}
+
+/* Workspace Layout Split */
+.exp-workspace {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  gap: var(--spacing-lg);
+
+  @media (max-width: 1024px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.exp-panel-left {
+  display: flex;
+  flex-direction: column;
+}
+
+.exp-panel-right {
+  display: flex;
+  flex-direction: column;
+  min-width: 0; /* Prevents flex items from breaking table overflow */
+}
+
+.exp-card {
+  background-color: var(--surface-card);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--border-radius-lg);
+  padding: var(--spacing-lg);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  height: 100%;
+  min-height: 520px;
+
+  .card-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-color);
+    margin: 0;
+    padding-bottom: var(--spacing-xs);
+    border-bottom: 1px solid var(--surface-border);
+  }
+}
+
+/* Builder controls */
+.builder-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+
+  .group-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-color-secondary);
+  }
+
+  &.border-top-divider {
+    padding-top: var(--spacing-md);
+    border-top: 1px solid var(--surface-border);
+  }
+}
+
+.columns-selector-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--spacing-xs);
+  max-height: 140px;
+  overflow-y: auto;
+  padding: var(--spacing-xxs);
+  border: 1px solid var(--surface-border);
+  background-color: var(--surface-overlay);
+  border-radius: var(--border-radius-md);
+
+  .column-chk-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    user-select: none;
+
+    input {
+      accent-color: var(--primary-color);
+      cursor: pointer;
+    }
+
+    code {
+      font-size: 11px;
+    }
+  }
+}
+
+.filter-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+
+  // .operator-select {
+  //   width: 80px;
+  // }
+}
+
+.execute-btn {
+  margin-top: var(--spacing-sm);
+  justify-content: center;
+  font-weight: 600;
+}
+
+/* Result panel header details */
+.results-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: var(--spacing-xs);
+  border-bottom: 1px solid var(--surface-border);
+
+  .results-meta {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-md);
+
+    .card-title {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .execution-stats {
+      font-size: 11.5px;
+      color: var(--text-color-muted);
+    }
+  }
+}
+
+.results-table-wrapper {
+  overflow-x: auto;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--border-radius-md);
+  background-color: var(--surface-overlay);
+  min-height: 380px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.empty-results-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-sm);
+  color: var(--text-color-muted);
+  flex-grow: 1;
+  text-align: center;
+  padding: var(--spacing-lg);
+
+  i {
+    font-size: 32px;
+    color: var(--color-info);
+  }
+  p {
+    font-size: 13px;
+    max-width: 320px;
+  }
+}
+
+/* Projection cells rendering */
+code {
+  font-family: monospace;
+  font-size: 12px;
+  color: var(--primary-color);
+  background-color: var(--surface-overlay);
+  border: 1px solid var(--surface-border);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.cell-data-text {
+  font-size: 13px;
+  color: var(--text-color);
+
+  .array-tag {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 700;
+    background-color: var(--surface-overlay);
+    border: 1px solid var(--surface-border);
+    padding: 1px 4px;
+    border-radius: 3px;
+    margin-right: 3px;
+  }
+
+  .boolean-true {
+    color: var(--color-success-text);
+    font-weight: 600;
+  }
+
+  .boolean-false {
+    color: var(--color-danger-text);
+    font-weight: 600;
+  }
+}
+
+.null-val {
+  font-size: 12px;
+  color: var(--text-color-muted);
+  font-style: italic;
+}
+
+/* SafeRoam Button Primitives */
+.sr-table {
+  width: 100%;
+}
+
+:host ::ng-deep {
+  .p-datatable {
+    .p-datatable-thead > tr > th {
+      background-color: var(--surface-card) !important;
+      color: var(--text-color-secondary);
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: var(--spacing-sm) var(--spacing-md);
+      border-bottom: 1px solid var(--surface-border);
+    }
+
+    .p-datatable-tbody > tr {
+      background-color: transparent;
+      color: var(--text-color);
+      border-bottom: 1px solid var(--surface-border);
+      transition: var(--transition-fast);
+
+      &:hover {
+        background-color: var(--surface-hover);
+      }
+
+      td {
+        padding: var(--spacing-sm) var(--spacing-md);
+        font-size: 13px;
+        vertical-align: middle;
+        word-break: break-all;
+      }
+    }
+  }
+}
+
+// Buttons layout delegated to global primitives.

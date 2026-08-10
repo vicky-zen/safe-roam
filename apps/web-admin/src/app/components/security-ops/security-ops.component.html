@@ -1,0 +1,99 @@
+<div class="page-container">
+
+  <!-- Highlights Dashboard Row -->
+  <div class="sec-pillars">
+    <div class="stat-pill danger-highlight">
+      <span class="label">Identified Threat IPs</span>
+      <span class="value red-txt">{{ threats().length }} detected</span>
+    </div>
+    <div class="stat-pill">
+      <span class="label">Perimeter Block Rate</span>
+      <span class="value">{{ threats() ? threats().filter(hasBlocked).length : 0 }} active blocks</span>
+    </div>
+    <div class="stat-pill">
+      <span class="label">Audit Trail Events</span>
+      <span class="value blue-txt">{{ events().length }} events</span>
+    </div>
+  </div>
+
+  <!-- Layout Split Grid -->
+  <div class="sec-split-layout">
+    
+    <!-- Left Column: Security Event Log -->
+    <div class="sec-col-6">
+      <div class="sec-card">
+        <h3 class="card-title">Live Security Event Logging</h3>
+        
+        <div class="event-timeline">
+          <div class="event-item" *ngFor="let ev of events()">
+            <div class="event-header">
+              <span class="sr-badge" [class.warning]="ev.severity === 'high' || ev.severity === 'critical'" [class.gray]="ev.severity !== 'high' && ev.severity !== 'critical'">
+                {{ ev.severity | uppercase }}
+              </span>
+              <span class="event-time">{{ ev.timestamp | date:'mediumTime' }}</span>
+            </div>
+            <div class="event-body">
+              <strong>{{ ev.eventType }}</strong>
+              <p class="event-desc">{{ ev.description }}</p>
+              <div class="event-meta">
+                <span>IP: <code>{{ ev.ipAddress }}</code></span>
+                <span *ngIf="ev.userAgent">Client: {{ ev.userAgent | slice:0:30 }}...</span>
+              </div>
+            </div>
+          </div>
+          <div class="empty-feed" *ngIf="!events().length">
+            <i class="pi pi-check-circle"></i>
+            <p>No anomalous security events detected within routing logs.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Column: Threat Intelligence Blacklist -->
+    <div class="sec-col-6">
+      <div class="sec-card">
+        <h3 class="card-title">Edge Threat Intel & Firewall Rules</h3>
+
+        <div class="table-scroll-container">
+          <p-table [value]="threats()" [loading]="isLoading()" responsiveLayout="scroll" class="sr-table">
+            <ng-template pTemplate="header">
+              <tr>
+                <th>IP Source</th>
+                <th>Threat Context</th>
+                <th>Attempt Count</th>
+                <th>Status</th>
+                <th>Perimeter Actions</th>
+              </tr>
+            </ng-template>
+            <ng-template pTemplate="body" let-item>
+              <tr>
+                <td>
+                  <code>{{ item.ipAddress }}</code>
+                  <span class="country-text">{{ item.country }}</span>
+                </td>
+                <td>
+                  <span class="threat-reason">{{ item.reason }}</span>
+                </td>
+                <td>{{ item.attemptCount }}</td>
+                <td>
+                  <span class="sr-badge" [class.warning]="item.status === 'active'" [class.gray]="item.status === 'blocked'">
+                    {{ item.status | uppercase }}
+                  </span>
+                </td>
+                <td>
+                  <button *ngIf="item.status !== 'blocked'" (click)="blockIp(item.ipAddress)" class="sr-btn danger-btn small">
+                    <i class="pi pi-ban"></i> Null-Route
+                  </button>
+                  <button *ngIf="item.status === 'blocked'" (click)="unblockIp(item.ipAddress)" class="sr-btn secondary small">
+                    <i class="pi pi-refresh"></i> Whitelist
+                  </button>
+                </td>
+              </tr>
+            </ng-template>
+          </p-table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>

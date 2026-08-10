@@ -1,0 +1,50 @@
+<!-- Mobile Floating Toggle Button -->
+<button class="mobile-toggle-btn" (click)="toggleMobileMenu()" type="button" aria-label="Toggle Navigation Menu">
+  <i [class]="isMobileMenuOpen() ? 'pi pi-times' : 'pi pi-bars'"></i>
+</button>
+
+<!-- Backdrop Blur Overlay -->
+@if (isMobileMenuOpen()) {
+  <div class="sidebar-backdrop" (click)="closeMobileMenu()"></div>
+}
+
+<aside class="sidebar" 
+       [class.collapsed]="sidebarService.isCollapsed()" 
+       [class.open]="isMobileMenuOpen()" 
+       role="navigation" 
+       aria-label="Main Navigation">
+  
+  <!-- Sidebar Header (Toggles collapse state on click) -->
+  <div class="sidebar-header" (click)="toggleSidebarCollapse()" role="button" tabindex="0" (keydown.enter)="toggleSidebarCollapse()" aria-label="Toggle sidebar menu">
+    <div class="logo-area">
+      <div class="logo-icon-wrap">
+        <i class="pi pi-shield"></i>
+      </div>
+      <span class="logo-text" *ngIf="!sidebarService.isCollapsed()">SafeRoam</span>
+    </div>
+  </div>
+
+  <!-- Sidebar Menu Stream -->
+  <nav class="sidebar-menu">
+    <ul class="menu-list">
+      @for (item of menuItems(); track item.label) {
+        <li>
+          <a [routerLink]="item.route" 
+             routerLinkActive="active"
+             class="menu-link" 
+             [attr.data-title]="sidebarService.isCollapsed() ? item.title : ''" 
+             (click)="closeMobileMenu()" 
+             [attr.aria-label]="item.ariaLabel">
+            <span class="link-content">
+              <i [class]="item.icon + ' menu-icon'"></i>
+              <span class="menu-label" *ngIf="!sidebarService.isCollapsed()">{{ item.label }}</span>
+            </span>
+          </a>
+        </li>
+      }
+    </ul>
+  </nav>
+
+
+
+</aside>

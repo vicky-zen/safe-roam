@@ -1,0 +1,127 @@
+<header class="page-header" role="banner">
+  
+  <!-- Left Side: Breadcrumb trail & Title description -->
+  <div class="header-left">
+
+    <!-- Title & Subtitle Badge -->
+    <div class="title-row">
+      <h1>{{ title }}</h1>
+      <span *ngIf="badgeText" class="sr-badge title-badge" [class]="badgeClass">{{ badgeText }}</span>
+    </div>
+    <p class="description-text" *ngIf="description">{{ description }}</p>
+  </div>
+
+  <!-- Right Side: Search chip, Actions, Theme, Notifications, User Profile -->
+  <div class="header-right">
+
+    <!-- Global command search toggle trigger -->
+    <button class="search-hint-chip"
+            type="button"
+            aria-label="Open global search (Ctrl+K)"
+            (click)="openCommandBar()">
+      <i class="pi pi-search search-hint-icon"></i>
+      <span class="search-hint-label">Search</span>
+      <span class="search-hint-kbd">
+        <kbd>⌘</kbd><kbd>K</kbd>
+      </span>
+    </button>
+
+    <!-- Page Actions Slot (Buttons) -->
+    <div class="header-actions">
+      <ng-content select="[actions]"></ng-content>
+    </div>
+
+    <div class="divider-line"></div>
+
+    <!-- Visual theme switch trigger -->
+    <button class="topbar-icon-btn theme-switcher" 
+            (click)="toggleTheme()" 
+            type="button" 
+            [title]="isDarkMode() ? 'Switch to Light Theme' : 'Switch to Dark Theme'">
+      <i class="pi" [class.pi-sun]="isDarkMode()" [class.pi-moon]="!isDarkMode()"></i>
+    </button>
+
+    <!-- System Notifications Center -->
+    <div class="notifications-widget">
+      <button class="topbar-icon-btn notifications-trigger" 
+              (click)="toggleNotifications($event)" 
+              type="button" 
+              [title]="'Notifications (' + unreadCount() + ' unread)'"
+              [attr.aria-expanded]="isNotificationsOpen()">
+        <i class="pi pi-bell"></i>
+        <span class="unread-indicator-badge" *ngIf="unreadCount() > 0"></span>
+      </button>
+
+      @if (isNotificationsOpen()) {
+        <div class="notifications-dropdown-backdrop" (click)="isNotificationsOpen.set(false)"></div>
+        <div class="notifications-dropdown-menu" (click)="$event.stopPropagation()" role="menu">
+          <div class="dropdown-header">
+            <h3>Operations Feed</h3>
+            <button (click)="markAllRead()" class="mark-read-btn" *ngIf="unreadCount() > 0" type="button">
+              Clear Unread
+            </button>
+          </div>
+          
+          <div class="dropdown-divider"></div>
+          
+          <div class="dropdown-items-list">
+            @for (notif of notifications(); track notif.id) {
+              <div class="notification-item" [class.unread]="notif.unread">
+                <div class="notif-header">
+                  <span class="notif-title">{{ notif.title }}</span>
+                  <span class="notif-time">{{ notif.time }}</span>
+                </div>
+                <p class="notif-desc">{{ notif.desc }}</p>
+              </div>
+            }
+          </div>
+          
+          <div class="dropdown-divider"></div>
+          
+          <div class="dropdown-footer">
+            <a routerLink="/alerts" (click)="isNotificationsOpen.set(false)" class="view-all-link">
+              Open Alerts Console <i class="pi pi-arrow-right"></i>
+            </a>
+          </div>
+        </div>
+      }
+    </div>
+
+    <!-- Active User Profile widget -->
+    @if (showProfile) {
+      <div class="profile-widget" [style.z-index]="'var(--z-index-profile-container)'">
+        <button class="profile-trigger-btn"
+                (click)="toggleProfileMenu($event)"
+                [attr.aria-expanded]="isProfileMenuOpen()"
+                aria-label="Toggle user profile settings panel"
+                title="Profile Details">
+          <div class="trigger-avatar">{{ displayUser().name.charAt(0) }}</div>
+          <span class="trigger-name">{{ displayUser().name }}</span>
+          <i class="pi pi-chevron-down trigger-arrow" [class.rotated]="isProfileMenuOpen()"></i>
+        </button>
+
+        @if (isProfileMenuOpen()) {
+          <div class="profile-dropdown-backdrop" (click)="closeProfileMenu($event)"></div>
+          <div class="profile-dropdown-menu"
+               role="menu"
+               aria-label="User profile menu"
+               (click)="$event.stopPropagation()">
+            <div class="dropdown-profile-header">
+              <div class="dropdown-avatar">{{ displayUser().name.charAt(0) }}</div>
+              <div class="dropdown-profile-info">
+                <div class="name">{{ displayUser().name }}</div>
+                <div class="role">{{ displayUser().role }}</div>
+              </div>
+            </div>
+
+
+            <button class="dropdown-menu-item logout" role="menuitem" (click)="onLogout(); closeProfileMenu($event)" type="button">
+              <i class="pi pi-sign-out"></i>
+              <span>Sign Out</span>
+            </button>
+          </div>
+        }
+      </div>
+    }
+  </div>
+</header>

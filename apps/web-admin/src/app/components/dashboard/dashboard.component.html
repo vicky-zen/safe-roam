@@ -1,0 +1,401 @@
+<div class="page-container">
+
+  <!-- Toolbar Row -->
+  <div class="filters-row mb-md">
+
+    <!-- Critical Distress Alert Bar -->
+    <div class="live-threat-broadcast-container">
+      @if (!isLoading() && stats().activeSos > 0) {
+        <div class="live-threat-broadcast">
+          <div class="broadcast-left-wrap">
+            <span class="broadcast-pulse broadcast-pulse-dot"></span>
+            <div>
+              <h3 class="broadcast-title">Critical Safety Alert Broadcast</h3>
+              <p class="broadcast-text">
+                System is monitoring <strong>{{ stats().activeSos }}</strong> active distress event(s) requiring emergency
+                response.
+              </p>
+            </div>
+          </div>
+          <button class="sr-btn sr-btn-danger sr-btn-sm" routerLink="/alerts">
+            Triage Alerts <i class="pi pi-arrow-right"></i>
+          </button>
+        </div>
+      }
+    </div>
+
+    <div class="stats-container">
+
+      @if (!isLoading()) {
+        <!-- System Status Bar -->
+        <div class="status-overview-row">
+          <div class="status-indicator-group">
+            <span class="status-label">Network Status:</span>
+            <div class="status-item">
+              <span class="sr-status-dot sr-status-dot--live"></span>
+              <span>API Gateway</span>
+            </div>
+            <div class="status-item">
+              <span class="sr-status-dot sr-status-dot--live"></span>
+              <span>Workers</span>
+            </div>
+            <div class="status-item">
+              <span class="sr-status-dot sr-status-dot--live"></span>
+              <span>Citadel DB</span>
+            </div>
+            <div class="status-item">
+              <span class="sr-status-dot sr-status-dot--live"></span>
+              <span>Triage Queue</span>
+            </div>
+          </div>
+        </div>
+      }
+
+      <div class="date-picker-wrap">
+        <button [class.active]="dateRange() === '24h'" (click)="changeRange('24h')" type="button">24h</button>
+        <button [class.active]="dateRange() === '7d'" (click)="changeRange('7d')" type="button">7d</button>
+        <button [class.active]="dateRange() === '30d'" (click)="changeRange('30d')" type="button">30d</button>
+        <button [class.active]="dateRange() === 'custom'" (click)="changeRange('custom')" type="button">Custom</button>
+
+        <div class="filter-divider"></div>
+
+        <button class="export-btn" (click)="exportReport('pdf')" type="button" aria-label="Export PDF report">
+          <i class="pi pi-download"></i> PDF
+        </button>
+        <button class="export-btn" (click)="exportReport('excel')" type="button" aria-label="Export CSV report">
+          <i class="pi pi-file-excel"></i> CSV
+        </button>
+      </div>
+    </div>
+  </div>
+
+  @if (isLoading()) {
+  <!-- Skeleton Pillars Grid -->
+  <div class="executive-pillars">
+    <div class="pillar-card" *ngFor="let i of [1,2,3,4]">
+      <div class="pillar-header"
+        style="margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;">
+        <p-skeleton width="60%" height="14px"></p-skeleton>
+        <p-skeleton shape="circle" size="28px"></p-skeleton>
+      </div>
+      <p-skeleton width="45%" height="34px" style="margin-bottom: 8px;"></p-skeleton>
+      <p-skeleton width="100%" height="34px" style="margin-bottom: 8px;"></p-skeleton>
+      <p-skeleton width="70%" height="14px"></p-skeleton>
+    </div>
+  </div>
+
+  <!-- Skeleton Split Grid -->
+  <div class="dashboard-split-grid" style="margin-top: 24px;">
+    <div class="split-col-8">
+      <div class="dashboard-card">
+        <p-skeleton width="40%" height="20px" style="margin-bottom: 16px;"></p-skeleton>
+        <p-skeleton width="100%" height="280px"></p-skeleton>
+      </div>
+    </div>
+    <div class="split-col-4">
+      <div class="dashboard-card">
+        <p-skeleton width="50%" height="20px" style="margin-bottom: 16px;"></p-skeleton>
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+          <div *ngFor="let j of [1,2,3]" style="display: flex; justify-content: space-between; align-items: center;">
+            <div style="display: flex; gap: 8px; align-items: center; width: 80%;">
+              <p-skeleton shape="circle" size="32px"></p-skeleton>
+              <div style="flex-grow: 1;">
+                <p-skeleton width="60%" height="13px" style="margin-bottom: 4px;"></p-skeleton>
+                <p-skeleton width="40%" height="11px"></p-skeleton>
+              </div>
+            </div>
+            <p-skeleton width="60px" height="24px"></p-skeleton>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  }
+
+  @if (!isLoading()) {
+
+  <!-- Four Pillars KPI Grid -->
+  <div class="executive-pillars">
+
+    <!-- Pillar 1: User Engagement -->
+    <div class="pillar-card pillar-blue">
+      <div class="pillar-header">
+        <span class="pillar-label">User Engagement</span>
+        <i class="pi pi-users pillar-icon blue"></i>
+      </div>
+      <div class="pillar-value">{{ stats().totalUsers }}</div>
+
+      <div class="pillar-sparkline">
+        <svg class="sparkline-svg" viewBox="0 0 100 30" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="blue-gradient" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--color-info)" />
+              <stop offset="100%" stop-color="transparent" />
+            </linearGradient>
+          </defs>
+          <path d="M 0 25 Q 15 20, 30 15 T 60 10 T 90 20 T 100 5" fill="none" stroke="var(--color-info)"
+            stroke-width="1.5" />
+          <path d="M 0 25 Q 15 20, 30 15 T 60 10 T 90 20 T 100 5 L 100 30 L 0 30 Z" fill="url(#blue-gradient)"
+            opacity="0.12" />
+        </svg>
+      </div>
+
+      <div class="pillar-sub">
+        <span class="growth-label positive"><i class="pi pi-arrow-up-right"></i> {{ stats().growthRate }}%</span>
+        <span class="sub-text">Active: <strong>{{ stats().activeUsers }}</strong></span>
+      </div>
+    </div>
+
+    <!-- Pillar 2: Distress Alerts -->
+    <div class="pillar-card pillar-red" [class.sos-active]="stats().activeSos > 0">
+      <div class="pillar-header">
+        <span class="pillar-label">Distress Alerts</span>
+        <i class="pi pi-bell pillar-icon red"></i>
+      </div>
+      <div class="pillar-value" [class.red-txt]="stats().activeSos > 0">{{ stats().activeSos }}</div>
+
+      <div class="pillar-sparkline">
+        <svg class="sparkline-svg" viewBox="0 0 100 30" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="red-gradient" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--color-danger)" />
+              <stop offset="100%" stop-color="transparent" />
+            </linearGradient>
+          </defs>
+          <path d="M 0 10 Q 15 15, 30 5 T 60 25 T 90 12 T 100 20" fill="none" stroke="var(--color-danger)"
+            stroke-width="1.5" />
+          <path d="M 0 10 Q 15 15, 30 5 T 60 25 T 90 12 T 100 20 L 100 30 L 0 30 Z" fill="url(#red-gradient)"
+            opacity="0.12" />
+        </svg>
+      </div>
+
+      <div class="pillar-sub">
+        <span class="sub-text">Open Incidents: <strong>{{ stats().openIncidents }}</strong></span>
+      </div>
+    </div>
+
+    <!-- Pillar 3: API Gateway -->
+    <div class="pillar-card pillar-green">
+      <div class="pillar-header">
+        <span class="pillar-label">API Gateway</span>
+        <i class="pi pi-server pillar-icon green"></i>
+      </div>
+      <div class="pillar-value">{{ stats().apiTraffic | number }}</div>
+
+      <div class="pillar-sparkline">
+        <svg class="sparkline-svg" viewBox="0 0 100 30" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="green-gradient" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--color-success)" />
+              <stop offset="100%" stop-color="transparent" />
+            </linearGradient>
+          </defs>
+          <path d="M 0 20 Q 20 10, 40 25 T 80 5 T 100 15" fill="none" stroke="var(--color-success)"
+            stroke-width="1.5" />
+          <path d="M 0 20 Q 20 10, 40 25 T 80 5 T 100 15 L 100 30 L 0 30 Z" fill="url(#green-gradient)"
+            opacity="0.12" />
+        </svg>
+      </div>
+
+      <div class="pillar-sub">
+        <span class="growth-label negative">{{ stats().errorRatePct }}% err</span>
+        <span class="sub-text">Status: <strong>{{ stats().queueHealth }}</strong></span>
+      </div>
+    </div>
+
+    <!-- Pillar 4: Trips & Geofences -->
+    <div class="pillar-card pillar-orange">
+      <div class="pillar-header">
+        <span class="pillar-label">Trips &amp; Geofences</span>
+        <i class="pi pi-map pillar-icon orange"></i>
+      </div>
+      <div class="pillar-value">{{ stats().tripsToday }}</div>
+
+      <div class="pillar-sparkline">
+        <svg class="sparkline-svg" viewBox="0 0 100 30" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="orange-gradient" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--color-risk-high)" />
+              <stop offset="100%" stop-color="transparent" />
+            </linearGradient>
+          </defs>
+          <path d="M 0 15 Q 25 25, 50 10 T 100 5" fill="none" stroke="var(--color-risk-high)" stroke-width="1.5" />
+          <path d="M 0 15 Q 25 25, 50 10 T 100 5 L 100 30 L 0 30 Z" fill="url(#orange-gradient)" opacity="0.12" />
+        </svg>
+      </div>
+
+      <div class="pillar-sub">
+        <span class="sub-text">High Risk Zones: <strong>{{ stats().highRiskAreaCount }}</strong></span>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Charts + Right Panel Split -->
+  <div class="dashboard-split-grid">
+
+    <!-- Left: Charts & Activity -->
+    <div class="split-col-8">
+
+      <!-- Trends Chart -->
+      <div class="dashboard-card">
+        <div class="card-header-row">
+          <div>
+            <h3 class="card-title">Registration Trends &amp; Traffic Volume</h3>
+            <p class="card-subtitle">User growth and API request volume over selected period</p>
+          </div>
+        </div>
+        <div class="chart-container">
+          <canvas #trendsChart></canvas>
+        </div>
+      </div>
+
+      <!-- Live Activity Log -->
+      <div class="dashboard-card">
+        <div class="card-header-row">
+          <h3 class="card-title">Live Activity Log</h3>
+          <span class="sr-badge sr-badge-success sr-badge-dot">Live</span>
+        </div>
+        <div class="activity-log-list">
+          @for (act of recentActivities(); track act.text) {
+          <div class="activity-log-item" [class]="act.type">
+            <div class="activity-icon-wrap" [class]="act.type">
+              <i [class]="act.icon"></i>
+            </div>
+            <div class="activity-details">
+              <span class="activity-text">{{ act.text }}</span>
+              <span class="activity-time">{{ act.time }}</span>
+            </div>
+          </div>
+          }
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Right: Actions + Queues -->
+    <div class="split-col-4">
+
+      <!-- Quick Actions -->
+      <div class="dashboard-card">
+        <h3 class="card-title">Quick Actions</h3>
+        <div class="quick-actions-grid">
+          <a routerLink="/alerts" class="action-tile">
+            <i class="pi pi-bell text-red"></i>
+            <span>SOS Alerts</span>
+          </a>
+          <a routerLink="/operations-live" class="action-tile">
+            <i class="pi pi-globe text-blue"></i>
+            <span>Live Ops</span>
+          </a>
+          <a routerLink="/feature-flags" class="action-tile">
+            <i class="pi pi-sliders-h text-orange"></i>
+            <span>Feature Flags</span>
+          </a>
+          <a routerLink="/data-explorer" class="action-tile">
+            <i class="pi pi-database text-green"></i>
+            <span>SQL Explorer</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Dispatch Queue -->
+      <div class="dashboard-card">
+        <div class="card-header-row">
+          <h3 class="card-title">Dispatch Queue</h3>
+          <a routerLink="/alerts" class="sr-link">View All <i class="pi pi-arrow-right"></i></a>
+        </div>
+
+        <div class="ticker-list">
+          @if (recentAlerts().length > 0) {
+          @for (alert of recentAlerts(); track alert.id) {
+          <div class="ticker-item">
+            <div class="ticker-item-meta">
+              <div class="avatar-circle">
+                {{ (alert.user?.name || 'C').charAt(0) }}
+              </div>
+              <div>
+                <div class="ticker-item-text">{{ alert.user?.name || 'Anonymous Citizen' }}</div>
+                <div class="ticker-item-sub">
+                  <i class="pi pi-bolt text-red"></i> {{ alert.triggerType | titlecase }} • {{ alert.createdAt |
+                  date:'shortTime' }}
+                </div>
+              </div>
+            </div>
+            <div>
+              @if (alert.status === 'active') {
+              <button (click)="resolveAlert(alert.id)" class="sr-btn sr-btn-danger sr-btn-sm">Clear</button>
+              } @else {
+              <span class="sr-badge sr-badge-neutral">Resolved</span>
+              }
+            </div>
+          </div>
+          }
+          } @else {
+          <div class="empty-feed">
+            <i class="pi pi-shield"></i>
+            <p>No active anomalies or user alarms.</p>
+          </div>
+          }
+        </div>
+      </div>
+
+      <!-- Geofence Moderation -->
+      <div class="dashboard-card">
+        <div class="card-header-row">
+          <h3 class="card-title">Geofence Moderation</h3>
+          <a routerLink="/zones" class="sr-link">View All <i class="pi pi-arrow-right"></i></a>
+        </div>
+
+        <div class="mod-list">
+          @if (pendingZones().length > 0) {
+          @for (zone of pendingZones(); track zone.id) {
+          <div class="mod-card">
+            <div class="mod-header">
+              <div>
+                <span class="sr-badge sr-badge-warning">{{ zone.category }}</span>
+                <h4 class="mod-title">{{ zone.title || 'Unlabeled Threat' }}</h4>
+              </div>
+              <span class="mod-votes"><i class="pi pi-thumbs-up"></i> {{ zone.voteCount }}</span>
+            </div>
+            <p class="mod-desc">{{ zone.description }}</p>
+            <div class="mod-actions">
+              <button (click)="verifyZone(zone.id, 'verified')" class="sr-btn sr-btn-success sr-btn-sm">Verify</button>
+              <button (click)="verifyZone(zone.id, 'rejected')"
+                class="sr-btn sr-btn-secondary sr-btn-sm">Reject</button>
+            </div>
+          </div>
+          }
+          } @else {
+          <div class="empty-feed">
+            <i class="pi pi-check-circle"></i>
+            <p>Moderation queue is clean.</p>
+          </div>
+          }
+        </div>
+      </div>
+
+    </div>
+  </div>
+  }
+
+  <!-- Resolution Dialogue -->
+  <p-dialog [(visible)]="isResolveDialogOpen" [modal]="true" header="Triage Clearance Form"
+    [style]="{ width: '480px', 'max-width': '95vw' }" [draggable]="false" [resizable]="false" [closable]="true">
+    <div class="sr-dialog-body">
+      <p class="sr-dialog-info">
+        Input verification notes explaining physical safety checks and clearance verification.
+      </p>
+      <div class="sr-dialog-form-group">
+        <label for="resolutionNoteInput" class="sr-dialog-label">Audit Clearance Description</label>
+        <textarea id="resolutionNoteInput" [ngModel]="resolutionNote()" (ngModelChange)="resolutionNote.set($event)"
+          placeholder="e.g. Spoke to citizen via phone loop. Confirmed accidental trigger. Clearance verified." required
+          class="sr-input sr-dialog-textarea"></textarea>
+      </div>
+      <div class="sr-dialog-actions">
+        <button (click)="isResolveDialogOpen.set(false)" class="sr-btn sr-btn-secondary">Cancel</button>
+        <button (click)="confirmResolve()" class="sr-btn sr-btn-danger">Resolve Distress</button>
+      </div>
+    </div>
+  </p-dialog>
+</div>

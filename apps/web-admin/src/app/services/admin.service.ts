@@ -1,0 +1,432 @@
+import { Injectable, signal, computed } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable, tap } from 'rxjs';
+
+export interface Admin {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+}
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  isSuspended: boolean;
+  suspensionReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TravelSession {
+  id: string;
+  userId: string;
+  status: 'active' | 'completed' | 'sos' | 'expired';
+  startedAt: string;
+  endedAt: string | null;
+  durationMinutes: number;
+  escalationLevel?: number;
+  user?: User;
+}
+
+export interface Alert {
+  id: string;
+  userId: string;
+  sessionId: string;
+  status: 'active' | 'resolved';
+  triggerType: string;
+  resolvedAt: string | null;
+  resolutionNote: string | null;
+  createdAt: string;
+  user?: User;
+  session?: TravelSession;
+}
+
+export interface UnsafeZone {
+  id: string;
+  reportedById: string | null;
+  lat: string;
+  lng: string;
+  radiusMeters: number;
+  title: string | null;
+  description: string | null;
+  category: string;
+  voteCount: number;
+  isActive: boolean;
+  verificationStatus: 'pending' | 'verified' | 'rejected';
+  createdAt: string;
+}
+
+export interface EscalationLog {
+  id: string;
+  sessionId: string;
+  alertId: string;
+  attemptedAt: string;
+  outcome: 'pending' | 'delivered' | 'responded' | 'failed';
+  session?: TravelSession;
+  alert?: Alert;
+  contact?: any;
+}
+
+@Injectable({
+  providedIn: 'root'
+})
+export class AdminService {
+  private readonly tokenKey = 'sr_admin_token';
+  private readonly adminKey = 'sr_admin_info';
+
+  // Signals for state management
+  private readonly _token = signal<string | null>(null);
+  private readonly _admin = signal<Admin | null>(null);
+
+  readonly token = computed(() => this._token());
+  readonly admin = computed(() => this._admin());
+  readonly isAuthenticated = computed(() => !!this._token());
+
+  constructor(private http: HttpClient) {
+    // Load from sessionStorage to survive page reloads safely (no localStorage used)
+    const savedToken = sessionStorage.getItem(this.tokenKey);
+    const savedAdmin = sessionStorage.getItem(this.adminKey);
+    if (savedToken && savedAdmin) {
+      this._token.set(savedToken);
+      this._admin.set(JSON.parse(savedAdmin));
+    }
+  }
+
+  getToken(): string | null {
+    return this._token();
+  }
+
+  login(credentials: any): Observable<any> {
+    return this.http.post<any>('/api/admin/login', credentials).pipe(
+      tap(res => {
+        if (res.success && res.data?.accessToken) {
+          this._token.set(res.data.accessToken);
+          this._admin.set(res.data.admin);
+          sessionStorage.setItem(this.tokenKey, res.data.accessToken);
+          sessionStorage.setItem(this.adminKey, JSON.stringify(res.data.admin));
+        }
+      })
+    );
+  }
+
+  logout(): void {
+    this._token.set(null);
+    this._admin.set(null);
+    sessionStorage.removeItem(this.tokenKey);
+    sessionStorage.removeItem(this.adminKey);
+  }
+
+  forgotPassword(email: string): Observable<any> {
+    return this.http.post<any>('/api/admin/forgot-password', { email });
+  }
+
+  getDashboardStats(): Observable<any> {
+    return this.http.get<any>('/api/admin/dashboard/stats');
+  }
+
+  getDashboardRecentAlerts(): Observable<any> {
+    return this.http.get<any>('/api/admin/dashboard/recent-alerts');
+  }
+
+  getDashboardPendingModeration(): Observable<any> {
+    return this.http.get<any>('/api/admin/dashboard/pending-moderation');
+  }
+
+  getDashboard(): Observable<any> {
+    return this.http.get<any>('/api/admin/dashboard');
+  }
+
+  getHealth(): Observable<any> {
+    return this.http.get<any>('/api/admin/health');
+  }
+
+  getAnalytics(): Observable<any> {
+    return this.http.get<any>('/api/admin/analytics');
+  }
+
+  // User Endpoints
+  getUsers(params: { page?: number; limit?: number; search?: string; suspended?: string }): Observable<any> {
+    return this.http.get<any>('/api/admin/users', { params: params as any });
+  }
+
+  getUserDetails(id: string): Observable<any> {
+    return this.http.get<any>(`/api/admin/users/${id}`);
+  }
+
+  getUserJourneys(id: string): Observable<any> {
+    return this.http.get<any>(`/api/admin/users/${id}/journeys`);
+  }
+
+  getUserAlerts(id: string): Observable<any> {
+    return this.http.get<any>(`/api/admin/users/${id}/alerts`);
+  }
+
+  getUserContacts(id: string): Observable<any> {
+    return this.http.get<any>(`/api/admin/users/${id}/contacts`);
+  }
+
+  getUserZoneReports(id: string): Observable<any> {
+    return this.http.get<any>(`/api/admin/users/${id}/zone-reports`);
+  }
+
+  getUserEvidence(id: string): Observable<any> {
+    return this.http.get<any>(`/api/admin/users/${id}/evidence`);
+  }
+
+  updateUser(id: string, data: any): Observable<any> {
+    return this.http.put<any>(`/api/admin/users/${id}`, data);
+  }
+
+  suspendUser(id: string, suspend: boolean, reason?: string): Observable<any> {
+    return this.http.put<any>(`/api/admin/users/${id}/suspend`, { suspend, reason });
+  }
+
+  deleteUser(id: string): Observable<any> {
+    return this.http.delete<any>(`/api/admin/users/${id}`);
+  }
+
+  exportUsers(): Observable<any> {
+    return this.http.get<any>('/api/admin/users/export');
+  }
+
+  // Journey Endpoints
+  getJourneys(params: { page?: number; limit?: number }): Observable<any> {
+    return this.http.get<any>('/api/admin/journeys', { params: params as any });
+  }
+
+  endJourney(id: string): Observable<any> {
+    return this.http.post<any>(`/api/admin/journeys/${id}/end`, {});
+  }
+
+  // Alert Endpoints
+  getAlerts(params: { page?: number; limit?: number }): Observable<any> {
+    return this.http.get<any>('/api/admin/alerts', { params: params as any });
+  }
+
+  resolveAlert(id: string, note?: string): Observable<any> {
+    return this.http.put<any>(`/api/admin/alerts/${id}/resolve`, { note });
+  }
+
+  // Zone Endpoints
+  getZones(): Observable<any> {
+    return this.http.get<any>('/api/admin/zones');
+  }
+
+  verifyZone(id: string, status: 'verified' | 'rejected'): Observable<any> {
+    return this.http.put<any>(`/api/admin/zones/${id}/verify`, { status });
+  }
+
+  deleteZone(id: string): Observable<any> {
+    return this.http.delete<any>(`/api/admin/zones/${id}`);
+  }
+
+  // Escalation Endpoints
+  getActiveEscalations(): Observable<any> {
+    return this.http.get<any>('/api/admin/escalations/active');
+  }
+
+  forceEscalate(id: string): Observable<any> {
+    return this.http.post<any>(`/api/admin/escalations/${id}/escalate`, {});
+  }
+
+  resolveEscalation(id: string): Observable<any> {
+    return this.http.post<any>(`/api/admin/escalations/${id}/resolve`, {});
+  }
+
+  // Audit Logs Endpoints
+  getAuditLogs(params: { page?: number; limit?: number }): Observable<any> {
+    return this.http.get<any>('/api/admin/audit-logs', { params: params as any });
+  }
+
+  // ── Admin Evolution Endpoints ─────────────────────────────────
+
+  getLiveOperations(): Observable<any> {
+    return this.http.get<any>('/api/admin/operations/live');
+  }
+
+  getUserIntelligence(id: string): Observable<any> {
+    return this.http.get<any>(`/api/admin/users/${id}/intelligence`);
+  }
+
+  getRiskDashboard(): Observable<any> {
+    return this.http.get<any>('/api/admin/risk/dashboard');
+  }
+
+  getRiskEntities(): Observable<any> {
+    return this.http.get<any>('/api/admin/risk/entities');
+  }
+
+  getHighRiskUsers(): Observable<any> {
+    return this.http.get<any>('/api/admin/risk/high-risk-users');
+  }
+
+  createFraudCase(data: any): Observable<any> {
+    return this.http.post<any>('/api/admin/fraud/cases', data);
+  }
+
+  getFraudCases(params: { page?: number; limit?: number }): Observable<any> {
+    return this.http.get<any>('/api/admin/fraud/cases', { params: params as any });
+  }
+
+  patchFraudCase(id: string, data: any): Observable<any> {
+    return this.http.patch<any>(`/api/admin/fraud/cases/${id}`, data);
+  }
+
+  getSupportTickets(params: { page?: number; limit?: number }): Observable<any> {
+    return this.http.get<any>('/api/admin/support/tickets', { params: params as any });
+  }
+
+  createSupportTicket(data: any): Observable<any> {
+    return this.http.post<any>('/api/admin/support/tickets', data);
+  }
+
+  patchSupportTicket(id: string, data: any): Observable<any> {
+    return this.http.patch<any>(`/api/admin/support/tickets/${id}`, data);
+  }
+
+  getIncidents(params: { page?: number; limit?: number }): Observable<any> {
+    return this.http.get<any>('/api/admin/incidents', { params: params as any });
+  }
+
+  createIncident(data: any): Observable<any> {
+    return this.http.post<any>('/api/admin/incidents', data);
+  }
+
+  patchIncident(id: string, data: any): Observable<any> {
+    return this.http.patch<any>(`/api/admin/incidents/${id}`, data);
+  }
+
+  getAuditLogsExpanded(params: { page?: number; limit?: number; adminId?: string; action?: string; target?: string }): Observable<any> {
+    return this.http.get<any>('/api/admin/audit', { params: params as any });
+  }
+
+  getFeatureFlags(params: { page?: number; limit?: number }): Observable<any> {
+    return this.http.get<any>('/api/admin/feature-flags', { params: params as any });
+  }
+
+  createFeatureFlag(data: any): Observable<any> {
+    return this.http.post<any>('/api/admin/feature-flags', data);
+  }
+
+  patchFeatureFlag(id: string, data: any): Observable<any> {
+    return this.http.patch<any>(`/api/admin/feature-flags/${id}`, data);
+  }
+
+  getCampaigns(params: { page?: number; limit?: number }): Observable<any> {
+    return this.http.get<any>('/api/admin/campaigns', { params: params as any });
+  }
+
+  createCampaign(data: any): Observable<any> {
+    return this.http.post<any>('/api/admin/campaigns', data);
+  }
+
+  getCampaignAnalytics(id: string): Observable<any> {
+    return this.http.get<any>(`/api/admin/campaigns/${id}/analytics`);
+  }
+
+  getAccessGrants(params: { page?: number; limit?: number }): Observable<any> {
+    return this.http.get<any>('/api/admin/governance/grants', { params: params as any });
+  }
+
+  createAccessGrant(data: any): Observable<any> {
+    return this.http.post<any>('/api/admin/governance/grants', data);
+  }
+
+  patchAccessGrant(id: string, data: any): Observable<any> {
+    return this.http.patch<any>(`/api/admin/governance/grants/${id}`, data);
+  }
+
+  executeExplorerQuery(data: any): Observable<any> {
+    return this.http.post<any>('/api/admin/reports/query', data);
+  }
+
+  getAutomations(params: { page?: number; limit?: number }): Observable<any> {
+    return this.http.get<any>('/api/admin/automations', { params: params as any });
+  }
+
+  createAutomation(data: any): Observable<any> {
+    return this.http.post<any>('/api/admin/automations', data);
+  }
+
+  patchAutomation(id: string, data: any): Observable<any> {
+    return this.http.patch<any>(`/api/admin/automations/${id}`, data);
+  }
+
+  getSecurityEvents(): Observable<any> {
+    return this.http.get<any>('/api/admin/security/events');
+  }
+
+  getSecurityThreats(): Observable<any> {
+    return this.http.get<any>('/api/admin/security/threats');
+  }
+
+  queryAiCopilot(query: string): Observable<any> {
+    return this.http.post<any>('/api/admin/copilot/query', { query });
+  }
+
+  // ── Webhook Management ──────────────────────────────────────────
+
+  getWebhookEvents(): Observable<any> {
+    return this.http.get<any>('/api/admin/webhooks/events');
+  }
+
+  getWebhookStats(): Observable<any> {
+    return this.http.get<any>('/api/admin/webhooks/stats');
+  }
+
+  getWebhooks(): Observable<any> {
+    return this.http.get<any>('/api/admin/webhooks');
+  }
+
+  getWebhook(id: string): Observable<any> {
+    return this.http.get<any>(`/api/admin/webhooks/${id}`);
+  }
+
+  createWebhook(data: {
+    name: string;
+    url: string;
+    events: string[];
+    method?: string;
+    timeoutSeconds?: number;
+    maxRetries?: number;
+    headers?: Record<string, string>;
+    signPayload?: boolean;
+  }): Observable<any> {
+    return this.http.post<any>('/api/admin/webhooks', data);
+  }
+
+  updateWebhook(id: string, data: any): Observable<any> {
+    return this.http.patch<any>(`/api/admin/webhooks/${id}`, data);
+  }
+
+  deleteWebhook(id: string): Observable<any> {
+    return this.http.delete<any>(`/api/admin/webhooks/${id}`);
+  }
+
+  testWebhook(id: string): Observable<any> {
+    return this.http.post<any>(`/api/admin/webhooks/${id}/test`, {});
+  }
+
+  regenerateWebhookSecret(id: string): Observable<any> {
+    return this.http.post<any>(`/api/admin/webhooks/${id}/regenerate-secret`, {});
+  }
+
+  toggleWebhook(id: string): Observable<any> {
+    return this.http.patch<any>(`/api/admin/webhooks/${id}/toggle`, {});
+  }
+
+  disableWebhook(id: string): Observable<any> {
+    return this.http.post<any>(`/api/admin/webhooks/${id}/disable`, {});
+  }
+
+  enableWebhook(id: string): Observable<any> {
+    return this.http.post<any>(`/api/admin/webhooks/${id}/enable`, {});
+  }
+
+  getWebhookDeliveries(id: string, params?: { page?: number; limit?: number }): Observable<any> {
+    return this.http.get<any>(`/api/admin/webhooks/${id}/deliveries`, { params: params as any });
+  }
+}

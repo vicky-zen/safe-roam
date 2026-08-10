@@ -1,0 +1,451 @@
+<div class="page-container">
+
+  <!-- Dossier Split Workspace Layout -->
+  <div class="dossier-layout">
+
+    <!-- ── Left Column: Search & Citizen Feed ── -->
+    <div class="dossier-sidebar">
+
+      <!-- Search + Filter Panel -->
+      <div class="search-control-card">
+        <div class="dossier-search-bar">
+          <input
+            type="text"
+            [(ngModel)]="searchQuery"
+            (keyup.enter)="onSearch()"
+            placeholder="Search name, email, phone…"
+            class="sr-input search-bar-input"
+            aria-label="Search citizens"
+          />
+          <button (click)="onSearch()" class="sr-btn search-bar-btn" aria-label="Run search">
+            <i class="pi pi-search"></i>
+          </button>
+        </div>
+
+        <div class="filter-row">
+          <span class="filter-label">Standing</span>
+          <select [ngModel]="suspendedFilter()" (change)="onFilterChange($event)" class="filter-select" aria-label="Filter by account standing">
+            @for (opt of filterOptions; track opt.value) {
+              <option [value]="opt.value">{{ opt.label }}</option>
+            }
+          </select>
+        </div>
+      </div>
+
+      <!-- Citizen List -->
+      <div class="dossier-list">
+        @for (u of displayUsers(); track u.id) {
+          @if (u.isSkeleton) {
+            <div class="dossier-citizen-card skeleton-citizen-card">
+              <div class="avatar skeleton-avatar"></div>
+              <div class="info">
+                <span class="skeleton-line skeleton-line-name"></span>
+                <span class="skeleton-line skeleton-line-email"></span>
+              </div>
+            </div>
+          } @else {
+            <div
+              class="dossier-citizen-card"
+              [class.selected]="selectedUser()?.id === u.id"
+              (click)="openDetails(u)"
+              role="button"
+              [attr.aria-label]="'Open dossier for ' + u.name"
+            >
+              <div class="avatar">{{ u.name.charAt(0) }}</div>
+              <div class="info">
+                <span class="name">{{ u.name }}</span>
+                <span class="email">{{ u.email }}</span>
+              </div>
+              <span
+                class="status-dot"
+                [class.suspended]="u.isSuspended"
+                [class.active]="!u.isSuspended"
+                [title]="u.isSuspended ? 'Suspended Account' : 'Active Account'"
+              ></span>
+            </div>
+          }
+        }
+
+        <!-- Pagination -->
+        @if (totalUsers() > limit()) {
+          <div class="dossier-pagination">
+            <button
+              [disabled]="page() === 1"
+              (click)="changePage(page() - 1)"
+              class="sr-btn sr-btn-secondary pagination-btn"
+            >
+              <i class="pi pi-chevron-left"></i> Prev
+            </button>
+            <span class="pagination-text">{{ page() }} / {{ Math.ceil(totalUsers() / limit()) }}</span>
+            <button
+              [disabled]="page() * limit() >= totalUsers()"
+              (click)="changePage(page() + 1)"
+              class="sr-btn sr-btn-secondary pagination-btn"
+            >
+              Next <i class="pi pi-chevron-right"></i>
+            </button>
+          </div>
+        }
+      </div>
+
+    </div>
+
+    <!-- ── Right Column: Dossier Detail Sheet ── -->
+    <div class="dossier-details-panel">
+      @if (selectedUser(); as user) {
+
+        <!-- Dossier Header -->
+        <div class="dossier-header">
+          <div class="dossier-avatar-title-wrap">
+            <div class="dossier-avatar">{{ user.name.charAt(0) }}</div>
+            <div>
+              <h2 class="dossier-name">{{ user.name }}</h2>
+              <p class="dossier-ref">
+                Citizen Ref: <code>{{ user.id }}</code>
+              </p>
+            </div>
+          </div>
+
+          <div class="dossier-header-actions">
+            <span
+              class="sr-badge"
+              [class.sr-badge-danger]="user.isSuspended"
+              [class.sr-badge-success]="!user.isSuspended"
+            >
+              {{ user.isSuspended ? 'Suspended' : 'Active' }}
+            </span>
+            <button
+              (click)="toggleSuspension(user)"
+              class="sr-btn action-btn"
+              [class.sr-btn-danger]="!user.isSuspended"
+              [class.sr-btn-sage]="user.isSuspended"
+            >
+              {{ user.isSuspended ? 'Unsuspend' : 'Suspend' }}
+            </button>
+            <button (click)="deleteUser(user)" class="sr-btn sr-btn-secondary action-btn delete-btn">
+              <i class="pi pi-trash"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tab Switcher -->
+        <div class="modal-tabs dossier-tabs">
+          <button (click)="switchTab('profile')"  [class.active]="activeTab() === 'profile'"  class="tab-btn">
+            <i class="pi pi-id-card"></i> Profile
+          </button>
+          <button (click)="switchTab('journeys')" [class.active]="activeTab() === 'journeys'" class="tab-btn">
+            <i class="pi pi-map"></i> Travel Logs
+          </button>
+          <button (click)="switchTab('alerts')"   [class.active]="activeTab() === 'alerts'"   class="tab-btn">
+            <i class="pi pi-bell"></i> Distress Logs
+          </button>
+          <button (click)="switchTab('contacts')" [class.active]="activeTab() === 'contacts'" class="tab-btn">
+            <i class="pi pi-users"></i> Contacts
+          </button>
+          <button (click)="switchTab('zones')"    [class.active]="activeTab() === 'zones'"    class="tab-btn">
+            <i class="pi pi-map-marker"></i> Danger Reports
+          </button>
+          <button (click)="switchTab('evidence')" [class.active]="activeTab() === 'evidence'" class="tab-btn">
+            <i class="pi pi-folder"></i> Evidence
+          </button>
+        </div>
+
+        <!-- Tab Content Viewport -->
+        <div class="dossier-tab-viewport">
+          @if (isLoadingTab()) {
+            <div style="display: flex; flex-direction: column; gap: 14px; padding: 8px 0;">
+              <p-skeleton width="28%" height="22px" style="margin-bottom: 4px;"></p-skeleton>
+              <div style="display: flex; flex-direction: column; gap: 10px;">
+                <div *ngFor="let k of [1,2,3,4]" style="display: flex; justify-content: space-between; align-items: center; padding: 12px; border: 1px solid var(--surface-border); border-radius: var(--border-radius-md); background: var(--surface-card);">
+                  <div style="display: flex; flex-direction: column; gap: 4px; width: 60%;">
+                    <p-skeleton width="70%" height="15px"></p-skeleton>
+                    <p-skeleton width="45%" height="12px"></p-skeleton>
+                  </div>
+                  <p-skeleton width="80px" height="24px"></p-skeleton>
+                </div>
+              </div>
+            </div>
+          } @else {
+
+            <!-- Tab 1: Security Profile -->
+            @if (activeTab() === 'profile') {
+              <div class="profile-tab-content">
+                <div class="dossier-grid">
+                  <div class="param-card">
+                    <span class="param-label">Email Address</span>
+                    <strong class="param-value">{{ user.email }}</strong>
+                  </div>
+                  <div class="param-card">
+                    <span class="param-label">Phone Number</span>
+                    <strong class="param-value">{{ user.phone || 'Not configured' }}</strong>
+                  </div>
+                  <div class="param-card">
+                    <span class="param-label">Account Standing</span>
+                    <span class="sr-badge param-badge" [class.crimson]="user.isSuspended" [class.sage]="!user.isSuspended">
+                      {{ user.isSuspended ? 'SUSPENDED' : 'ACTIVE' }}
+                    </span>
+                  </div>
+                  <div class="param-card">
+                    <span class="param-label">Registration Date</span>
+                    <strong class="param-value">{{ user.createdAt | date:'mediumDate' }}</strong>
+                  </div>
+                </div>
+
+                @if (user.isSuspended && user.suspensionReason) {
+                  <div class="suspension-note-box">
+                    <span class="suspension-note-label">Suspension Reason</span>
+                    <p class="suspension-note-text">"{{ user.suspensionReason }}"</p>
+                  </div>
+                }
+
+                <!-- Telemetry Stats -->
+                @if (selectedUserStats(); as stats) {
+                  <div class="dossier-section">
+                    <div class="section-title">Telemetry Records</div>
+                    <div class="telemetry-grid-row">
+                      <div class="telemetry-stat-tile">
+                        <div class="stat-tile-value">{{ stats.totalJourneys }}</div>
+                        <div class="stat-tile-label">Journeys</div>
+                      </div>
+                      <div class="telemetry-stat-tile">
+                        <div class="stat-tile-value crimson-txt">{{ stats.totalAlerts }}</div>
+                        <div class="stat-tile-label">Alerts</div>
+                      </div>
+                      <div class="telemetry-stat-tile">
+                        <div class="stat-tile-value apricot-txt">{{ stats.totalZoneReports }}</div>
+                        <div class="stat-tile-label">Reports</div>
+                      </div>
+                      <div class="telemetry-stat-tile">
+                        <div class="stat-tile-value sage-txt">{{ stats.totalEvidence }}</div>
+                        <div class="stat-tile-label">Evidence</div>
+                      </div>
+                    </div>
+                  </div>
+                }
+
+                <!-- Admin Overrides -->
+                <div class="dossier-section">
+                  <div class="section-title">Administrative Overrides</div>
+                  @if (!isEditMode()) {
+                    <button (click)="isEditMode.set(true)" class="sr-btn sr-btn-secondary edit-params-btn">
+                      <i class="pi pi-pencil"></i> Edit Citizen
+                    </button>
+                  } @else {
+                    <div class="edit-form-container">
+                      <div class="dossier-grid">
+                        <div class="triage-field">
+                          <label for="overrideNameInput">Full Name</label>
+                          <input id="overrideNameInput" type="text" [ngModel]="editName()" (ngModelChange)="editName.set($event)" class="sr-input edit-input-field" />
+                        </div>
+                        <div class="triage-field">
+                          <label for="overrideEmailInput">Email Address</label>
+                          <input id="overrideEmailInput" type="email" [ngModel]="editEmail()" (ngModelChange)="editEmail.set($event)" class="sr-input edit-input-field" />
+                        </div>
+                        <div class="triage-field grid-span-2">
+                          <label for="overridePhoneInput">Phone Number</label>
+                          <input id="overridePhoneInput" type="text" [ngModel]="editPhone()" (ngModelChange)="editPhone.set($event)" class="sr-input edit-input-field" />
+                        </div>
+                      </div>
+                      <div class="edit-form-actions">
+                        <button (click)="isEditMode.set(false)" class="sr-btn sr-btn-secondary edit-btn">Cancel</button>
+                        <button (click)="saveProfileOverride()" class="sr-btn sr-btn-sage edit-btn">Save Override</button>
+                      </div>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+
+            <!-- Tab 2: Travel Logs -->
+            @if (activeTab() === 'journeys') {
+              <div class="telemetry-timeline timeline-tab-content">
+                @if (userJourneys().length > 0) {
+                  @for (j of userJourneys(); track j.id) {
+                    <div class="timeline-event">
+                      <span class="timeline-dot"
+                        [class.sage]="j.status === 'completed'"
+                        [class.crimson]="j.status === 'sos'"
+                        [class.apricot]="j.status === 'expired'"
+                        [class.graphite]="j.status === 'active'"
+                      ></span>
+                      <div class="timeline-content">
+                        <div class="time">{{ j.startedAt | date:'medium' }}</div>
+                        <div class="description">
+                          Travel session: <strong>{{ j.status | uppercase }}</strong> — {{ j.durationMinutes }} min
+                          @if (j.endedAt) { · Closed {{ j.endedAt | date:'shortTime' }} }
+                        </div>
+                      </div>
+                    </div>
+                  }
+                } @else {
+                  <div class="sr-empty-state tab-empty-state">
+                    <i class="pi pi-map"></i>
+                    <h3>No travel records</h3>
+                    <p>This citizen has not logged any travel sessions under tracking guard.</p>
+                  </div>
+                }
+              </div>
+            }
+
+            <!-- Tab 3: Distress Logs -->
+            @if (activeTab() === 'alerts') {
+              <div class="telemetry-timeline timeline-tab-content">
+                @if (userAlerts().length > 0) {
+                  @for (a of userAlerts(); track a.id) {
+                    <div class="timeline-event">
+                      <span class="timeline-dot"
+                        [class.crimson]="a.status === 'active'"
+                        [class.sage]="a.status === 'resolved'"
+                      ></span>
+                      <div class="timeline-content">
+                        <div class="time">{{ a.createdAt | date:'medium' }}</div>
+                        <div class="description">
+                          <strong>{{ a.triggerType | uppercase }} SOS</strong>
+                          <span class="sr-badge" [class.sr-badge-danger]="a.status === 'active'" [class.sr-badge-success]="a.status === 'resolved'">
+                            {{ a.status | uppercase }}
+                          </span>
+                          @if (a.status === 'resolved') {
+                            <div class="timeline-resolved-note">
+                              Resolved {{ a.resolvedAt | date:'short' }} — "{{ a.resolutionNote }}"
+                            </div>
+                          }
+                        </div>
+                      </div>
+                    </div>
+                  }
+                } @else {
+                  <div class="sr-empty-state tab-empty-state">
+                    <i class="pi pi-bell"></i>
+                    <h3>All clear</h3>
+                    <p>No distress signals or anomaly triggers logged for this citizen.</p>
+                  </div>
+                }
+              </div>
+            }
+
+            <!-- Tab 4: Trusted Contacts -->
+            @if (activeTab() === 'contacts') {
+              <div class="list-tab-content">
+                @if (userContacts().length > 0) {
+                  @for (contact of userContacts(); track contact.id) {
+                    <div class="contact-card">
+                      <div>
+                        <div class="contact-name">{{ contact.name }}</div>
+                        <div class="contact-details">{{ contact.phone || 'No phone' }} · {{ contact.email || 'No email' }}</div>
+                      </div>
+                      <span class="sr-badge sage">Priority {{ contact.priority }}</span>
+                    </div>
+                  }
+                } @else {
+                  <div class="sr-empty-state tab-empty-state">
+                    <i class="pi pi-users"></i>
+                    <h3>No contacts configured</h3>
+                    <p>Citizen has not registered any emergency contacts in their profile.</p>
+                  </div>
+                }
+              </div>
+            }
+
+            <!-- Tab 5: Danger Reports -->
+            @if (activeTab() === 'zones') {
+              <div class="list-tab-content">
+                @if (userZones().length > 0) {
+                  @for (z of userZones(); track z.id) {
+                    <div class="user-zone-card">
+                      <div class="zone-card-header">
+                        <strong class="zone-card-title">{{ z.title || 'Unlabeled Danger Point' }}</strong>
+                        <span class="sr-badge"
+                          [class.sage]="z.verificationStatus === 'verified'"
+                          [class.crimson]="z.verificationStatus === 'rejected'"
+                          [class.apricot]="z.verificationStatus === 'pending'"
+                        >{{ z.verificationStatus | uppercase }}</span>
+                      </div>
+                      <p class="zone-card-desc">{{ z.description }}</p>
+                      <div class="zone-card-meta">
+                        {{ z.category }} · {{ z.radiusMeters }}m radius · {{ z.voteCount }} votes
+                      </div>
+                    </div>
+                  }
+                } @else {
+                  <div class="sr-empty-state tab-empty-state">
+                    <i class="pi pi-map-marker"></i>
+                    <h3>No zone reports</h3>
+                    <p>This citizen has not submitted any safety geofence reports.</p>
+                  </div>
+                }
+              </div>
+            }
+
+            <!-- Tab 6: Evidence Files -->
+            @if (activeTab() === 'evidence') {
+              <div class="list-tab-content">
+                @if (userEvidence().length > 0) {
+                  @for (ev of userEvidence(); track ev.id) {
+                    <div class="evidence-card">
+                      <div>
+                        <div class="evidence-filename">{{ ev.fileName || 'evidence_attachment.mp3' }}</div>
+                        <div class="evidence-details">
+                          {{ ev.fileType || 'Audio' }} · {{ ev.fileSize || 'N/A' }} · {{ ev.createdAt | date:'short' }}
+                        </div>
+                      </div>
+                      <a [href]="ev.fileUrl" target="_blank" class="sr-btn sr-btn-secondary evidence-action-btn">
+                        <i class="pi pi-external-link"></i> View
+                      </a>
+                    </div>
+                  }
+                } @else {
+                  <div class="sr-empty-state tab-empty-state">
+                    <i class="pi pi-shield"></i>
+                    <h3>No evidence uploaded</h3>
+                    <p>No recordings or location tracks are stored for this profile.</p>
+                  </div>
+                }
+              </div>
+            }
+
+          }
+        </div>
+
+      } @else {
+        <div class="sr-empty-state dossier-empty-state">
+          <i class="pi pi-inbox"></i>
+          <h3>No citizen selected</h3>
+          <p>Select a citizen profile from the list to view their security dossier.</p>
+        </div>
+      }
+    </div>
+
+  </div>
+
+  <!-- Suspension Dialog -->
+  <p-dialog
+    [(visible)]="isSuspendDialogOpen"
+    [modal]="true"
+    header="Suspend Account"
+    [style]="{ width: '480px', 'max-width': '95vw' }"
+    [draggable]="false"
+    [resizable]="false"
+    [closable]="true"
+  >
+    <div class="sr-dialog-body">
+      <p class="sr-dialog-info">
+        Provide a reason for suspending this account. The user will be restricted from starting active travel sessions.
+      </p>
+      <div class="sr-dialog-form-group">
+        <label for="suspendReasonInput" class="sr-dialog-label">Suspension Reason</label>
+        <textarea
+          id="suspendReasonInput"
+          [ngModel]="suspendReason()"
+          (ngModelChange)="suspendReason.set($event)"
+          placeholder="e.g. Account policy violations or confirmed safety concerns."
+          required
+          class="sr-input sr-dialog-textarea"
+        ></textarea>
+      </div>
+      <div class="sr-dialog-actions">
+        <button (click)="isSuspendDialogOpen.set(false)" class="sr-btn sr-btn-secondary">Cancel</button>
+        <button (click)="confirmSuspension()" class="sr-btn sr-btn-danger">Confirm Suspension</button>
+      </div>
+    </div>
+  </p-dialog>
+</div>

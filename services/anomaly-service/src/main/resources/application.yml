@@ -1,0 +1,161 @@
+spring:
+  application:
+    name: saferoam-anomaly-service
+
+  # ── DataSource ────────────────────────────────────────────────
+  datasource:
+    url: ${ANOMALY_DB_URL:jdbc:postgresql://localhost:5432/saferoam}
+    username: ${POSTGRES_USER:saferoam}
+    password: ${POSTGRES_PASSWORD:changeme}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      pool-name: AnomalyPool
+      maximum-pool-size: 20
+      minimum-idle: 5
+      idle-timeout: 30000
+      connection-timeout: 20000
+
+  # ── JPA / Hibernate ──────────────────────────────────────────
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        jdbc:
+          time_zone: UTC
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
+        format_sql: false
+        default_schema: public
+
+  # ── Flyway ───────────────────────────────────────────────────
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    schemas: public
+    table: anomaly_schema_history
+
+  # ── Redis ────────────────────────────────────────────────────
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      lettuce:
+        pool:
+          max-active: 16
+          max-idle: 8
+          min-idle: 2
+          max-wait: 1000ms
+
+  # ── Kafka ────────────────────────────────────────────────────
+  kafka:
+    bootstrap-servers: ${KAFKA_BROKERS:localhost:9092}
+    consumer:
+      group-id: anomaly-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "com.saferoam.anomaly.*"
+        spring.json.use.type.headers: false
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: all
+      retries: 3
+      properties:
+        enable.idempotence: true
+
+  # ── Jackson ──────────────────────────────────────────────────
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    deserialization:
+      fail-on-unknown-properties: false
+    default-property-inclusion: non_null
+
+# ── Server ───────────────────────────────────────────────────
+server:
+  port: ${ANOMALY_SERVICE_PORT:8081}
+  shutdown: graceful
+  compression:
+    enabled: true
+  error:
+    include-message: ${SERVER_ERROR_INCLUDE_MESSAGE:never}
+    include-binding-errors: ${SERVER_ERROR_INCLUDE_BINDING:never}
+
+# ── Actuator ─────────────────────────────────────────────────
+management:
+  server:
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+      base-path: /
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  tracing:
+    sampling:
+      probability: 1.0
+
+# ── OpenAPI / Swagger ─────────────────────────────────────────
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+  info:
+    title: SafeRoam Anomaly Intelligence API
+    version: 1.0.0
+    description: Real-time anomaly detection, rules evaluation, risk scoring and webhook delivery
+
+# ── Application-specific ──────────────────────────────────────
+anomaly:
+  security:
+    api-key: ${SERVICE_API_KEY:dev-api-key-change-in-production}
+    jwt-secret: ${JWT_SECRET:changeme-32-chars-minimum-secret}
+    jwt-enabled: ${JWT_ENABLED:false}
+
+  kafka:
+    topics:
+      signal-input: location.signals
+      anomaly-created: anomaly.created
+      anomaly-status-changed: anomaly.status_changed
+
+  ml:
+    scoring:
+      enabled: ${ML_SCORING_ENABLED:false}
+      url: ${ML_SCORING_URL:http://localhost:5000}
+      timeout-ms: 3000
+
+  cache:
+    entity-context-ttl-seconds: 300        # 5 minutes
+    dedup-default-cooldown-seconds: 60
+
+  webhook:
+    retry-delays-seconds: [10, 30, 300]
+    delivery-timeout-ms: 5000
+
+  node-api:
+    base-url: ${NODE_API_URL:http://localhost:3000}
+    internal-key: ${NODE_INTERNAL_KEY:internal-key-change-me}

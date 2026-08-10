@@ -1,0 +1,153 @@
+<div class="login-wrapper">
+  <div class="login-container">
+    
+    <!-- Branding Header -->
+    <div class="login-brand">
+      <div class="brand-shield-wrap">
+        <i class="pi pi-shield"></i>
+      </div>
+      <h1 class="brand-title">SafeRoam Console</h1>
+      <p class="brand-subtitle">
+        {{ !isForgotPasswordMode() ? 'Administrative Access Portal' : 'Access Recovery Gate' }}
+      </p>
+    </div>
+
+    <!-- Login Card -->
+    <div class="command-card login-card">
+      
+      <!-- Login Form Mode -->
+      @if (!isForgotPasswordMode()) {
+        <form [formGroup]="loginForm" (submit)="onSubmit($event)" class="login-form-body fade-in">
+          
+          <div class="form-group">
+            <label for="loginEmailInput" class="form-label">Email ID</label>
+            <input 
+              id="loginEmailInput" 
+              type="email" 
+              formControlName="email" 
+              placeholder="e.g. admin@saferoam.com" 
+              class="sr-input login-input" 
+            />
+            @if (loginForm.get('email')?.invalid && loginForm.get('email')?.touched) {
+              <small class="validation-error">
+                <i class="pi pi-exclamation-triangle"></i>
+                @if (loginForm.get('email')?.errors?.['required']) { Email ID is required. }
+                @else if (loginForm.get('email')?.errors?.['email']) { Enter a valid email address. }
+              </small>
+            }
+          </div>
+          
+          <div class="form-group">
+            <label for="loginPasswordInput" class="form-label">Password</label>
+            <input 
+              id="loginPasswordInput" 
+              type="password" 
+              formControlName="password" 
+              placeholder="••••••••" 
+              class="sr-input login-input" 
+            />
+            @if (loginForm.get('password')?.invalid && loginForm.get('password')?.touched) {
+              <small class="validation-error">
+                <i class="pi pi-exclamation-triangle"></i> Password is required.
+              </small>
+            }
+          </div>
+
+          <div class="forgot-link-row">
+            <a href="#" (click)="toggleMode(); $event.preventDefault()" class="text-link-subtle">
+              Forgot Password?
+            </a>
+          </div>
+
+          <!-- Message Alerts -->
+          @if (errorMessage()) {
+            <div class="alert-box error-alert">
+              <i class="pi pi-exclamation-circle"></i>
+              <span>{{ errorMessage() }}</span>
+            </div>
+          }
+          @if (successMessage()) {
+            <div class="alert-box success-alert">
+              <i class="pi pi-check-circle"></i>
+              <span>{{ successMessage() }}</span>
+            </div>
+          }
+
+          <div class="submit-btn-row">
+            <button type="submit" [disabled]="isLoading()" class="sr-btn login-submit-btn">
+              @if (isLoading()) { <i class="pi pi-spin pi-spinner"></i> }
+              @else { Login }
+            </button>
+          </div>
+
+        </form>
+      }
+
+      <!-- Recovery Form Mode -->
+      @if (isForgotPasswordMode()) {
+        <form [formGroup]="forgotPasswordForm" (submit)="onForgotPasswordSubmit($event)" class="login-form-body fade-in">
+          
+          <p class="recovery-desc">
+            Enter your registered admin email address below to dispatch a recovery link.
+          </p>
+
+          <div class="form-group">
+            <label for="recoveryEmailInput" class="form-label">Email ID</label>
+            <input 
+              id="recoveryEmailInput" 
+              type="email" 
+              formControlName="email" 
+              placeholder="e.g. admin@saferoam.com" 
+              class="sr-input login-input" 
+            />
+            @if (forgotPasswordForm.get('email')?.invalid && forgotPasswordForm.get('email')?.touched) {
+              <small class="validation-error">
+                <i class="pi pi-exclamation-triangle"></i>
+                @if (forgotPasswordForm.get('email')?.errors?.['required']) { Email ID is required. }
+                @else if (forgotPasswordForm.get('email')?.errors?.['email']) { Enter a valid email address. }
+              </small>
+            }
+          </div>
+
+          <div class="forgot-link-row">
+            <a href="#" (click)="toggleMode(); $event.preventDefault()" class="text-link-subtle">
+              Back to Login
+            </a>
+          </div>
+
+          <!-- Message Alerts -->
+          @if (errorMessage()) {
+            <div class="alert-box error-alert">
+              <i class="pi pi-exclamation-circle"></i>
+              <span>{{ errorMessage() }}</span>
+            </div>
+          }
+          @if (successMessage()) {
+            <div class="alert-box success-alert">
+              <i class="pi pi-check-circle"></i>
+              <span>{{ successMessage() }}</span>
+            </div>
+          }
+
+          <div class="submit-btn-row">
+            <button type="submit" [disabled]="isLoading()" class="sr-btn login-submit-btn">
+              @if (isLoading()) { <i class="pi pi-spin pi-spinner"></i> }
+              @else { Send Reset Link }
+            </button>
+          </div>
+
+        </form>
+      }
+
+    </div>
+
+    <!-- Security Duress Warning Notice -->
+    <div class="security-warning-notice">
+      <span class="sr-badge apricot security-badge">Compliance Monitor</span>
+      <p class="security-notice-text">
+        Console access calls are monitored and logged. Real-time and duress authentication attempts trigger immediate telemetry alerts.
+      </p>
+    </div>
+
+  </div>
+</div>

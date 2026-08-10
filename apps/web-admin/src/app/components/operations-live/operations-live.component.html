@@ -1,0 +1,72 @@
+<div class="live-ops-container">
+  
+  <!-- Sub-Header Status Metrics -->
+  <div class="live-stats-header">
+    <div class="stat-pill">
+      <span class="label">Live Citizens</span>
+      <span class="value">{{ stats().activeUsersCount }}</span>
+    </div>
+    <div class="stat-pill">
+      <span class="label">Active Journeys</span>
+      <span class="value blue-txt">{{ stats().activeTripsCount }}</span>
+    </div>
+    <div class="stat-pill" [class.danger-highlight]="stats().activeSosCount > 0">
+      <span class="label">SOS Alarms</span>
+      <span class="value red-txt">{{ stats().activeSosCount }}</span>
+    </div>
+    <div class="stat-pill">
+      <span class="label">Untriaged Alarms</span>
+      <span class="value orange-txt">{{ stats().activeAlertsCount }}</span>
+    </div>
+  </div>
+
+  <div class="ops-split-layout">
+    
+    <!-- Left Panel: Live Map View -->
+    <div class="map-view-panel">
+      <div id="live-map" class="ops-leaflet-map"></div>
+    </div>
+
+    <!-- Right Panel: Stream Tables -->
+    <div class="ops-streams-panel">
+      
+      <!-- SOS distress alarms list -->
+      <div class="feed-section danger-border" *ngIf="activeSosSessions().length > 0">
+        <h3 class="feed-title red-txt"><span class="pulse-dot red"></span> Critical Distress Streams</h3>
+        <div class="feed-list">
+          <div class="feed-item" *ngFor="let s of activeSosSessions()">
+            <div class="feed-item-left">
+              <strong>{{ s.name }}</strong>
+              <span class="feed-meta">{{ s.startedAt | date:'shortTime' }} • {{ s.sosMessage }}</span>
+            </div>
+            <button class="btn-ops locate" (click)="locateSession(s.lastLat, s.lastLng)">
+              <i class="pi pi-map-marker"></i> Track
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Active journeys list -->
+      <div class="feed-section">
+        <h3 class="feed-title"><span class="pulse-dot green"></span> Active Citizen Journeys</h3>
+        <div class="feed-list scrollable">
+          <div class="feed-item" *ngFor="let s of activeSessions()">
+            <div class="feed-item-left">
+              <strong>{{ s.name || 'Citizen' }}</strong>
+              <span class="feed-meta">Started at {{ s.startedAt | date:'shortTime' }}</span>
+            </div>
+            <button class="btn-ops locate" (click)="locateSession(s.lastLat, s.lastLng)">
+              <i class="pi pi-map-marker"></i> Loc
+            </button>
+          </div>
+          <div class="empty-list-info" *ngIf="activeSessions().length === 0">
+            No citizens are currently in active travel mode.
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+</div>

@@ -1,0 +1,14 @@
+#!/bin/sh
+# Maven Wrapper launcher for Unix/Mac
+
+MAVEN_WRAPPER_VERSION="3.9.6"
+MAVEN_HOME="$HOME/.m2/wrapper/dists/apache-maven-${MAVEN_WRAPPER_VERSION}-bin"
+
+if [ ! -f "$MAVEN_HOME/apache-maven-${MAVEN_WRAPPER_VERSION}/bin/mvn" ]; then
+    echo "Downloading Maven ${MAVEN_WRAPPER_VERSION}..."
+    mkdir -p "$MAVEN_HOME"
+    curl -fsSL "https://downloads.apache.org/maven/maven-3/${MAVEN_WRAPPER_VERSION}/binaries/apache-maven-${MAVEN_WRAPPER_VERSION}-bin.tar.gz" \
+        | tar xzf - -C "$MAVEN_HOME"
+fi
+
+exec "$MAVEN_HOME/apache-maven-${MAVEN_WRAPPER_VERSION}/bin/mvn" "$@"

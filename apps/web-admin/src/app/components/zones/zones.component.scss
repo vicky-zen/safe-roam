@@ -1,0 +1,173 @@
+/* Safety Zones Moderation Stylesheet - Clean Slate */
+
+.geofence-tabs {
+  margin-bottom: var(--spacing-md);
+  max-width: 600px;
+}
+
+/* ── Grid Layout ── */
+.command-grid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: var(--spacing-lg);
+}
+
+.command-card {
+  background: var(--surface-card);
+  border-radius: var(--border-radius-card); /* Rule: 24px for cards */
+  padding: var(--spacing-lg);
+  border: 1px solid var(--surface-border); /* Rule: border is primary elevation */
+  transition: var(--transition-smooth);
+  position: relative;
+  overflow: hidden;
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+    border-color: var(--color-success-border);
+  }
+}
+
+.skeleton-card {
+  grid-column: span 4;
+  pointer-events: none;
+  opacity: 0.65;
+
+  @media (max-width: 1024px) {
+    grid-column: span 6;
+  }
+  @media (max-width: 640px) {
+    grid-column: span 12;
+  }
+}
+
+.skeleton-line {
+  background: var(--surface-overlay);
+  display: block;
+  border-radius: var(--border-radius-sm);
+  margin-bottom: 8px;
+
+  &.skeleton-line-30 { width: 30%; height: 8px; }
+  &.skeleton-line-70 { width: 70%; height: 12px; }
+  &.skeleton-line-100-h40 { width: 100%; height: 40px; }
+  &.skeleton-line-40 { width: 40%; height: 8px; margin-bottom: 0; }
+}
+
+.geofence-card {
+  grid-column: span 4;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+
+  @media (max-width: 1024px) {
+    grid-column: span 6;
+  }
+  @media (max-width: 640px) {
+    grid-column: span 12;
+  }
+}
+
+.card-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.votes-count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-success);
+}
+
+.card-title-text {
+  font-family: var(--font-heading);
+  font-size: 15px;
+  color: var(--text-color);
+  margin-top: 4px;
+  margin-bottom: 0;
+}
+
+.card-description-text {
+  font-size: 13px;
+  color: var(--text-color-secondary);
+  line-height: 1.5;
+  margin-top: var(--spacing-xs);
+  margin-bottom: 0;
+}
+
+.coords-card {
+  background: var(--surface-ground);
+  border-radius: var(--border-radius-input); /* Rule: 14px for inputs/coords */
+  border: 1px solid var(--surface-border);
+  padding: var(--spacing-sm) var(--spacing-md);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.coords-label {
+  font-size: 12px;
+  color: var(--text-color-secondary);
+  
+  code {
+    background: var(--surface-overlay);
+    padding: 1px 4px;
+    border-radius: var(--border-radius-sm);
+    color: var(--text-color);
+  }
+}
+
+.radius-label {
+  font-size: 12px;
+  color: var(--text-color-secondary);
+  font-weight: 600;
+}
+
+.card-footer-row {
+  border-top: 1px solid var(--surface-border);
+  padding-top: var(--spacing-sm);
+  margin-top: 4px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: var(--text-color-muted);
+  font-weight: 600;
+}
+
+.card-actions-row {
+  display: flex;
+  gap: var(--spacing-xs);
+  margin-top: auto;
+  padding-top: var(--spacing-sm);
+}
+
+.action-btn-wide {
+  flex: 1.2;
+  padding: 6px 12px !important;
+  font-size: 12px !important;
+}
+
+.action-btn-narrow {
+  flex: 1;
+  padding: 6px 12px !important;
+  font-size: 12px !important;
+}
+
+.action-btn-danger {
+  padding: 6px 12px !important;
+  font-size: 12px !important;
+  border-color: var(--color-danger-border) !important;
+  color: var(--color-danger) !important;
+  background: transparent !important;
+
+  &:hover {
+    background: var(--color-danger-bg) !important;
+    border-color: var(--color-danger) !important;
+  }
+}
+
+.zones-empty-pad {
+  padding: var(--spacing-xxl) 0;
+}

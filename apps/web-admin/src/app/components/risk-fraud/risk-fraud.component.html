@@ -1,0 +1,119 @@
+<div class="risk-container">
+
+  <!-- Pillars -->
+  <div class="risk-pillars">
+    <div class="stat-pill">
+      <span class="label">Total Risk Monitored</span>
+      <span class="value">{{ stats()?.totalUsers }} Citizens</span>
+    </div>
+    <div class="stat-pill">
+      <span class="label">Total Fraud Incidents</span>
+      <span class="value orange-txt">{{ stats()?.fraudCasesCount }} Cases</span>
+    </div>
+    <div class="stat-pill danger-highlight">
+      <span class="label">Open Fraud Cases</span>
+      <span class="value red-txt">{{ stats()?.openFraudCases }} Cases</span>
+    </div>
+  </div>
+
+  <div class="risk-split-layout">
+    
+    <!-- Left column: High Risk Citizens -->
+    <div class="risk-col-5">
+      <div class="risk-card">
+        <h3 class="card-title">Highest Risk Citizen Rankings</h3>
+        <div class="risk-list">
+          <div class="risk-user-item" *ngFor="let u of highRiskUsers()" [routerLink]="['/users', u.id, 'intelligence']">
+            <div class="user-meta">
+              <strong>{{ u.name }}</strong>
+              <span>{{ u.email }}</span>
+            </div>
+            <div class="sr-badge" [class.warning]="u.riskScore >= 50" [class.gray]="u.riskScore < 50">
+              {{ u.riskScore }}% Risk
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right column: Fraud Cases table -->
+    <div class="risk-col-7">
+      <div class="risk-card">
+        <h3 class="card-title">Fraud Investigation Cases</h3>
+        
+        <div class="table-scroll-container">
+          <p-table [value]="fraudCases()" [loading]="isLoading()" responsiveLayout="scroll">
+            <ng-template pTemplate="header">
+              <tr>
+                <th>Citizen</th>
+                <th>Flag Reason</th>
+                <th>Status</th>
+                <th>Created</th>
+                <th>Actions</th>
+              </tr>
+            </ng-template>
+            <ng-template pTemplate="body" let-item>
+              <tr>
+                <td>
+                  <a [routerLink]="['/users', item.userId, 'intelligence']" class="sr-link">
+                    {{ item.user?.name || 'Anonymous' }}
+                  </a>
+                </td>
+                <td><span class="sr-badge warning">{{ item.reason | titlecase }}</span></td>
+                <td>
+                  <span class="sr-badge" [class.gray]="item.status === 'resolved'" [class.warning]="item.status === 'open'">
+                    {{ item.status | uppercase }}
+                  </span>
+                </td>
+                <td>{{ item.createdAt | date:'shortDate' }}</td>
+                <td>
+                  <button (click)="openUpdateDialog(item)" class="sr-btn secondary small">Investigate</button>
+                </td>
+              </tr>
+            </ng-template>
+          </p-table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Investigation Dialog -->
+  <p-dialog 
+    [(visible)]="isUpdateDialogOpen" 
+    [modal]="true" 
+    header="Fraud Case Action Form" 
+    [style]="{ width: '480px' }"
+    [draggable]="false"
+    [resizable]="false"
+    [closable]="true"
+  >
+    <div class="dialog-body" *ngIf="selectedCase()">
+      <p class="dialog-info">
+        Case ID: <code>{{ selectedCase().id }}</code><br>
+        Evidence: <code>{{ selectedCase().evidence | json }}</code>
+      </p>
+      
+      <div class="dialog-form-group">
+        <label for="statusInput" class="dialog-label">Investigation Status</label>
+        <select id="statusInput" [(ngModel)]="newStatus" class="sr-input">
+          <option value="open">Open</option>
+          <option value="under_investigation">Under Investigation</option>
+          <option value="dismissed">Dismissed</option>
+          <option value="resolved">Resolved / Suspended User</option>
+        </select>
+      </div>
+
+      <div class="dialog-form-group">
+        <label for="noteInput" class="dialog-label">Resolution Notes</label>
+        <textarea id="noteInput" [(ngModel)]="resolutionNote" placeholder="Explain findings..." class="sr-input dialog-textarea"></textarea>
+      </div>
+
+      <div class="dialog-actions">
+        <button (click)="isUpdateDialogOpen.set(false)" class="sr-btn secondary">Cancel</button>
+        <button (click)="submitUpdate()" class="sr-btn primary">Submit Assessment</button>
+      </div>
+    </div>
+  </p-dialog>
+
+</div>

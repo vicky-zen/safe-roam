@@ -1,0 +1,189 @@
+/* User 360 Intelligence SCSS */
+.intel-grid {
+  display: grid;
+  grid-template-columns: 4fr 8fr;
+  gap: 24px;
+
+  @media (max-width: 1024px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.intel-col-4 {
+  display: flex;
+  flex-direction: column;
+}
+
+.intel-card {
+  background: var(--surface-card, #ffffff);
+  border: 1px solid var(--surface-border, #e3e8ee);
+  border-radius: 6px;
+  padding: 24px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+
+  &.mt-card {
+    margin-top: 24px;
+  }
+
+  .card-title {
+    font-size: 16px;
+    font-weight: 600;
+    margin: 0 0 16px 0;
+    color: var(--text-color, #1a1f36);
+    border-bottom: 1px solid var(--surface-border, #e3e8ee);
+    padding-bottom: 8px;
+  }
+}
+
+.profile-details-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.detail-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13.5px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--surface-border, rgba(0,0,0,0.02));
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  .label {
+    color: var(--text-color-secondary, #697386);
+    font-weight: 500;
+  }
+
+  .value {
+    color: var(--text-color, #1a1f36);
+    font-weight: 600;
+  }
+}
+
+/* Risk score gauge */
+.risk-score-display {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  text-align: center;
+}
+
+.risk-gauge-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.risk-number {
+  font-size: 48px;
+  font-weight: 700;
+  line-height: 1;
+
+  &.red-txt { color: #df1b41; }
+  &.orange-txt { color: #e28743; }
+  &.green-txt { color: #00875a; }
+}
+
+.risk-label {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--text-color-secondary, #697386);
+  margin-top: 4px;
+}
+
+.risk-description {
+  font-size: 13px;
+  color: var(--text-color-secondary, #697386);
+  line-height: 1.5;
+}
+
+/* ── Vertical Timeline ── */
+.timeline-stream {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  padding-left: 24px;
+  margin-top: 8px;
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 7px;
+    top: 8px;
+    bottom: 8px;
+    width: 2px;
+    background-color: var(--surface-border, #e3e8ee);
+  }
+}
+
+.timeline-node {
+  display: flex;
+  position: relative;
+  padding-bottom: 24px;
+
+  &:last-child {
+    padding-bottom: 0;
+  }
+}
+
+.node-icon-wrap {
+  position: absolute;
+  left: -24px;
+  top: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background-color: #ffffff;
+  border: 2px solid #a3acb9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+
+  i {
+    font-size: 8px;
+    color: #4f566b;
+  }
+
+  &.trip_started { border-color: #00875a; i { color: #00875a; } }
+  &.trip_ended { border-color: #5b6376; i { color: #5b6376; } }
+  &.alert_triggered { border-color: #df1b41; i { color: #df1b41; } }
+  &.fraud_detected { border-color: #e28743; i { color: #e28743; } }
+  &.ticket_created { border-color: #635bff; i { color: #635bff; } }
+}
+
+.node-content {
+  flex-grow: 1;
+  padding-left: 12px;
+}
+
+.node-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.node-label {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-color, #1a1f36);
+}
+
+.node-date {
+  font-size: 12px;
+  color: var(--text-color-secondary, #697386);
+}
+
+.node-desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-color-secondary, #697386);
+  line-height: 1.4;
+}

@@ -1,0 +1,8 @@
+name,description
+manage_users,Can create edit and delete users
+view_users,Can view user profiles
+manage_roles,Can create and assign roles
+manage_system_settings,Can edit global system settings
+manage_automation_rules,Can create and edit automation rules
+view_reports,Can view reporting dashboards
+manage_support_tickets,Can reply to and close support tickets

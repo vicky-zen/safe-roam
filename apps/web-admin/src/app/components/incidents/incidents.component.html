@@ -1,0 +1,173 @@
+<div class="incidents-container">
+
+  <!-- Sub-Header Status Metrics -->
+  <div class="incidents-pillars">
+    <div class="stat-pill">
+      <span class="label">Total Safety Incidents</span>
+      <span class="value">{{ incidents().length }} Logged</span>
+    </div>
+    <div class="stat-pill danger-highlight">
+      <span class="label">Active P1 Incidents</span>
+      <span class="value red-txt">{{ incidents() ? (incidents() | slice:0:10).filter(hasP1).length : 0 }}</span>
+    </div>
+    <div class="stat-pill">
+      <span class="label">Support Queue (Tickets)</span>
+      <span class="value blue-txt">{{ tickets().length }} Open</span>
+    </div>
+  </div>
+
+  <!-- Main Grid Split -->
+  <div class="incidents-split-layout">
+    
+    <!-- Left Column: Incidents List -->
+    <div class="incidents-col-6">
+      <div class="incidents-card">
+        <h3 class="card-title">P1-P4 Safety Response Logs</h3>
+        
+        <div class="incident-list">
+          <div class="incident-item-card" *ngFor="let item of incidents()">
+            <div class="item-header">
+              <span class="sr-badge" [class.warning]="item.severity === 'P1' || item.severity === 'P2'" [class.gray]="item.severity !== 'P1' && item.severity !== 'P2'">
+                {{ item.severity }}
+              </span>
+              <span class="status-indicator" [class.active]="item.status === 'open' || item.status === 'investigating'">
+                {{ item.status | uppercase }}
+              </span>
+            </div>
+            <h4 class="item-title">{{ item.title }}</h4>
+            <p class="item-desc">{{ item.description }}</p>
+            <div class="item-actions">
+              <span class="responders-label">Responders: {{ item.responders?.join(', ') || 'None' }}</span>
+              <button (click)="openIncidentDialog(item)" class="sr-btn secondary small">Triage Incident</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Column: Support Tickets SLA Queue -->
+    <div class="incidents-col-6">
+      <div class="incidents-card">
+        <h3 class="card-title">Support Operations Desk</h3>
+        
+        <div class="table-scroll-container">
+          <p-table [value]="tickets()" [loading]="isLoading()" responsiveLayout="scroll">
+            <ng-template pTemplate="header">
+              <tr>
+                <th>Priority</th>
+                <th>Subject</th>
+                <th>SLA Target</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </ng-template>
+            <ng-template pTemplate="body" let-item>
+              <tr [class.sla-breached]="item.slaBreached">
+                <td>
+                  <span class="sr-badge" [class.warning]="item.priority === 'urgent' || item.priority === 'high'" [class.gray]="item.priority !== 'urgent' && item.priority !== 'high'">
+                    {{ item.priority | uppercase }}
+                  </span>
+                </td>
+                <td>
+                  <strong>{{ item.subject }}</strong>
+                  <span class="ticket-user">by {{ item.user?.name }}</span>
+                </td>
+                <td>{{ item.slaDeadline | date:'shortTime' }}</td>
+                <td>
+                  <span class="sr-badge" [class.gray]="item.status === 'resolved'" [class.warning]="item.status === 'open'">
+                    {{ item.status | uppercase }}
+                  </span>
+                </td>
+                <td>
+                  <button (click)="openTicketDialog(item)" class="sr-btn secondary small">Resolve</button>
+                </td>
+              </tr>
+            </ng-template>
+          </p-table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Incident Investigation Dialogue -->
+  <p-dialog 
+    [(visible)]="isIncidentDialogOpen" 
+    [modal]="true" 
+    header="Incident Escalation Form" 
+    [style]="{ width: '560px' }"
+    [draggable]="false"
+    [resizable]="false"
+    [closable]="true"
+  >
+    <div class="sr-dialog-body" *ngIf="selectedIncident()">
+      <div class="sr-dialog-form-group">
+        <label for="incidentStatusSelect" class="sr-dialog-label">Resolution Status</label>
+        <select id="incidentStatusSelect" [(ngModel)]="incidentStatus" class="sr-input">
+          <option value="open">Open</option>
+          <option value="investigating">Investigating</option>
+          <option value="mitigated">Mitigated</option>
+          <option value="resolved">Resolved</option>
+          <option value="closed">Closed</option>
+        </select>
+      </div>
+
+      <div class="sr-dialog-form-group">
+        <label for="incidentRootCauseText" class="sr-dialog-label">Root Cause Analysis (RCA)</label>
+        <textarea id="incidentRootCauseText" [(ngModel)]="incidentRootCause" placeholder="What caused the safety alarm?" class="sr-input sr-dialog-textarea"></textarea>
+      </div>
+
+      <div class="sr-dialog-form-group">
+        <label for="incidentPostmortemText" class="sr-dialog-label">Postmortem Summary</label>
+        <textarea id="incidentPostmortemText" [(ngModel)]="incidentPostmortem" placeholder="Actions taken, improvements needed..." class="sr-input sr-dialog-textarea"></textarea>
+      </div>
+
+      <div class="sr-dialog-form-group">
+        <label for="incidentTimelineEventText" class="sr-dialog-label">Add Timeline Dispatch Event</label>
+        <input id="incidentTimelineEventText" type="text" [(ngModel)]="incidentTimelineEvent" placeholder="e.g. Police reached coords, user located safe" class="sr-input">
+      </div>
+
+      <div class="sr-dialog-actions">
+        <button (click)="isIncidentDialogOpen.set(false)" class="sr-btn secondary">Cancel</button>
+        <button (click)="submitIncidentUpdate()" class="sr-btn primary">Submit Incident Log</button>
+      </div>
+    </div>
+  </p-dialog>
+
+  <!-- Ticket Dialogue -->
+  <p-dialog 
+    [(visible)]="isTicketDialogOpen" 
+    [modal]="true" 
+    header="Support Ticket Assessment Form" 
+    [style]="{ width: '480px' }"
+    [draggable]="false"
+    [resizable]="false"
+    [closable]="true"
+  >
+    <div class="sr-dialog-body" *ngIf="selectedTicket()">
+      <h4 class="ticket-dialog-subj">{{ selectedTicket().subject }}</h4>
+      <p class="ticket-dialog-desc">{{ selectedTicket().description }}</p>
+
+      <div class="sr-dialog-form-group">
+        <label for="ticketStatusSelect" class="sr-dialog-label">Ticket State</label>
+        <select id="ticketStatusSelect" [(ngModel)]="ticketStatus" class="sr-input">
+          <option value="open">Open</option>
+          <option value="in_progress">In Progress</option>
+          <option value="resolved">Resolved</option>
+          <option value="closed">Closed</option>
+        </select>
+      </div>
+
+      <div class="sr-dialog-form-group">
+        <label for="ticketNoteText" class="sr-dialog-label">Resolution Summary Note</label>
+        <textarea id="ticketNoteText" [(ngModel)]="ticketNote" placeholder="Actions taken to resolve request..." class="sr-input sr-dialog-textarea"></textarea>
+      </div>
+
+      <div class="sr-dialog-actions">
+        <button (click)="isTicketDialogOpen.set(false)" class="sr-btn secondary">Cancel</button>
+        <button (click)="submitTicketUpdate()" class="sr-btn primary">Resolve Ticket</button>
+      </div>
+    </div>
+  </p-dialog>
+
+</div>

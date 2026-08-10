@@ -1,0 +1,120 @@
+<div class="page-container">
+
+  <div class="auto-card">
+    <h3 class="card-title">Configured Rules Engine</h3>
+
+    <div class="table-scroll-container">
+      <p-table [value]="rules()" [loading]="isLoading()" responsiveLayout="scroll" class="sr-table">
+        <ng-template pTemplate="header">
+          <tr>
+            <th>Rule Name</th>
+            <th>Trigger Event</th>
+            <th>Logic Definition</th>
+            <th>Actions Pipeline</th>
+            <th>Status</th>
+          </tr>
+        </ng-template>
+        <ng-template pTemplate="body" let-item>
+          <tr>
+            <td>
+              <strong>{{ item.name }}</strong>
+            </td>
+            <td>
+              <span class="event-trigger-badge">{{ item.triggerType }}</span>
+            </td>
+            <td>
+              <div class="logic-block-container">
+                <span class="logic-op">IF</span>
+                <span class="logic-expr" *ngFor="let entry of item.conditions | keyvalue">
+                  <code>{{ entry.key }}</code> equals <code>"{{ entry.value }}"</code>
+                </span>
+              </div>
+            </td>
+            <td>
+              <div class="actions-list">
+                <div class="action-item" *ngFor="let act of item.actions">
+                  <span class="action-type-badge">{{ act.type }}</span>
+                  <span class="action-meta" *ngIf="act.params?.recipient">to {{ act.params.recipient }}</span>
+                </div>
+              </div>
+            </td>
+            <td>
+              <button (click)="toggleRule(item)" class="toggle-switch-btn" [class.enabled]="item.isActive">
+                <span class="toggle-slider"></span>
+                <span class="toggle-txt">{{ item.isActive ? 'ACTIVE' : 'PAUSED' }}</span>
+              </button>
+            </td>
+          </tr>
+        </ng-template>
+      </p-table>
+    </div>
+  </div>
+
+  <!-- Create Dialog -->
+  <p-dialog 
+    [(visible)]="isCreateDialogOpen" 
+    [modal]="true" 
+    header="Create Workflow Automation Rule" 
+    [style]="{ width: '520px' }"
+    [draggable]="false"
+    [resizable]="false"
+    [closable]="true"
+  >
+    <div class="dialog-body">
+      <div class="dialog-form-group">
+        <label for="ruleNameInput" class="dialog-label">Rule Identifier Name</label>
+        <input id="ruleNameInput" type="text" [(ngModel)]="ruleName" placeholder="e.g. Escalate SOS anomaly to lead dashboard" class="sr-input">
+      </div>
+
+      <div class="dialog-form-group">
+        <label for="triggerSelect" class="dialog-label">Trigger Event Source</label>
+        <select id="triggerSelect" [(ngModel)]="triggerType" class="sr-input">
+          <option value="ANOMALY_TRIGGERED">Anomaly Detected</option>
+          <option value="SOS_TRIGGERED">SOS Event Triggered</option>
+          <option value="ACCESS_FAILED">Failed Security Attempt</option>
+        </select>
+      </div>
+
+      <!-- Condition builder -->
+      <div class="dialog-form-section">
+        <h4 class="section-title">Trigger Conditions (IF)</h4>
+        <div class="inline-fields">
+          <div class="dialog-form-group flex-1">
+            <label for="condKeySelect" class="dialog-label">Field Key</label>
+            <select id="condKeySelect" [(ngModel)]="condKey" class="sr-input">
+              <option value="severity">severity</option>
+              <option value="status">status</option>
+              <option value="category">category</option>
+            </select>
+          </div>
+          <div class="dialog-form-group flex-1">
+            <label for="condValueInput" class="dialog-label">Matches Value</label>
+            <input id="condValueInput" type="text" [(ngModel)]="condValue" placeholder="e.g. critical" class="sr-input">
+          </div>
+        </div>
+      </div>
+
+      <!-- Action builder -->
+      <div class="dialog-form-section">
+        <h4 class="section-title">Action Execution Pipeline (THEN)</h4>
+        <div class="dialog-form-group">
+          <label for="actionSelect" class="dialog-label">Execute Action Type</label>
+          <select id="actionSelect" [(ngModel)]="actionType" class="sr-input">
+            <option value="CREATE_INCIDENT">Create High-Priority Incident</option>
+            <option value="NOTIFY_SMS">Dispatch SMS Alert</option>
+            <option value="AUTO_SUSPEND">Auto-Suspend Offending Account</option>
+          </select>
+        </div>
+        <div class="dialog-form-group" *ngIf="actionType() === 'NOTIFY_SMS'">
+          <label for="recipientInput" class="dialog-label">Recipient Number / Admin Group</label>
+          <input id="recipientInput" type="text" [(ngModel)]="actionRecipient" placeholder="e.g. +15550199" class="sr-input">
+        </div>
+      </div>
+
+      <div class="dialog-actions">
+        <button (click)="isCreateDialogOpen.set(false)" class="sr-btn secondary">Cancel</button>
+        <button (click)="createRule()" class="sr-btn primary">Activate Rule</button>
+      </div>
+    </div>
+  </p-dialog>
+</div>

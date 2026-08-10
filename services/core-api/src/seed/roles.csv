@@ -1,0 +1,5 @@
+name,description
+superadmin,Full access to all platform settings and data
+admin,Access to most platform features excluding sensitive system settings
+support,Access to support tickets and user data for troubleshooting
+viewer,Read-only access to dashboards and basic reports

@@ -1,0 +1,128 @@
+<div class="page-container">
+
+  @if (isLoading()) {
+    <div class="sr-empty-state">
+      <i class="pi pi-spin pi-spinner"></i>
+      <h3>Compiling telemetry insights...</h3>
+    </div>
+  }
+
+  @if (!isLoading() && !errorMessage()) {
+    <!-- Metrics Row -->
+    <div class="metrics-row">
+      <div class="metric-gauge active-guard">
+        <div class="gauge-meta">
+          <span class="label">New Registrations</span>
+          <span class="value">{{ totalSignups() }}</span>
+        </div>
+        <div class="gauge-visual"><i class="pi pi-user-plus"></i></div>
+      </div>
+      <div class="metric-gauge active-guard">
+        <div class="gauge-meta">
+          <span class="label">Sessions Completed</span>
+          <span class="value">{{ totalJourneys() }}</span>
+        </div>
+        <div class="gauge-visual"><i class="pi pi-map"></i></div>
+      </div>
+      <div class="metric-gauge critical-sos">
+        <div class="gauge-meta">
+          <span class="label">Distress Triggers</span>
+          <span class="value distress">{{ totalAlerts() }}</span>
+        </div>
+        <div class="gauge-visual"><i class="pi pi-bell"></i></div>
+      </div>
+      <div class="metric-gauge moderation-queue">
+        <div class="gauge-meta">
+          <span class="label">Dangerous Zones Reported</span>
+          <span class="value unsafe">{{ totalZones() }}</span>
+        </div>
+        <div class="gauge-visual"><i class="pi pi-map-marker"></i></div>
+      </div>
+    </div>
+
+    <!-- Charts Workspace Grid -->
+    @defer (on viewport) {
+      <div class="command-grid">
+        
+        <!-- Registration chart -->
+        <div class="command-card elevation-hover chart-card">
+          <div class="card-title chart-card-header">
+            <span class="chart-title">Citizens Registration Timeline</span>
+            <span class="chart-subtitle">Daily registration progression showing citizen database expansion (30d).</span>
+          </div>
+          <div class="chart-wrapper">
+            <p-chart type="line" [data]="signupChartData()" [options]="chartOptions"></p-chart>
+          </div>
+        </div>
+
+        <!-- Travel Sessions chart -->
+        <div class="command-card elevation-hover chart-card">
+          <div class="card-title chart-card-header">
+            <span class="chart-title">Active Travel Session Loads</span>
+            <span class="chart-subtitle">Daily travelers count tracked under automated guards (30d).</span>
+          </div>
+          <div class="chart-wrapper">
+            <p-chart type="line" [data]="journeyChartData()" [options]="chartOptions"></p-chart>
+          </div>
+        </div>
+
+        <!-- SOS triggers chart -->
+        <div class="command-card elevation-hover chart-card">
+          <div class="card-title chart-card-header">
+            <span class="chart-title">Distress Trigger Frequencies</span>
+            <span class="chart-subtitle">Total SOS calls registered and audited by triage team (30d).</span>
+          </div>
+          <div class="chart-wrapper">
+            <p-chart type="bar" [data]="alertsChartData()" [options]="chartOptions"></p-chart>
+          </div>
+        </div>
+
+        <!-- Dangerous Zones reported chart -->
+        <div class="command-card elevation-hover chart-card">
+          <div class="card-title chart-card-header">
+            <span class="chart-title">Danger Geofences Submitted</span>
+            <span class="chart-subtitle">Unsafe zone reports created by citizens on PWA nodes (30d).</span>
+          </div>
+          <div class="chart-wrapper">
+            <p-chart type="bar" [data]="zonesChartData()" [options]="chartOptions"></p-chart>
+          </div>
+        </div>
+
+        <!-- Alert Breakdown Doughnut chart -->
+        <div class="command-card elevation-hover chart-card">
+          <div class="card-title chart-card-header">
+            <span class="chart-title">Emergency Alert Breakdown</span>
+            <span class="chart-subtitle">Distribution of distress alerts segmented by device triggers.</span>
+          </div>
+          <div class="chart-wrapper">
+            <p-chart type="doughnut" [data]="alertBreakdownChartData()" [options]="doughnutOptions"></p-chart>
+          </div>
+        </div>
+
+        <!-- Zone Breakdown Doughnut chart -->
+        <div class="command-card elevation-hover chart-card">
+          <div class="card-title chart-card-header">
+            <span class="chart-title">Threat Geofence Categories</span>
+            <span class="chart-subtitle">Distribution classification of verified risk zones.</span>
+          </div>
+          <div class="chart-wrapper">
+            <p-chart type="doughnut" [data]="zoneBreakdownChartData()" [options]="doughnutOptions"></p-chart>
+          </div>
+        </div>
+
+      </div>
+    } @placeholder {
+      <div class="sr-empty-state">
+        <i class="pi pi-chart-line"></i>
+        <h3>Rendering visualizations...</h3>
+      </div>
+    }
+  }
+
+  @if (errorMessage()) {
+    <div class="error-msg-box">
+      <i class="pi pi-exclamation-circle"></i>
+      <span>{{ errorMessage() }}</span>
+    </div>
+  }
+</div>

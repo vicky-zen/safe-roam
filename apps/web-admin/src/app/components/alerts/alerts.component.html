@@ -1,0 +1,231 @@
+<div class="page-container" (window:keydown.r)="selectedAlert()?.status === 'active' && resolveAlert(selectedAlert()!.id)">
+
+  @if (isLoading() && alerts().length === 0) {
+    <div class="sr-empty-state">
+      <i class="pi pi-spin pi-spinner"></i>
+      <h3>Synchronizing distress feed...</h3>
+      <p>Please wait while we query live anomaly telemetry.</p>
+    </div>
+  }
+
+  @if (!isLoading() && alerts().length === 0) {
+    <div class="sr-empty-state alerts-empty-pad">
+      <i class="pi pi-check-circle cleared-icon"></i>
+      <h3>All Distress Alarms Cleared</h3>
+      <p>No active anomalies or citizen emergency requests are registered in the queue.</p>
+    </div>
+  }
+
+  @if (alerts().length > 0) {
+    <div class="triage-deck">
+      
+      <!-- Column 1: Signals Triage Queue -->
+      <div class="triage-list-col">
+        <div class="queue-header">Signals Queue ({{ totalAlerts() }})</div>
+        
+        @for (a of displayAlerts(); track a.id) {
+          @if (a.isSkeleton) {
+            <div class="triage-ticket triage-skeleton">
+              <span class="skeleton-span skeleton-span-30"></span>
+              <span class="skeleton-span skeleton-span-60"></span>
+              <span class="skeleton-span skeleton-span-40"></span>
+            </div>
+          } @else {
+            <div 
+              class="triage-ticket" 
+              [class.selected]="selectedAlert()?.id === a.id"
+              [class.live-distress]="a.status === 'active'"
+              (click)="selectedAlert.set(a)"
+            >
+              <div class="ticket-top">
+                <span class="type">{{ a.triggerType | uppercase }}</span>
+                <span class="time">{{ a.createdAt | date:'shortTime' }}</span>
+              </div>
+              <div class="ticket-title">{{ a.user?.name || 'Anonymous Citizen' }}</div>
+              <div class="ticket-bottom">
+                <span class="sr-badge" [class.crimson]="a.status === 'active'" [class.graphite]="a.status !== 'active'">
+                  {{ a.status | uppercase }}
+                </span>
+                <span class="ticket-date">{{ a.createdAt | date:'MMM d' }}</span>
+              </div>
+            </div>
+          }
+        }
+      </div>
+
+      <!-- Column 2: Incident Context Dashboard -->
+      <div class="triage-main-col">
+        @if (selectedAlert(); as alert) {
+          <!-- Incident Header -->
+          <div class="incident-header">
+            <div class="incident-status-row">
+              <span class="sr-badge" [class.crimson]="alert.status === 'active'" [class.graphite]="alert.status !== 'active'">
+                <i class="pi pi-shield"></i> {{ alert.status | uppercase }} SIGNAL
+              </span>
+              <span class="incident-uid">UID: <code>{{ alert.id }}</code></span>
+            </div>
+            <h2 class="incident-title">
+              {{ alert.triggerType | titlecase }} Anomaly Detected
+            </h2>
+            <p class="incident-subtitle">
+              Registered on {{ alert.createdAt | date:'medium' }}
+            </p>
+          </div>
+
+          <!-- Incident Data Profile Cards -->
+          <div class="dossier-grid">
+            <!-- Profile Card -->
+            <div class="triage-card">
+              <h3 class="triage-card-header">
+                <i class="pi pi-user card-header-icon"></i> Citizen Identity
+              </h3>
+              <div class="dossier-grid-single">
+                <div class="triage-field">
+                  <label>Full Name</label>
+                  <span>{{ alert.user?.name || 'Unavailable' }}</span>
+                </div>
+                <div class="triage-field">
+                  <label>Email ID</label>
+                  <span>{{ alert.user?.email || 'Unavailable' }}</span>
+                </div>
+                <div class="triage-field">
+                  <label>Primary Secure Route Contact</label>
+                  <span>{{ alert.user?.phone || 'Not configured' }}</span>
+                </div>
+                <div class="triage-field">
+                  <label>Account Standing</label>
+                  <span [class.suspended-lbl]="alert.user?.isSuspended">
+                    {{ alert.user?.isSuspended ? 'SUSPENDED PROFILE' : 'ACTIVE SECURE NODE' }}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Travel Timer Context -->
+            <div class="triage-card">
+              <h3 class="triage-card-header">
+                <i class="pi pi-map card-header-icon"></i> Travel Session Context
+              </h3>
+              <div class="dossier-grid-single">
+                <div class="triage-field">
+                  <label>Session Reference Hash</label>
+                  <span><code>{{ alert.sessionId || 'Bypass SOS Trigger' }}</code></span>
+                </div>
+                @if (alert.session; as session) {
+                  <div class="triage-field">
+                    <label>Telemetry Session Status</label>
+                    <span>{{ session.status | uppercase }}</span>
+                  </div>
+                  <div class="triage-field">
+                    <label>Duration Window</label>
+                    <span>{{ session.durationMinutes }} Minutes</span>
+                  </div>
+                  <div class="triage-field">
+                    <label>Escalation Levels Reached</label>
+                    <span class="escalation-value">Level {{ session.escalationLevel || 1 }}</span>
+                  </div>
+                } @else {
+                  <div class="no-session-fallback">
+                    No travel timer session associated. The citizen forced an immediate distress override.
+                  </div>
+                }
+              </div>
+            </div>
+          </div>
+
+          <!-- Location Indicator -->
+          <div class="triage-card location-bar">
+            <h3 class="triage-card-header">
+              <i class="pi pi-map-marker card-header-icon"></i> Anomaly Location Coordinates
+            </h3>
+            <div class="coords-wrapper">
+              <div>
+                <strong>Latitude:</strong> <code>{{ alert.session?.user?.id ? 'Tracking Live...' : 'Pending Ping' }}</code>
+                <strong class="lng-label">Longitude:</strong> <code>{{ alert.session?.user?.id ? 'Tracking Live...' : 'Pending Ping' }}</code>
+              </div>
+              <span class="sr-badge sage"><i class="pi pi-check"></i> Map verified</span>
+            </div>
+          </div>
+        } @else {
+          <div class="sr-empty-state">
+            <i class="pi pi-inbox"></i>
+            <h3>Select alert</h3>
+            <p>Select an alert from the queue to view triage controls.</p>
+          </div>
+        }
+      </div>
+
+      <!-- Column 3: Incident Response Controls -->
+      <div class="triage-controls-col">
+        @if (selectedAlert(); as alert) {
+          <div class="command-card ops-card">
+            <h3 class="card-title">
+              <i class="pi pi-check-circle ops-icon"></i> Operational Controls
+            </h3>
+            
+            @if (alert.status === 'active') {
+              <div class="ops-btn-container">
+                <p class="ops-desc">
+                  Triage team must confirm citizen status via backup voice route and log clear actions before resetting security triggers.
+                </p>
+                <button (click)="resolveAlert(alert.id)" class="sr-btn sr-btn-danger resolve-btn">
+                  Resolve Distress (Press R)
+                </button>
+              </div>
+            } @else {
+              <div class="ops-btn-container">
+                <div class="triage-field">
+                  <label>Cleared Timestamp</label>
+                  <span class="timestamp-val">{{ alert.resolvedAt | date:'medium' }}</span>
+                </div>
+                <div class="triage-field">
+                  <label>Audit Clearance Log</label>
+                  <div class="audit-note-box">
+                    "{{ alert.resolutionNote || 'No description logs saved.' }}"
+                  </div>
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </div>
+
+    </div>
+  }
+
+  <!-- Resolution Dialogue -->
+  <p-dialog 
+    [(visible)]="isResolveDialogOpen" 
+    [modal]="true" 
+    header="Triage Clearance Form" 
+    [style]="{ width: '480px', 'max-width': '95vw' }"
+    [draggable]="false"
+    [resizable]="false"
+    [closable]="true"
+  >
+    <div class="sr-dialog-body">
+      <p class="sr-dialog-info">
+        Input verification notes explaining physical safety checks and clearance verification.
+      </p>
+      <div class="sr-dialog-form-group">
+        <label for="alertResolveNoteInput" class="sr-dialog-label">Audit Clearance Description</label>
+        <textarea
+          id="alertResolveNoteInput"
+          [ngModel]="resolutionNote()" 
+          (ngModelChange)="resolutionNote.set($event)" 
+          placeholder="e.g. Spoke to citizen via phone loop. Confirmed accidental trigger. Clearance verified."
+          required 
+          class="sr-input sr-dialog-textarea"
+        ></textarea>
+      </div>
+      <div class="sr-dialog-actions">
+        <button (click)="isResolveDialogOpen.set(false)" class="sr-btn sr-btn-secondary">
+          Cancel
+        </button>
+        <button (click)="confirmResolve()" class="sr-btn sr-btn-sage">
+          Resolve Distress
+        </button>
+      </div>
+    </div>
+  </p-dialog>
+</div>

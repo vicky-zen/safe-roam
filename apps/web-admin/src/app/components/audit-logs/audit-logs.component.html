@@ -1,0 +1,112 @@
+<div class="page-container">
+
+  @if (isLoading() && logs().length === 0) {
+    <div class="sr-empty-state">
+      <i class="pi pi-spin pi-spinner"></i>
+      <h3>Reading compliance records...</h3>
+    </div>
+  }
+
+  @if (!isLoading() && logs().length === 0) {
+    <div class="sr-empty-state empty-pad">
+      <i class="pi pi-shield"></i>
+      <h3>Compliance Trail Empty</h3>
+      <p>No administrative adjustments or override actions have been logged yet.</p>
+    </div>
+  }
+
+  @if (logs().length > 0) {
+    <div class="logs-list">
+      <div class="telemetry-timeline">
+        @for (log of displayLogs(); track log.id) {
+          @if (log.isSkeleton) {
+            <div class="timeline-event skeleton-event">
+              <span class="timeline-dot"></span>
+              <div class="timeline-content">
+                <span class="skeleton-line skeleton-line-30"></span>
+                <span class="skeleton-line skeleton-line-70"></span>
+              </div>
+            </div>
+          } @else {
+            <div class="timeline-event">
+              <span class="timeline-dot" 
+                [class.sage]="log.action.includes('verify') || log.action.includes('resolve')"
+                [class.apricot]="log.action.includes('update') || log.action.includes('edit')"
+                [class.crimson]="log.action.includes('suspend') || log.action.includes('delete')"
+                [class.graphite]="log.action.includes('auth') || log.action.includes('login')"
+              ></span>
+              <div class="timeline-content log-content">
+                
+                <div class="log-header-row">
+                  <span class="sr-badge"
+                    [class.sage]="log.action.includes('verify') || log.action.includes('resolve')"
+                    [class.apricot]="log.action.includes('update') || log.action.includes('edit')"
+                    [class.crimson]="log.action.includes('suspend') || log.action.includes('delete')"
+                    [class.graphite]="log.action.includes('auth') || log.action.includes('login')"
+                  >
+                    {{ formatAction(log.action) }}
+                  </span>
+                  <span class="log-timestamp">
+                    {{ log.createdAt | date:'MMM d, y, HH:mm:ss' }}
+                  </span>
+                </div>
+
+                <div class="dossier-grid triage-grid-three">
+                  <div class="triage-field">
+                    <label>Initiated By</label>
+                    @if (log.admin) {
+                      <span>{{ log.admin.name }} <code class="daemon-code">{{ log.admin.email }}</code></span>
+                    } @else {
+                      <span><i class="pi pi-cog"></i> System Daemon</span>
+                    }
+                  </div>
+                  <div class="triage-field">
+                    <label>Target Resource</label>
+                    <span>{{ log.actionTarget }} • <code>{{ log.actionTargetId }}</code></span>
+                  </div>
+                  <div class="triage-field">
+                    <label>Operator Node</label>
+                    <span><i class="pi pi-desktop screen-icon"></i> {{ log.ipAddress || 'Internal Loop' }}</span>
+                  </div>
+                </div>
+
+                @if (log.diff) {
+                  <details class="audit-payload-details">
+                    <summary class="audit-payload-summary">
+                      Inspect Audit Delta Payload
+                    </summary>
+                    <pre class="audit-payload-pre"><code>{{ formatDiff(log.diff) }}</code></pre>
+                  </details>
+                }
+
+              </div>
+            </div>
+          }
+        }
+      </div>
+
+      <!-- Pagination -->
+      @if (totalLogs() > 0) {
+        <div class="logs-pagination">
+          <button 
+            [disabled]="page() === 1" 
+            (click)="page.set(page() - 1); loadLogs()" 
+            class="sr-btn sr-btn-secondary pagination-btn"
+          >
+            <i class="pi pi-angle-left"></i>
+          </button>
+          <span class="pagination-text">
+            Page {{ page() }} of {{ Math.ceil(totalLogs() / limit()) }}
+          </span>
+          <button 
+            [disabled]="page() * limit() >= totalLogs()" 
+            (click)="page.set(page() + 1); loadLogs()" 
+            class="sr-btn sr-btn-secondary pagination-btn"
+          >
+            <i class="pi pi-angle-right"></i>
+          </button>
+        </div>
+      }
+    </div>
+  }
+</div>

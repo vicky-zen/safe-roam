@@ -1,0 +1,161 @@
+import java.util.Properties
+import java.io.FileInputStream
+
+plugins {
+  alias(libs.plugins.android.application)
+  alias(libs.plugins.kotlin.android)
+  alias(libs.plugins.compose.compiler)
+  alias(libs.plugins.kotlin.serialization)
+  alias(libs.plugins.hilt)
+  alias(libs.plugins.kotlin.kapt)
+  alias(libs.plugins.google.services)
+}
+
+android {
+    namespace = "com.saferoam.app"
+    compileSdk = 35
+    defaultConfig {
+        applicationId = "com.saferoam.app"
+        minSdk = 24
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0"
+
+        ndk {
+            abiFilters.add("arm64-v8a")
+            abiFilters.add("x86_64")
+        }
+
+        val localProperties = Properties()
+        val localPropertiesFile = rootProject.file("local.properties")
+        if (localPropertiesFile.exists()) {
+            localProperties.load(FileInputStream(localPropertiesFile))
+        }
+        val baseUrl = localProperties.getProperty("BASE_URL", "\"https://saferoam-api.onrender.com/\"")
+        buildConfigField("String", "BASE_URL", baseUrl)
+        
+        val mapsApiKey = localProperties.getProperty("MAPS_API_KEY", "")
+        manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+        debug {
+            isMinifyEnabled = false
+            applicationIdSuffix = ".debug"
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures {
+      compose = true
+      aidl = false
+      buildConfig = true
+      shaders = false
+    }
+
+    packaging {
+      resources {
+        excludes += "/META-INF/{AL2.0,LGPL2.1}"
+      }
+    }
+}
+
+kotlin {
+    jvmToolchain(17)
+}
+
+kapt {
+    correctErrorTypes = true
+}
+
+dependencies {
+  val composeBom = platform(libs.androidx.compose.bom)
+  implementation(composeBom)
+  androidTestImplementation(composeBom)
+
+  // Core Android dependencies
+  implementation(libs.androidx.core.ktx)
+  implementation(libs.androidx.lifecycle.runtime.ktx)
+  implementation(libs.androidx.activity.compose)
+
+  // Arch Components
+  implementation(libs.androidx.lifecycle.runtime.compose)
+  implementation(libs.androidx.lifecycle.viewmodel.compose)
+
+  // Compose UI
+  implementation(libs.androidx.compose.ui)
+  implementation(libs.androidx.compose.ui.tooling.preview)
+  implementation(libs.androidx.compose.material3)
+  implementation(libs.androidx.compose.material.icons.extended)
+  debugImplementation(libs.androidx.compose.ui.tooling)
+  androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+  debugImplementation(libs.androidx.compose.ui.test.manifest)
+
+  // Hilt Dependency Injection
+  implementation(libs.hilt.android)
+  "kapt"(libs.hilt.compiler)
+  implementation(libs.hilt.navigation.compose)
+
+  // Standard Navigation
+  implementation(libs.androidx.navigation.compose)
+
+  // Networking (Retrofit, OkHttp, Serialization)
+  implementation(libs.retrofit)
+  implementation(libs.retrofit.serialization)
+  implementation(libs.okhttp)
+  implementation(libs.okhttp.logging)
+  implementation(libs.kotlinx.serialization.json)
+
+  // Database (Room)
+  implementation(libs.room.runtime)
+  implementation(libs.room.ktx)
+  "kapt"(libs.room.compiler)
+  "kapt"("org.xerial:sqlite-jdbc:3.45.1.0") // Force newer sqlite-jdbc to fix Room on Windows x64
+
+  // Storage (DataStore & Encrypted Preferences)
+  implementation(libs.datastore.preferences)
+  implementation(libs.security.crypto)
+
+  // Biometric Authentication
+  implementation(libs.androidx.biometric)
+
+  // Coil Image Loading
+  implementation(libs.coil.compose)
+
+  // Timber Logging
+  implementation(libs.timber)
+
+  // Security (Rootbeer)
+  implementation(libs.rootbeer)
+
+  // Location & Maps
+  implementation(libs.play.services.location)
+  implementation(libs.maps.compose)
+
+  // Firebase
+  implementation(libs.firebase.messaging)
+  implementation(libs.kotlinx.coroutines.play.services)
+
+  // CameraX
+  implementation(libs.androidx.camera.core)
+  implementation(libs.androidx.camera.camera2)
+  implementation(libs.androidx.camera.lifecycle)
+  implementation(libs.androidx.camera.view)
+  implementation(libs.androidx.camera.extensions)
+
+  // Testing dependencies
+  testImplementation(libs.junit)
+  testImplementation(libs.kotlinx.coroutines.test)
+  testImplementation("org.mockito:mockito-core:5.3.1")
+  androidTestImplementation(libs.androidx.test.core)
+  androidTestImplementation(libs.androidx.test.ext.junit)
+  androidTestImplementation(libs.androidx.test.runner)
+  androidTestImplementation(libs.androidx.test.espresso.core)
+}

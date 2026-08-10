@@ -1,0 +1,151 @@
+<div class="page-container">
+
+  @if (isLoading() && journeys().length === 0) {
+    <div class="sr-empty-state">
+      <i class="pi pi-spin pi-spinner"></i>
+      <h3>Loading travel telemetry...</h3>
+    </div>
+  }
+
+  <div class="patrol-workspace" [style.display]="(isLoading() && journeys().length === 0) ? 'none' : 'flex'">
+      
+      <!-- Upper Section: Live Active Guards -->
+      <div>
+        <h2 class="section-title">
+          <span class="live-indicator-dot"></span>
+          <span>Active Guard Streams ({{ activeJourneys().length }})</span>
+        </h2>
+
+        @if (activeJourneys().length > 0) {
+          <div class="patrol-cards-grid">
+            @for (j of activeJourneys(); track j.id) {
+              @if (j.isSkeleton) {
+                <div class="patrol-card skeleton-patrol-card">
+                  <span class="skeleton-line-xs"></span>
+                  <span class="skeleton-line-md"></span>
+                  <span class="skeleton-line-sm"></span>
+                </div>
+              } @else {
+                <div class="patrol-card" [class.sos-card]="j.status === 'sos'">
+                  <div class="patrol-card-header">
+                    <span class="status-badge" [class.badge-sos]="j.status === 'sos'">
+                      {{ j.status | uppercase }}
+                    </span>
+                    <span class="battery-status">
+                      <i class="pi pi-bolt"></i> Guard Active
+                    </span>
+                  </div>
+                  
+                  <div class="patrol-card-body">
+                    <div class="citizen-avatar">{{ j.user?.name?.charAt(0) || 'C' }}</div>
+                    <div class="citizen-details">
+                      <span class="citizen-name">{{ j.user?.name || 'Anonymous Citizen' }}</span>
+                      <span class="citizen-email">{{ j.user?.email || 'No email node' }}</span>
+                    </div>
+                  </div>
+
+                  <div class="patrol-card-meta">
+                    <div class="meta-row">
+                      <label>Duration Window</label>
+                      <span>{{ j.durationMinutes }} Min</span>
+                    </div>
+                    <div class="meta-row">
+                      <label>Started At</label>
+                      <span class="time-stamp">{{ j.startedAt | date:'shortTime' }}</span>
+                    </div>
+                    <div class="meta-row">
+                      <label>Escalation Index</label>
+                      <span class="escalation-val">Tier {{ j.escalationLevel || 1 }}</span>
+                    </div>
+                  </div>
+
+                  <div class="patrol-card-actions">
+                    <button (click)="forceEnd(j.id)" class="force-end-btn" aria-label="Force shutdown traveler tracking session">
+                      Force Shutdown Guard
+                    </button>
+                  </div>
+                </div>
+              }
+            }
+          </div>
+        } @else {
+          <div class="no-active-patrols">
+            <i class="pi pi-shield"></i>
+            <p>No citizens are currently traveling under secure network loops.</p>
+          </div>
+        }
+      </div>
+
+      <!-- Lower Section: Historical Log -->
+      <div>
+        <h2 class="section-title">
+          <i class="pi pi-history"></i>
+          <span>Historical Safety Logs ({{ totalJourneys() }})</span>
+        </h2>
+
+        <div class="table-container table-scroll-container">
+          <p-table 
+            [value]="historicJourneys()" 
+            [lazy]="true" 
+            (onLazyLoad)="onLazyLoad($event)" 
+            [paginator]="true" 
+            [rows]="10" 
+            [totalRecords]="totalJourneys()"
+            [loading]="isLoading()"
+            responsiveLayout="scroll"
+          >
+            <ng-template pTemplate="header">
+              <tr>
+                <th>Citizen Details</th>
+                <th>Status</th>
+                <th>Duration</th>
+                <th>Safety Started</th>
+                <th>Safety Concluded</th>
+              </tr>
+            </ng-template>
+            <ng-template pTemplate="body" let-j>
+              <tr>
+                <td>
+                  <div class="history-citizen-cell">
+                    <div class="avatar-small">{{ j.user?.name?.charAt(0) || 'C' }}</div>
+                    <div>
+                      <div class="name">{{ j.user?.name || 'Anonymous' }}</div>
+                      <div class="email">{{ j.user?.email || 'Unavailable' }}</div>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <span class="history-status-pill" [class.completed]="j.status === 'completed'" [class.expired]="j.status === 'expired'">
+                    {{ j.status || 'Completed' }}
+                  </span>
+                </td>
+                <td>
+                  <span class="duration-badge">
+                    <i class="pi pi-clock"></i> {{ j.durationMinutes }} Min
+                  </span>
+                </td>
+                <td>
+                  <span class="time-stamp">{{ j.startedAt | date:'medium' }}</span>
+                </td>
+                <td>
+                  <span class="time-stamp">{{ j.endedAt ? (j.endedAt | date:'medium') : 'Expired' }}</span>
+                </td>
+              </tr>
+            </ng-template>
+            <ng-template pTemplate="emptymessage">
+              <tr>
+                <td colspan="5">
+                  <div class="sr-empty-state">
+                    <i class="pi pi-database"></i>
+                    <h3>No historical records</h3>
+                    <p>No historical logs could be verified on database nodes.</p>
+                  </div>
+                </td>
+              </tr>
+            </ng-template>
+          </p-table>
+        </div>
+      </div>
+
+  </div>
+</div>

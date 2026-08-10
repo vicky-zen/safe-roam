@@ -1,0 +1,102 @@
+<div class="page-container">
+
+  @if (isLoading()) {
+    <div class="sr-empty-state">
+      <i class="pi pi-spin pi-spinner"></i>
+      <h3>Analyzing behavioral streams...</h3>
+    </div>
+  }
+
+  @if (!isLoading()) {
+    <div class="intel-grid">
+      
+      <!-- Left Column: Dossier Details & Risk Score -->
+      <div class="intel-col-4">
+        
+        <!-- Profile Card -->
+        <div class="intel-card">
+          <h3 class="card-title">Identity Parameters</h3>
+          <div class="profile-details-list">
+            <div class="detail-item">
+              <span class="label">Full Name</span>
+              <span class="value">{{ profile()?.name }}</span>
+            </div>
+            <div class="detail-item">
+              <span class="label">Email Address</span>
+              <span class="value">{{ profile()?.email }}</span>
+            </div>
+            <div class="detail-item">
+              <span class="label">Phone Connection</span>
+              <span class="value">{{ profile()?.phone || 'Not Configured' }}</span>
+            </div>
+            <div class="detail-item">
+              <span class="label">Account Registered</span>
+              <span class="value">{{ profile()?.createdAt | date:'mediumDate' }}</span>
+            </div>
+            <div class="detail-item">
+              <span class="label">Status State</span>
+              <span class="value">
+                <span class="sr-badge" [class.gray]="!profile()?.isSuspended" [class.warning]="profile()?.isSuspended">
+                  {{ profile()?.isSuspended ? 'SUSPENDED' : 'ACTIVE' }}
+                </span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Risk Assessment Score Card -->
+        <div class="intel-card mt-card">
+          <h3 class="card-title">Behavioral Risk Index</h3>
+          <div class="risk-score-display">
+            <div class="risk-gauge-wrap">
+              <div class="risk-number" [class.red-txt]="riskScore() >= 50" [class.green-txt]="riskScore() < 25" [class.orange-txt]="riskScore() >= 25 && riskScore() < 50">
+                {{ riskScore() }}%
+              </div>
+              <span class="risk-label">Computed Threat Index</span>
+            </div>
+            <div class="risk-description">
+              <p *ngIf="riskScore() >= 50"><strong>Critical Alert:</strong> Citizen behavior has triggered multiple safety rules or fraud cases. Continuous monitoring required.</p>
+              <p *ngIf="riskScore() >= 25 && riskScore() < 50"><strong>Moderate Alert:</strong> Some deviations or support issues logged. Review history below.</p>
+              <p *ngIf="riskScore() < 25"><strong>Low Risk:</strong> Account has positive safety logs without major alarm triggers.</p>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Right Column: Chronological Timeline -->
+      <div class="intel-col-8">
+        <div class="intel-card">
+          <h3 class="card-title">Chronological Intelligence Timeline</h3>
+          
+          <div class="timeline-stream">
+            @if (timeline().length > 0) {
+              @for (event of timeline(); track event.date) {
+                <div class="timeline-node">
+                  <div class="node-icon-wrap" [class]="event.type">
+                    <i class="pi" [class.pi-play]="event.type === 'trip_started'" [class.pi-check]="event.type === 'trip_ended'" [class.pi-bell]="event.type === 'alert_triggered'" [class.pi-shield]="event.type === 'fraud_detected'" [class.pi-envelope]="event.type === 'ticket_created'"></i>
+                  </div>
+                  <div class="node-content">
+                    <div class="node-header">
+                      <span class="node-label">{{ event.label }}</span>
+                      <span class="node-date">{{ event.date | date:'short' }}</span>
+                    </div>
+                    <p class="node-desc">{{ event.description }}</p>
+                  </div>
+                </div>
+              }
+            } @else {
+              <div class="empty-feed">
+                <i class="pi pi-calendar-plus"></i>
+                <p>No safety telemetry events recorded for this citizen.</p>
+              </div>
+            }
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  }
+
+</div>

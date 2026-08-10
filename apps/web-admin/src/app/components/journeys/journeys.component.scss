@@ -1,0 +1,323 @@
+/* Travel Monitor System Stylesheet - Clean Slate */
+
+.patrol-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xl);
+}
+
+.section-title {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text-color);
+  margin-bottom: var(--spacing-md);
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  margin-top: 0;
+
+  i {
+    color: var(--color-success);
+  }
+}
+
+.live-indicator-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--border-radius-pill);
+  background-color: var(--color-success);
+  display: inline-block;
+  animation: pulseSOS 1.8s infinite ease-in-out;
+}
+
+/* Patrol Cards Grid */
+.patrol-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--spacing-md);
+}
+
+.patrol-card {
+  background: var(--surface-card);
+  border: 1px solid var(--surface-border); /* Rule: border is primary elevation */
+  border-radius: var(--border-radius-card); /* Rule: 24px border radius for cards */
+  padding: var(--spacing-md);
+  transition: var(--transition-smooth);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+    border-color: var(--color-success-border);
+  }
+
+  &.sos-card {
+    border-color: var(--color-danger) !important;
+    background: var(--color-danger-bg);
+  }
+
+  .patrol-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: var(--spacing-sm);
+  }
+
+  .status-badge {
+    display: inline-flex;
+    padding: 2px 8px;
+    border-radius: var(--border-radius-pill);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    background: var(--color-success-bg);
+    color: var(--color-success-text);
+
+    &.badge-sos {
+      background: var(--color-danger);
+      color: #ffffff;
+    }
+  }
+
+  .battery-status {
+    font-size: 12px;
+    color: var(--text-color-secondary);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .patrol-card-body {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    margin-bottom: var(--spacing-md);
+  }
+
+  .citizen-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: var(--border-radius-pill);
+    background: var(--surface-overlay);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    font-family: var(--font-heading);
+    color: var(--text-color);
+    border: 1px solid var(--surface-border);
+    flex-shrink: 0;
+  }
+
+  .citizen-details {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+
+    .citizen-name {
+      font-weight: 600;
+      font-size: 14px;
+      text-overflow: ellipsis;
+      overflow: hidden;
+      white-space: nowrap;
+      color: var(--text-color);
+    }
+
+    .citizen-email {
+      font-size: 12px;
+      color: var(--text-color-secondary);
+      text-overflow: ellipsis;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+  }
+
+  .patrol-card-meta {
+    border-top: 1px solid var(--surface-border);
+    padding-top: var(--spacing-sm);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .meta-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+
+    label {
+      color: var(--text-color-muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      font-size: 10px;
+    }
+
+    span {
+      font-weight: 600;
+      color: var(--text-color);
+    }
+
+    .time-stamp {
+      font-family: monospace;
+    }
+
+    .escalation-val {
+      font-weight: 600;
+      color: var(--color-warning);
+    }
+  }
+
+  .patrol-card-actions {
+    margin-top: var(--spacing-md);
+  }
+
+  .force-end-btn {
+    width: 100%;
+    border: 1px solid var(--color-danger-border);
+    background: transparent;
+    color: var(--color-danger);
+    border-radius: var(--border-radius-input); /* Rule: 14px for inputs/toggles */
+    padding: var(--spacing-xs) var(--spacing-sm);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    transition: var(--transition-fast);
+
+    &:hover {
+      background: var(--color-danger);
+      color: #ffffff;
+      border-color: var(--color-danger);
+    }
+  }
+}
+
+/* Skeletons */
+.skeleton-patrol-card {
+  pointer-events: none;
+  opacity: 0.6;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.skeleton-line-xs {
+  width: 40%;
+  height: 10px;
+  background: var(--surface-overlay);
+  display: block;
+  border-radius: var(--border-radius-sm);
+  margin-bottom: var(--spacing-sm);
+}
+
+.skeleton-line-md {
+  width: 80%;
+  height: 14px;
+  background: var(--surface-overlay);
+  display: block;
+  border-radius: var(--border-radius-sm);
+  margin-bottom: var(--spacing-sm);
+}
+
+.skeleton-line-sm {
+  width: 50%;
+  height: 10px;
+  background: var(--surface-overlay);
+  display: block;
+  border-radius: var(--border-radius-sm);
+}
+
+.no-active-patrols {
+  border: 1px dashed var(--surface-border);
+  border-radius: var(--border-radius-card);
+  padding: var(--spacing-xl);
+  text-align: center;
+  color: var(--text-color-secondary);
+
+  i {
+    font-size: 28px;
+    color: var(--color-success);
+    margin-bottom: var(--spacing-sm);
+  }
+
+  p {
+    margin: 0;
+    font-size: 13.5px;
+  }
+}
+
+/* Table styles */
+.table-container {
+  border-radius: var(--border-radius-card);
+  overflow: hidden;
+}
+
+.history-citizen-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+
+  .avatar-small {
+    width: 28px;
+    height: 28px;
+    border-radius: var(--border-radius-pill);
+    background: var(--surface-overlay);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    font-size: 12px;
+    border: 1px solid var(--surface-border);
+  }
+
+  .name {
+    font-weight: 600;
+    font-size: 13.5px;
+  }
+
+  .email {
+    font-size: 12px;
+    color: var(--text-color-secondary);
+  }
+}
+
+.history-status-pill {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: var(--border-radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  background: var(--surface-hover);
+  color: var(--text-color);
+
+  &.completed {
+    background: var(--color-success-bg);
+    color: var(--color-success-text);
+    border: 1px solid var(--color-success-border);
+  }
+
+  &.expired {
+    background: var(--color-warning-bg);
+    color: var(--color-warning-text);
+    border: 1px solid var(--color-warning-border);
+  }
+}
+
+.duration-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--text-color-secondary);
+
+  i {
+    font-size: 12px;
+  }
+}
+
+.time-stamp {
+  font-size: 13px;
+  color: var(--text-color-secondary);
+}

@@ -1,0 +1,88 @@
+<div class="page-container">
+
+  @if (isLoading() && zones().length === 0) {
+    <div class="sr-empty-state">
+      <i class="pi pi-spin pi-spinner"></i>
+      <h3>Synchronizing geofences...</h3>
+    </div>
+  }
+
+  @if (!isLoading()) {
+    <!-- Tabs Switcher -->
+    <div class="modal-tabs geofence-tabs">
+      <button (click)="activeTab.set('pending')" [class.active]="activeTab() === 'pending'" class="tab-btn">
+        Pending Reviews
+        @if (pendingCount() > 0) {
+          <span class="badge">{{ pendingCount() }}</span>
+        }
+      </button>
+      <button (click)="activeTab.set('verified')" [class.active]="activeTab() === 'verified'" class="tab-btn">Verified Safety Index</button>
+      <button (click)="activeTab.set('rejected')" [class.active]="activeTab() === 'rejected'" class="tab-btn">Rejected Submissions</button>
+    </div>
+
+    <!-- Cards Grid -->
+    @if (filteredZones().length > 0) {
+      <div class="command-grid geofence-grid">
+        @for (z of filteredZones(); track z.id) {
+          @if (z.isSkeleton) {
+            <div class="command-card skeleton-card">
+              <span class="skeleton-line skeleton-line-30"></span>
+              <span class="skeleton-line skeleton-line-70"></span>
+              <span class="skeleton-line skeleton-line-100-h40"></span>
+              <span class="skeleton-line skeleton-line-40"></span>
+            </div>
+          } @else {
+            <div class="command-card elevation-hover geofence-card">
+              <div class="card-header-row">
+                <span class="sr-badge apricot">{{ z.category }}</span>
+                <span class="votes-count"><i class="pi pi-thumbs-up"></i> {{ z.voteCount }} Votes</span>
+              </div>
+              
+              <div>
+                <h3 class="card-title-text">{{ z.title || 'Unlabeled Danger point' }}</h3>
+                <p class="card-description-text">{{ z.description || 'No descriptive threat summary reported.' }}</p>
+              </div>
+
+              <!-- Coordinates card -->
+              <div class="coords-card">
+                <div class="coords-label">
+                  Lat: <code>{{ z.lat | number:'1.4-4' }}</code> • Lng: <code>{{ z.lng | number:'1.4-4' }}</code>
+                </div>
+                <div class="radius-label">
+                  Radius: {{ z.radiusMeters }}m
+                </div>
+              </div>
+
+              <div class="card-footer-row">
+                <span>Reported: {{ z.createdAt | date:'shortDate' }}</span>
+                @if (z.verificationStatus !== 'pending') {
+                  <span class="sr-badge" [class.sage]="z.verificationStatus === 'verified'" [class.crimson]="z.verificationStatus === 'rejected'">{{ z.verificationStatus }}</span>
+                }
+              </div>
+
+              <div class="card-actions-row">
+                @if (z.verificationStatus === 'pending') {
+                  <button (click)="verifyZone(z.id, 'verified')" class="sr-btn sr-btn-sage action-btn-wide">
+                    <i class="pi pi-check"></i> Verify
+                  </button>
+                  <button (click)="verifyZone(z.id, 'rejected')" class="sr-btn sr-btn-secondary action-btn-narrow">
+                    <i class="pi pi-times"></i> Reject
+                  </button>
+                }
+                <button (click)="deleteZone(z.id)" class="sr-btn sr-btn-secondary action-btn-danger" title="Delete Zone Report">
+                  <i class="pi pi-trash"></i>
+                </button>
+              </div>
+            </div>
+          }
+        }
+      </div>
+    } @else {
+      <div class="sr-empty-state zones-empty-pad">
+        <i class="pi pi-map-marker"></i>
+        <h3>Moderation deck clear</h3>
+        <p>No safety geofence reports found matching this verification status.</p>
+      </div>
+    }
+  }
+</div>

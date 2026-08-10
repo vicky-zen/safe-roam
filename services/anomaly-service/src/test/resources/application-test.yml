@@ -1,0 +1,22 @@
+spring:
+  datasource:
+    url: jdbc:tc:postgresql:16:///saferoam_test?TC_DAEMON=true
+    driver-class-name: org.testcontainers.jdbc.ContainerDatabaseDriver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+  flyway:
+    enabled: true
+  kafka:
+    bootstrap-servers: ${spring.embedded.kafka.brokers:localhost:9092}
+
+anomaly:
+  security:
+    api-key: test-api-key
+    jwt-enabled: false
+  ml:
+    scoring:
+      enabled: false
+  cache:
+    entity-context-ttl-seconds: 60
+    dedup-default-cooldown-seconds: 5

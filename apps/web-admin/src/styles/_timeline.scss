@@ -1,0 +1,72 @@
+/* Telemetry Timeline Shared Styles - Clean Slate System */
+
+.telemetry-timeline {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  padding-left: var(--spacing-lg);
+  margin-top: var(--spacing-sm);
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 4px;
+    top: 6px;
+    bottom: 6px;
+    width: 2px;
+    background-color: var(--surface-border);
+  }
+}
+
+.timeline-event {
+  position: relative;
+  padding-bottom: var(--spacing-lg);
+
+  &:last-child {
+    padding-bottom: 0;
+  }
+
+  .timeline-dot {
+    position: absolute;
+    left: -28px;
+    top: 6px;
+    width: 10px;
+    height: 10px;
+    border-radius: var(--border-radius-pill);
+    background-color: var(--surface-border);
+    border: 2px solid var(--surface-ground);
+    z-index: 1;
+    transition: var(--transition-fast);
+
+    &.sage { background-color: var(--color-success); }
+    &.apricot { background-color: var(--color-warning); }
+    &.crimson { background-color: var(--color-danger); }
+    &.graphite { background-color: var(--primary-color); }
+  }
+
+  &:hover {
+    .timeline-dot {
+      transform: scale(1.2);
+    }
+  }
+
+  .timeline-content {
+    background: var(--surface-card);
+    border-radius: var(--border-radius-lg);
+    padding: var(--spacing-sm) var(--spacing-md);
+    border: 1px solid var(--surface-border);
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xxs);
+
+    .time {
+      font-size: 11px;
+      color: var(--text-color-muted);
+      font-weight: 600;
+    }
+    .description {
+      font-size: 13.5px;
+      color: var(--text-color);
+    }
+  }
+}

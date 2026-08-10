@@ -1,0 +1,135 @@
+<div class="page-container">
+
+  <!-- Template shortcuts bar -->
+  <div class="template-bar">
+    <span class="template-label"><i class="pi pi-bookmark"></i> Quick Reports:</span>
+    <button *ngFor="let tpl of templates()" (click)="applyTemplate(tpl)" class="sr-btn secondary small">
+      {{ tpl.name }}
+    </button>
+  </div>
+
+  <!-- Workspace Grid split -->
+  <div class="exp-workspace">
+    <!-- Left Panel: Query Customizer -->
+    <div class="exp-panel-left">
+      <div class="exp-card">
+        <h3 class="card-title">Sigma Model Builder</h3>
+
+        <div class="builder-group">
+          <label for="tableSelect" class="group-label">Target Entity Table</label>
+          <select id="tableSelect" [(ngModel)]="targetTable" (change)="onTableChange()" class="sr-input">
+            <option value="User">User (Citizens)</option>
+            <option value="TravelSession">TravelSession</option>
+            <option value="Alert">Alert (Anomalies)</option>
+            <option value="Incident">Incident</option>
+            <option value="SupportTicket">SupportTicket</option>
+            <option value="AuditLog">AuditLog</option>
+          </select>
+        </div>
+
+        <div class="builder-group">
+          <label class="group-label">Select Columns to Project</label>
+          <div class="columns-selector-grid">
+            <label *ngFor="let col of columnsOptions()[targetTable()]" class="column-chk-label">
+              <input type="checkbox" [checked]="selectedColumns().includes(col)" (change)="toggleColumn(col)">
+              <code>{{ col }}</code>
+            </label>
+          </div>
+        </div>
+
+        <!-- Filter Expression -->
+        <div class="builder-group border-top-divider">
+          <label class="group-label">Filter Criteria (WHERE)</label>
+          <div class="filter-inputs">
+            <select id="filterFieldSelect" [(ngModel)]="filterField" class="sr-input select-xs">
+              <option value="">None (Fetch All)</option>
+              <option *ngFor="let col of columnsOptions()[targetTable()]" [value]="col">{{ col }}</option>
+            </select>
+            
+            <select id="filterOperatorSelect" [(ngModel)]="filterOperator" class="sr-input select-xs operator-select" *ngIf="filterField()">
+              <option value="equals">equals</option>
+              <option value="contains">contains</option>
+            </select>
+            
+            <input id="filterValueInput" type="text" [(ngModel)]="filterValue" placeholder="Value..." class="sr-input input-xs" *ngIf="filterField()">
+          </div>
+        </div>
+
+        <!-- Limits -->
+        <div class="builder-group">
+          <label for="queryLimitInput" class="group-label">Max Projected Rows (LIMIT)</label>
+          <select id="queryLimitInput" [(ngModel)]="queryLimit" class="sr-input select-xs">
+            <option [value]="5">5 rows</option>
+            <option [value]="10">10 rows</option>
+            <option [value]="25">25 rows</option>
+            <option [value]="50">50 rows</option>
+          </select>
+        </div>
+
+        <button (click)="runQuery()" [disabled]="isLoading()" class="sr-btn primary execute-btn">
+          <i class="pi" [class.pi-spin]="isLoading()" [class.pi-play]="!isLoading()"></i> Compile & Run Query
+        </button>
+      </div>
+    </div>
+
+    <!-- Right Panel: Data Grid Results -->
+    <div class="exp-panel-right">
+      <div class="exp-card">
+        <div class="results-header">
+          <div class="results-meta">
+            <h3 class="card-title">Console Data Projection</h3>
+            <span class="execution-stats" *ngIf="!isLoading()">
+              Found {{ queryResults().length }} rows ({{ executionTimeMs() }}ms execution time)
+            </span>
+          </div>
+          <button (click)="exportCsv()" [disabled]="queryResults().length === 0" class="sr-btn secondary">
+            <i class="pi pi-download"></i> Export CSV
+          </button>
+        </div>
+
+        <!-- Projection Grid -->
+        <div class="results-table-wrapper table-scroll-container">
+          <p-table [value]="queryResults()" [loading]="isLoading()" responsiveLayout="scroll" class="sr-table">
+            <ng-template pTemplate="header">
+              <tr>
+                <th *ngFor="let col of resultColumns()">
+                  <code>{{ col }}</code>
+                </th>
+              </tr>
+            </ng-template>
+            <ng-template pTemplate="body" let-row>
+              <tr>
+                <td *ngFor="let col of resultColumns()">
+                  <!-- Handle arrays or objects -->
+                  <span class="cell-data-text" *ngIf="row[col] !== null && row[col] !== undefined; else nullCell">
+                    <ng-container *ngIf="row[col]?.constructor === [].constructor; else objectCheck">
+                      <span class="array-tag" *ngFor="let sub of row[col]">{{ sub }}</span>
+                    </ng-container>
+                    <ng-template #objectCheck>
+                      <span *ngIf="row[col]?.constructor === {}.constructor; else primitiveVal">
+                        <code>{{ row[col] | json }}</code>
+                      </span>
+                    </ng-template>
+                    <ng-template #primitiveVal>
+                      <span [class.boolean-true]="row[col] === true" [class.boolean-false]="row[col] === false">
+                        {{ row[col] }}
+                      </span>
+                    </ng-template>
+                  </span>
+                  <ng-template #nullCell>
+                    <span class="null-val">null</span>
+                  </ng-template>
+                </td>
+              </tr>
+            </ng-template>
+          </p-table>
+
+          <div class="empty-results-placeholder" *ngIf="queryResults().length === 0 && !isLoading()">
+            <i class="pi pi-database"></i>
+            <p>No results compiled. Change filter inputs or adjust target table to project data logs.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

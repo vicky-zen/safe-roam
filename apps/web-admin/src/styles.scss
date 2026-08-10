@@ -1,0 +1,22 @@
+/* Main Style Entry Point - Clean Slate */
+
+/* 1. Theme Tokens */
+@use 'styles/themes/variables';
+@use 'styles/themes/light';
+@use 'styles/themes/dark';
+@use 'styles/themes/primeng-override';
+
+/* 2. Global Reset & Layout Elements */
+@use 'styles/reset';
+@use 'styles/typography';
+@use 'styles/utilities';
+@use 'styles/animations';
+
+/* 3. Reusable Shared UI Components */
+@use 'styles/primitives';
+@use 'styles/timeline';
+
+
+/* 4. External Fonts */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+@import 'primeicons/primeicons.css';

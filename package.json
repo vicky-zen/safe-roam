@@ -1,0 +1,23 @@
+{
+  "name": "saferoam-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=20",
+    "pnpm": ">=9"
+  },
+  "scripts": {
+    "dev:api": "pnpm --filter @saferoam/api dev",
+    "dev:client": "pnpm --filter @saferoam/client dev",
+    "dev:admin": "pnpm --filter @saferoam/admin dev",
+    "dev:all": "pnpm --parallel dev",
+    "build:api": "pnpm --filter @saferoam/api build",
+    "build:client": "pnpm --filter @saferoam/client build",
+    "build:admin": "pnpm --filter @saferoam/admin build",
+    "build:shared": "pnpm --filter @saferoam/shared build",
+    "build:all": "pnpm --filter \"./apps/*\" --filter \"./services/*\" --filter \"./packages/*\" build",
+    "test:api": "pnpm --filter @saferoam/api test",
+    "test:client": "pnpm --filter @saferoam/client test",
+    "test:admin": "pnpm --filter @saferoam/admin test"
+  }
+}

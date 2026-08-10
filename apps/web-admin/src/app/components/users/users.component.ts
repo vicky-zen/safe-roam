@@ -1,0 +1,338 @@
+import { Component, OnInit, signal, computed, inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { AdminService, User, TravelSession, Alert, UnsafeZone } from '../../services/admin.service';
+import { HeaderService } from '../../services/header.service';
+import { TableModule, TableLazyLoadEvent } from 'primeng/table';
+import { ButtonModule } from 'primeng/button';
+import { TagModule } from 'primeng/tag';
+import { InputTextModule } from 'primeng/inputtext';
+import { DialogModule } from 'primeng/dialog';
+import { SkeletonModule } from 'primeng/skeleton';
+import { SelectModule } from 'primeng/select';
+import { ConfirmationService, MessageService } from 'primeng/api';
+
+type DetailTab = 'profile' | 'journeys' | 'alerts' | 'contacts' | 'zones' | 'evidence';
+
+@Component({
+  selector: 'app-users',
+  standalone: true,
+  imports: [
+    CommonModule,
+    FormsModule,
+    TableModule,
+    ButtonModule,
+    TagModule,
+    InputTextModule,
+    DialogModule,
+    SkeletonModule,
+    SelectModule
+  ],
+  templateUrl: './users.component.html',
+  styleUrl: './users.component.scss'
+})
+export class UsersComponent implements OnInit {
+  private headerService = inject(HeaderService);
+  users = signal<User[]>([]);
+  totalUsers = signal(0);
+  page = signal(1);
+  limit = signal(10);
+  searchQuery = signal('');
+  suspendedFilter = signal('all'); // 'all' | 'true' | 'false'
+  isLoading = signal(false);
+
+  // Computed signal to feed dummy data to PrimeNG table during loading
+  dummyUsers = Array(10).fill({ isSkeleton: true });
+  displayUsers = computed(() => {
+    if (this.isLoading() && this.users().length === 0) {
+      return this.dummyUsers;
+    }
+    return this.users();
+  });
+
+  // Custom Suspension Dialog states
+  isSuspendDialogOpen = signal(false);
+  suspendReason = signal('');
+  userToSuspend = signal<User | null>(null);
+
+  // Detail Modal States
+  selectedUser = signal<User | null>(null);
+  selectedUserStats = signal<any>(null);
+  activeTab = signal<DetailTab>('profile');
+  isModalOpen = signal(false);
+
+  // Tab Data States
+  userJourneys = signal<TravelSession[]>([]);
+  userAlerts = signal<Alert[]>([]);
+  userContacts = signal<any[]>([]);
+  userZones = signal<UnsafeZone[]>([]);
+  userEvidence = signal<any[]>([]);
+  isLoadingTab = signal(false);
+
+  // Override Edit Form
+  editName = signal('');
+  editEmail = signal('');
+  editPhone = signal('');
+  isEditMode = signal(false);
+
+  protected readonly Math = Math;
+
+  constructor(
+    private adminService: AdminService,
+    private confirmationService: ConfirmationService,
+    private messageService: MessageService
+  ) {}
+
+  filterOptions = [
+    { label: 'All Citizens', value: 'all' },
+    { label: 'Suspended Only', value: 'true' },
+    { label: 'Active Only', value: 'false' }
+  ];
+
+  ngOnInit(): void {
+    this.headerService.actions.set([
+      {
+        label: 'Export Database',
+        icon: 'pi pi-download',
+        action: () => this.exportUsers(),
+        ariaLabel: 'Export citizen database records'
+      }
+    ]);
+    this.loadUsers();
+  }
+
+  onLazyLoad(event: TableLazyLoadEvent): void {
+    const first = event.first ?? 0;
+    const rows = event.rows ?? 10;
+    this.page.set(Math.floor(first / rows) + 1);
+    this.limit.set(rows);
+    this.loadUsers();
+  }
+
+  loadUsers(): void {
+    this.isLoading.set(true);
+    const filter = this.suspendedFilter() === 'all' ? undefined : this.suspendedFilter();
+    
+    this.adminService.getUsers({
+      page: this.page(),
+      limit: this.limit(),
+      search: this.searchQuery() || undefined,
+      suspended: filter
+    }).subscribe({
+      next: (res) => {
+        this.isLoading.set(false);
+        if (res.success) {
+          this.users.set(res.data);
+          this.totalUsers.set(res.meta.total);
+
+          // Auto select first user on load
+          if (res.data.length > 0) {
+            const currentSelected = this.selectedUser();
+            const stillExists = currentSelected ? res.data.find((u: User) => u.id === currentSelected.id) : null;
+            if (!stillExists) {
+              this.openDetails(res.data[0]);
+            } else {
+              this.selectedUser.set(stillExists);
+            }
+          } else {
+            this.selectedUser.set(null);
+          }
+        }
+      },
+      error: () => this.isLoading.set(false)
+    });
+  }
+
+  onSearch(): void {
+    this.page.set(1);
+    this.loadUsers();
+  }
+
+  onFilterChange(event: any): void {
+    this.suspendedFilter.set(event.target.value);
+    this.page.set(1);
+    this.loadUsers();
+  }
+
+  changePage(newPage: number): void {
+    this.page.set(newPage);
+    this.loadUsers();
+  }
+
+  exportUsers(): void {
+    this.adminService.exportUsers().subscribe({
+      next: (res) => {
+        if (res.success) {
+          const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(res.data, null, 2));
+          const downloadAnchor = document.createElement('a');
+          downloadAnchor.setAttribute("href", dataStr);
+          downloadAnchor.setAttribute("download", `saferoam_users_export_${new Date().toISOString().slice(0,10)}.json`);
+          document.body.appendChild(downloadAnchor);
+          downloadAnchor.click();
+          downloadAnchor.remove();
+        }
+      },
+      error: () => alert('Failed to export users.')
+    });
+  }
+
+  openDetails(user: User): void {
+    this.selectedUser.set(user);
+    this.isModalOpen.set(true);
+    this.activeTab.set('profile');
+    this.isEditMode.set(false);
+    this.editName.set(user.name);
+    this.editEmail.set(user.email);
+    this.editPhone.set(user.phone);
+
+    this.isLoadingTab.set(true);
+    this.adminService.getUserDetails(user.id).subscribe({
+      next: (res) => {
+        this.isLoadingTab.set(false);
+        if (res.success) {
+          this.selectedUserStats.set(res.data.stats);
+        }
+      },
+      error: () => this.isLoadingTab.set(false)
+    });
+  }
+
+  closeDetails(): void {
+    this.isModalOpen.set(false);
+    this.selectedUser.set(null);
+    this.selectedUserStats.set(null);
+  }
+
+  switchTab(tab: DetailTab): void {
+    this.activeTab.set(tab);
+    const user = this.selectedUser();
+    if (!user) return;
+
+    this.isLoadingTab.set(true);
+    switch (tab) {
+      case 'journeys':
+        this.adminService.getUserJourneys(user.id).subscribe({
+          next: (res) => { this.userJourneys.set(res.data); this.isLoadingTab.set(false); },
+          error: () => this.isLoadingTab.set(false)
+        });
+        break;
+      case 'alerts':
+        this.adminService.getUserAlerts(user.id).subscribe({
+          next: (res) => { this.userAlerts.set(res.data); this.isLoadingTab.set(false); },
+          error: () => this.isLoadingTab.set(false)
+        });
+        break;
+      case 'contacts':
+        this.adminService.getUserContacts(user.id).subscribe({
+          next: (res) => { this.userContacts.set(res.data); this.isLoadingTab.set(false); },
+          error: () => this.isLoadingTab.set(false)
+        });
+        break;
+      case 'zones':
+        this.adminService.getUserZoneReports(user.id).subscribe({
+          next: (res) => { this.userZones.set(res.data); this.isLoadingTab.set(false); },
+          error: () => this.isLoadingTab.set(false)
+        });
+        break;
+      case 'evidence':
+        this.adminService.getUserEvidence(user.id).subscribe({
+          next: (res) => { this.userEvidence.set(res.data); this.isLoadingTab.set(false); },
+          error: () => this.isLoadingTab.set(false)
+        });
+        break;
+      default:
+        this.isLoadingTab.set(false);
+    }
+  }
+
+  toggleSuspension(user: User): void {
+    const isSuspending = !user.isSuspended;
+    
+    if (isSuspending) {
+      this.userToSuspend.set(user);
+      this.suspendReason.set('');
+      this.isSuspendDialogOpen.set(true);
+    } else {
+      this.confirmationService.confirm({
+        message: 'Unsuspend this user?',
+        header: 'Confirm Unsuspend',
+        icon: 'pi pi-exclamation-triangle',
+        accept: () => {
+          this.adminService.suspendUser(user.id, false, '').subscribe({
+            next: (res) => {
+              if (res.success) {
+                this.messageService.add({ severity: 'success', summary: 'Success', detail: res.message });
+                this.loadUsers();
+                if (this.selectedUser()?.id === user.id) {
+                  this.selectedUser.set(res.data);
+                }
+              }
+            },
+            error: (err) => this.messageService.add({ severity: 'error', summary: 'Error', detail: err.error?.message || 'Action failed' })
+          });
+        }
+      });
+    }
+  }
+
+  confirmSuspension(): void {
+    const user = this.userToSuspend();
+    if (!user) return;
+
+    const reason = this.suspendReason() || 'Suspended by administrator';
+    this.adminService.suspendUser(user.id, true, reason).subscribe({
+      next: (res) => {
+        if (res.success) {
+          this.messageService.add({ severity: 'success', summary: 'Suspended', detail: res.message });
+          this.isSuspendDialogOpen.set(false);
+          this.loadUsers();
+          if (this.selectedUser()?.id === user.id) {
+            this.selectedUser.set(res.data);
+          }
+        }
+      },
+      error: (err) => this.messageService.add({ severity: 'error', summary: 'Error', detail: err.error?.message || 'Action failed' })
+    });
+  }
+
+  deleteUser(user: User): void {
+    this.confirmationService.confirm({
+      message: `Are you absolutely sure you want to delete ${user.name}? This is soft delete and preserves system records.`,
+      header: 'Confirm Delete',
+      icon: 'pi pi-exclamation-triangle',
+      accept: () => {
+        this.adminService.deleteUser(user.id).subscribe({
+          next: (res) => {
+            if (res.success) {
+              this.messageService.add({ severity: 'success', summary: 'Deleted', detail: 'User soft deleted.' });
+              this.closeDetails();
+              this.loadUsers();
+            }
+          },
+          error: (err) => this.messageService.add({ severity: 'error', summary: 'Error', detail: err.error?.message || 'Delete failed' })
+        });
+      }
+    });
+  }
+
+  saveProfileOverride(): void {
+    const user = this.selectedUser();
+    if (!user) return;
+
+    this.adminService.updateUser(user.id, {
+      name: this.editName(),
+      email: this.editEmail(),
+      phone: this.editPhone()
+    }).subscribe({
+      next: (res) => {
+        if (res.success) {
+          this.messageService.add({ severity: 'success', summary: 'Success', detail: 'User override saved.' });
+          this.selectedUser.set(res.data);
+          this.isEditMode.set(false);
+          this.loadUsers();
+        }
+      },
+      error: (err) => this.messageService.add({ severity: 'error', summary: 'Error', detail: err.error?.message || 'Update failed' })
+    });
+  }
+}

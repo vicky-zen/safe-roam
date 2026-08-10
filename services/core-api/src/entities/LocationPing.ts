@@ -1,0 +1,65 @@
+/**
+ * src/entities/LocationPing.ts
+ *
+ * High-frequency append-only time-series table.
+ * Uses increment (BIGINT) PK — not UUID — for fast sequential inserts
+ * and efficient range scans by the Java anomaly engine.
+ *
+ * This is an append-only table: rows are NEVER updated.
+ * GDPR purge: hard-DELETE WHERE pingedAt < NOW() - INTERVAL '90 days'
+ * via scheduled job. No soft-delete column needed.
+ */
+
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  JoinColumn,
+  Index,
+  CreateDateColumn,
+} from 'typeorm';
+import type { TravelSession } from './TravelSession.js';
+
+@Entity('location_pings')
+export class LocationPing {
+  /** BIGINT increment PK — optimized for sequential time-series inserts */
+  @PrimaryGeneratedColumn('increment')
+  id: number;
+
+  @ManyToOne('TravelSession', (s: TravelSession) => s.pings, { onDelete: 'CASCADE' })
+  @JoinColumn()
+  session: TravelSession;
+
+  @Index()
+  @Column({ type: 'uuid' })
+  sessionId: string;
+
+  /** Latitude — precision: 10, scale: 8 (8 decimal places = ~1.1mm accuracy) */
+  @Column({ type: 'decimal', precision: 10, scale: 8 })
+  lat: string;
+
+  /** Longitude — precision: 11, scale: 8 */
+  @Column({ type: 'decimal', precision: 11, scale: 8 })
+  lng: string;
+
+  /** m/s — NULL if GPS cannot determine speed */
+  @Column({ type: 'decimal', precision: 6, scale: 2, nullable: true })
+  speed: string | null;
+
+  /** GPS accuracy radius in metres */
+  @Column({ type: 'decimal', precision: 6, scale: 2, nullable: true })
+  accuracy: string | null;
+
+  /** Degrees 0–360; NULL if stationary */
+  @Column({ type: 'decimal', precision: 5, scale: 2, nullable: true })
+  heading: string | null;
+
+  /** Per-ping context: battery_pct, network_type, gps_provider */
+  @Column({ type: 'jsonb', nullable: true })
+  metadata: Record<string, unknown> | null;
+
+  @Index()
+  @CreateDateColumn({ type: 'timestamptz', name: 'pinged_at' })
+  pingedAt: Date;
+}

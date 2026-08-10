@@ -1,0 +1,171 @@
+<div class="app-container" [class.authenticated]="isAuthenticated()" [class.sidebar-collapsed]="isSidebarCollapsed()">
+  @if (isAuthenticated()) {
+    <app-nav></app-nav>
+  }
+
+  <main class="content-area">
+    @if (isAuthenticated() && showHeader()) {
+      <app-page-header
+        [title]="headerService.title()"
+        [description]="headerService.description()"
+        [badgeText]="headerService.badgeText()"
+        [badgeClass]="headerService.badgeClass()"
+        [showProfile]="headerService.showProfile()"
+        (commandBarOpen)="isCommandBarOpen.set(true)"
+      >
+        <div actions class="header-actions-container">
+          @for (action of headerService.actions(); track action.label) {
+            <button 
+              (click)="action.action()" 
+              [class]="'header-action-btn sr-btn ' + (action.class || 'sr-btn-secondary')" 
+              [attr.aria-label]="action.ariaLabel || action.label"
+            >
+              @if (action.icon) {
+                <i [class]="action.icon"></i>
+              }
+              <span>{{ action.label }}</span>
+            </button>
+          }
+        </div>
+      </app-page-header>
+    }
+
+    <div class="route-container" [@routeAnimations]="prepareRoute(outlet)">
+      <router-outlet #outlet="outlet"></router-outlet>
+    </div>
+  </main>
+</div>
+
+<!-- Global Command Bar Overlay (Ctrl+K) -->
+@if (isCommandBarOpen()) {
+  <div class="command-bar-overlay" (click)="isCommandBarOpen.set(false)">
+    <div class="command-bar-modal" (click)="$event.stopPropagation()">
+      <div class="search-wrapper">
+        <i class="pi pi-search"></i>
+        <input 
+          type="text" 
+          [ngModel]="commandSearchQuery()"
+          (ngModelChange)="commandSearchQuery.set($event); focusedItemIndex.set(0)"
+          placeholder="Search commands, views, or system triggers..."
+          autofocus
+        />
+      </div>
+      
+      <div class="results-wrapper">
+        @if (filteredCommands().length > 0) {
+          @for (cmd of filteredCommands(); track cmd.title; let idx = $index) {
+            @if (idx === 0 || filteredCommands()[idx - 1].category !== cmd.category) {
+              <div class="results-group-label">{{ cmd.category }}</div>
+            }
+            <a 
+              href="javascript:void(0)"
+              class="result-item" 
+              [class.focused]="idx === focusedItemIndex()"
+              (click)="cmd.action(); isCommandBarOpen.set(false)"
+              (mouseenter)="focusedItemIndex.set(idx)"
+            >
+              <div class="item-info">
+                <i [class]="cmd.icon"></i>
+                <span class="title">{{ cmd.title }}</span>
+              </div>
+              @if (cmd.shortcut) {
+                <span class="badge-shortcut">{{ cmd.shortcut }}</span>
+              }
+            </a>
+          }
+        } @else {
+          <div class="sr-empty-state">
+            <i class="pi pi-search-plus"></i>
+            <h3>No results found</h3>
+            <p>Try searching for "go", "logout", or specific route keywords.</p>
+          </div>
+        }
+      </div>
+
+      <div class="command-bar-footer">
+        <div class="shortcuts">
+          <span><kbd>▲▼</kbd> Navigate</span>
+          <span><kbd>↵</kbd> Select</span>
+          <span><kbd>esc</kbd> Dismiss</span>
+        </div>
+        <div>SafeRoam Console Core v1.2</div>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Floating AI Copilot Trigger Button -->
+@if (isAuthenticated()) {
+  <button class="copilot-float-btn" (click)="toggleCopilotDrawer()" aria-label="Open AI Copilot">
+    <i class="pi pi-sparkles"></i>
+    <span class="pulse-indicator"></span>
+  </button>
+}
+
+<!-- AI Copilot Drawer Overlay -->
+@if (isAuthenticated() && isCopilotOpen()) {
+  <div class="copilot-drawer-overlay" (click)="isCopilotOpen.set(false)">
+    <div class="copilot-drawer" (click)="$event.stopPropagation()">
+      <div class="drawer-header">
+        <div class="header-title">
+          <i class="pi pi-sparkles color-sparkles"></i>
+          <div>
+            <h3>SafeRoam AI Copilot</h3>
+            <span class="status">System Telemetry Assistant</span>
+          </div>
+        </div>
+        <button class="close-btn" (click)="isCopilotOpen.set(false)"><i class="pi pi-times"></i></button>
+      </div>
+
+      <div class="drawer-messages">
+        @for (msg of copilotMessages(); track msg.timestamp) {
+          <div class="message-bubble" [class.user]="msg.sender === 'user'" [class.assistant]="msg.sender === 'assistant'">
+            <div class="bubble-content">
+              @if (msg.sender === 'assistant') {
+                <div class="assistant-label">Copilot Assistant</div>
+              }
+              <p class="msg-text">{{ msg.text }}</p>
+
+              <!-- Render items list if present -->
+              @if (msg.list && msg.list.length > 0) {
+                <ul class="copilot-results-list">
+                  <li *ngFor="let item of msg.list">
+                    <i class="pi pi-angle-right"></i> {{ item }}
+                  </li>
+                </ul>
+              }
+            </div>
+          </div>
+        }
+        @if (isCopilotLoading()) {
+          <div class="message-bubble assistant loading-bubble">
+            <div class="bubble-content">
+              <div class="loader-dots">
+                <span></span><span></span><span></span>
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+
+      <div class="drawer-input-area">
+        <input 
+          type="text" 
+          [ngModel]="copilotInput()"
+          (ngModelChange)="copilotInput.set($event)"
+          (keyup.enter)="sendCopilotQuery()" 
+          placeholder="Ask Copilot (e.g., 'show high risk users', 'list tickets')..." 
+          class="sr-input"
+          [disabled]="isCopilotLoading()"
+          autofocus
+        />
+        <button (click)="sendCopilotQuery()" [disabled]="isCopilotLoading() || !copilotInput().trim()" class="btn-stripe primary send-btn">
+          <i class="pi pi-send"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<p-toast />
+<p-confirmDialog />

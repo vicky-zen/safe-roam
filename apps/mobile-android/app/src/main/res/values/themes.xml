@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Base app theme — edge-to-edge, no action bar -->
+    <style name="Theme.SafeRoam" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- Status bar / nav bar transparent so Compose controls insets -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="27">shortEdges</item>
+    </style>
+
+    <!-- Splash screen theme shown before Compose is ready -->
+    <style name="Theme.SafeRoam.Splash" parent="Theme.SafeRoam">
+        <item name="android:windowBackground">@color/splash_background</item>
+    </style>
+
+</resources>

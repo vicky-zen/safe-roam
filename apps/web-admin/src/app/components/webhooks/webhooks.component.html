@@ -1,0 +1,554 @@
+<div class="page-container">
+
+  <!-- Page Header -->
+  <div class="webhooks-header">
+    <div>
+      <h1 class="page-title">Webhook Management</h1>
+      <p class="page-subtitle">Configure external integrations via HTTP callbacks</p>
+    </div>
+  </div>
+
+  <!-- Stats Cards -->
+  @if (!isLoading() && stats()) {
+  <div class="webhook-stats-row">
+    <div class="stat-card">
+      <div class="stat-icon"><i class="pi pi-link"></i></div>
+      <div class="stat-content">
+        <div class="stat-value">{{ stats().total || 0 }}</div>
+        <div class="stat-label">Total Webhooks</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon active"><i class="pi pi-check-circle"></i></div>
+      <div class="stat-content">
+        <div class="stat-value">{{ stats().active || 0 }}</div>
+        <div class="stat-label">Active</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon"><i class="pi pi-send"></i></div>
+      <div class="stat-content">
+        <div class="stat-value">{{ stats().totalDeliveries || 0 }}</div>
+        <div class="stat-label">Deliveries (7d)</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon" [class.success]="stats().successRate >= 95" [class.warn]="stats().successRate < 95">
+        <i class="pi pi-chart-line"></i>
+      </div>
+      <div class="stat-content">
+        <div class="stat-value">{{ stats().successRate || 100 }}%</div>
+        <div class="stat-label">Success Rate</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon"><i class="pi pi-clock"></i></div>
+      <div class="stat-content">
+        <div class="stat-value">{{ stats().avgResponseTime || 0 }}ms</div>
+        <div class="stat-label">Avg Response</div>
+      </div>
+    </div>
+  </div>
+  }
+
+  <!-- Webhooks Table -->
+  <div class="webhooks-table-card">
+    @if (isLoading()) {
+    <div class="webhook-skeleton">
+      @for (i of [1,2,3]; track i) {
+      <div class="skeleton-row">
+        <p-skeleton width="40%" height="18px"></p-skeleton>
+        <p-skeleton width="30%" height="18px"></p-skeleton>
+        <p-skeleton width="15%" height="24px"></p-skeleton>
+        <p-skeleton width="120px" height="32px"></p-skeleton>
+      </div>
+      }
+    </div>
+    } @else if (webhooks().length === 0) {
+    <div class="empty-state">
+      <i class="pi pi-link empty-icon"></i>
+      <h3>No Webhooks Configured</h3>
+      <p>Create your first webhook to receive real-time event notifications.</p>
+      <button class="sr-btn sr-btn-primary" (click)="openCreateDialog()">
+        <i class="pi pi-plus"></i> Create Webhook
+      </button>
+    </div>
+    } @else {
+    <p-table [value]="webhooks()" styleClass="sr-table" [rowHover]="true">
+      <ng-template pTemplate="header">
+        <tr>
+          <th style="width: 35%">Webhook</th>
+          <th style="width: 25%">URL</th>
+          <th style="width: 20%">Events</th>
+          <th style="width: 100px">Status</th>
+          <th style="width: 120px">Performance</th>
+          <th style="width: 180px">Actions</th>
+        </tr>
+      </ng-template>
+      <ng-template pTemplate="body" let-wh>
+        <tr>
+          <td>
+            <div class="webhook-name-cell">
+              <span class="webhook-name">{{ wh.name }}</span>
+              <span class="webhook-meta">
+                {{ wh.method }} · {{ wh.timeoutSeconds }}s timeout · {{ wh.maxRetries }} retries
+              </span>
+            </div>
+          </td>
+          <td>
+            <span class="webhook-url" [pTooltip]="wh.url" tooltipPosition="top">
+              {{ wh.url | slice:0:60 }}{{ wh.url?.length > 60 ? '...' : '' }}
+            </span>
+          </td>
+          <td>
+            <div class="events-cell">
+              @for (event of (wh.events || []).slice(0, 3); track event) {
+              <span class="event-badge">{{ getEventLabel(event) }}</span>
+              }
+              @if ((wh.events || []).length > 3) {
+              <span class="event-more">+{{ (wh.events || []).length - 3 }} more</span>
+              }
+            </div>
+          </td>
+          <td>
+            <p-tag
+              [value]="getStatusLabel(wh.isActive)"
+              [severity]="getStatusSeverity(wh.isActive)"
+            ></p-tag>
+          </td>
+          <td>
+            <div class="perf-cell">
+              <div class="perf-bar">
+                <div class="perf-fill" [style.width.%]="getSuccessRate(wh)" [class.warn]="getSuccessRate(wh) < 95"></div>
+              </div>
+              <span class="perf-label">{{ getSuccessRate(wh) }}% ok</span>
+            </div>
+          </td>
+          <td>
+            <div class="action-buttons">
+              <button
+                class="sr-btn-icon"
+                pTooltip="Test webhook"
+                (click)="testWebhook(wh)"
+                [disabled]="!wh.isActive"
+              >
+                <i class="pi pi-send"></i>
+              </button>
+              <button
+                class="sr-btn-icon"
+                pTooltip="View details & history"
+                (click)="openDetailDialog(wh)"
+              >
+                <i class="pi pi-history"></i>
+              </button>
+              <button
+                class="sr-btn-icon"
+                pTooltip="Edit"
+                (click)="openEditDialog(wh)"
+              >
+                <i class="pi pi-pencil"></i>
+              </button>
+              <button
+                class="sr-btn-icon"
+                [pTooltip]="wh.isActive ? 'Disable' : 'Enable'"
+                (click)="toggleWebhook(wh)"
+              >
+                <i [class]="wh.isActive ? 'pi pi-ban' : 'pi pi-play'"></i>
+              </button>
+              <button
+                class="sr-btn-icon danger"
+                pTooltip="Delete"
+                (click)="deleteWebhook(wh)"
+              >
+                <i class="pi pi-trash"></i>
+              </button>
+            </div>
+          </td>
+        </tr>
+      </ng-template>
+    </p-table>
+    }
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<!-- CREATE DIALOG                                                    -->
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<p-dialog
+  [(visible)]="isCreateDialogOpen"
+  [modal]="true"
+  header="Create Webhook"
+  [style]="{ width: '700px', 'max-width': '95vw' }"
+  [draggable]="false"
+  [resizable]="false"
+  (onHide)="closeCreateDialog()"
+>
+  @if (newWebhookSecret()) {
+  <!-- Secret Reveal Step -->
+  <div class="secret-reveal">
+    <div class="secret-alert">
+      <i class="pi pi-exclamation-triangle"></i>
+      <div>
+        <strong>Webhook Created!</strong>
+        <p>Copy your webhook secret now. It will not be shown again.</p>
+      </div>
+    </div>
+    <div class="secret-display">
+      <code>{{ newWebhookSecret() }}</code>
+      <button class="sr-btn-icon" (click)="copyToClipboard(newWebhookSecret()!)">
+        <i class="pi pi-copy"></i>
+      </button>
+    </div>
+    <div class="secret-actions">
+      <button class="sr-btn sr-btn-primary" (click)="loadData()">
+        Done
+      </button>
+    </div>
+  </div>
+  } @else {
+  <!-- Create Form -->
+  <div class="dialog-form">
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label required">Name</label>
+        <input
+          pInputText
+          [ngModel]="createName()"
+          (ngModelChange)="createName.set($event)"
+          placeholder="e.g., Slack Safety Alerts"
+          class="form-input"
+        />
+      </div>
+      <div class="form-group">
+        <label class="form-label required">URL</label>
+        <input
+          pInputText
+          [ngModel]="createUrl()"
+          (ngModelChange)="createUrl.set($event)"
+          placeholder="https://api.example.com/webhook"
+          class="form-input"
+        />
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label required">Events</label>
+      <p-multiSelect
+        [options]="eventCatalog()"
+        [ngModel]="createEvents()"
+        (ngModelChange)="createEvents.set($event)"
+        optionLabel="label"
+        optionGroupLabel="category"
+        optionGroupChildren="options"
+        placeholder="Select events to subscribe"
+        display="chip"
+        styleClass="w-full"
+      >
+        <ng-template pTemplate="option" let-event>
+          <div class="event-option">
+            <span class="event-option-label">{{ event.label }}</span>
+            <span class="event-option-desc">{{ event.description }}</span>
+          </div>
+        </ng-template>
+      </p-multiSelect>
+      <small class="form-hint">Choose which events trigger this webhook.</small>
+    </div>
+
+    <div class="form-row" style="margin-bottom: 1rem;">
+      <div class="form-group">
+        <label class="form-label">HTTP Method</label>
+        <p-dropdown
+          [options]="methods"
+          [ngModel]="createMethod()"
+          (ngModelChange)="createMethod.set($event)"
+          styleClass="w-full"
+        ></p-dropdown>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Timeout (seconds)</label>
+        <input
+          pInputText
+          type="number"
+          [ngModel]="createTimeout()"
+          (ngModelChange)="createTimeout.set($event)"
+          min="5"
+          max="120"
+          class="form-input"
+        />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Max Retries</label>
+        <input
+          pInputText
+          type="number"
+          [ngModel]="createRetries()"
+          (ngModelChange)="createRetries.set($event)"
+          min="0"
+          max="10"
+          class="form-input"
+        />
+      </div>
+    </div>
+
+    <div class="form-group">
+      <div class="switch-row">
+        <label class="form-label">Sign Payload</label>
+        <p-inputSwitch
+          [ngModel]="createSignPayload()"
+          (ngModelChange)="createSignPayload.set($event)"
+        ></p-inputSwitch>
+      </div>
+      <small class="form-hint">Adds X-Webhook-Signature header for payload verification.</small>
+    </div>
+
+    <div class="dialog-actions">
+      <button class="sr-btn sr-btn-secondary" (click)="closeCreateDialog()">Cancel</button>
+      <button class="sr-btn sr-btn-primary" (click)="createWebhook()">
+        <i class="pi pi-plus"></i> Create Webhook
+      </button>
+    </div>
+  </div>
+  }
+</p-dialog>
+
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<!-- EDIT DIALOG                                                      -->
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<p-dialog
+  [(visible)]="isEditDialogOpen"
+  [modal]="true"
+  header="Edit Webhook"
+  [style]="{ width: '700px', 'max-width': '95vw' }"
+  [draggable]="false"
+  [resizable]="false"
+  (onHide)="isEditDialogOpen.set(false)"
+>
+  <div class="dialog-form">
+    <div class="form-row">
+      <div class="form-group w-50">
+        <label class="form-label required">Name</label>
+        <input
+          pInputText
+          [ngModel]="editName()"
+          (ngModelChange)="editName.set($event)"
+          class="form-input"
+        />
+      </div>
+      <div class="form-group w-50">
+        <label class="form-label">Status</label>
+        <p-inputSwitch
+          [ngModel]="editActive()"
+          (ngModelChange)="editActive.set($event)"
+        ></p-inputSwitch>
+        <span class="status-label">{{ editActive() ? 'Enabled' : 'Disabled' }}</span>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">URL</label>
+      <input
+        pInputText
+        [ngModel]="editUrl()"
+        (ngModelChange)="editUrl.set($event)"
+        class="form-input"
+      />
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">Events</label>
+      <p-multiSelect
+        [options]="eventCatalog()"
+        [ngModel]="editEvents()"
+        (ngModelChange)="editEvents.set($event)"
+        optionLabel="label"
+        placeholder="Select events to subscribe"
+        display="chip"
+        styleClass="w-full"
+      ></p-multiSelect>
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">HTTP Method</label>
+        <p-dropdown
+          [options]="methods"
+          [ngModel]="editMethod()"
+          (ngModelChange)="editMethod.set($event)"
+          styleClass="w-full"
+        ></p-dropdown>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Timeout</label>
+        <input
+          pInputText
+          type="number"
+          [ngModel]="editTimeout()"
+          (ngModelChange)="editTimeout.set($event)"
+          min="5"
+          max="120"
+          class="form-input"
+        />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Max Retries</label>
+        <input
+          pInputText
+          type="number"
+          [ngModel]="editRetries()"
+          (ngModelChange)="editRetries.set($event)"
+          min="0"
+          max="10"
+          class="form-input"
+        />
+      </div>
+    </div>
+
+    <div class="dialog-actions">
+      <button class="sr-btn sr-btn-secondary" (click)="isEditDialogOpen.set(false)">Cancel</button>
+      <button class="sr-btn sr-btn-primary" (click)="saveWebhook()">
+        <i class="pi pi-check"></i> Save Changes
+      </button>
+    </div>
+  </div>
+</p-dialog>
+
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<!-- DETAIL / HISTORY DIALOG                                          -->
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<p-dialog
+  [(visible)]="isDetailDialogOpen"
+  [modal]="true"
+  [header]="selectedWebhook()?.name + ' — Delivery History'"
+  [style]="{ width: '900px', 'max-width': '95vw' }"
+  [draggable]="false"
+  [resizable]="false"
+  (onHide)="closeDetailDialog()"
+>
+  @if (regeneratedSecret()) {
+  <div class="secret-reveal">
+    <div class="secret-alert warning">
+      <i class="pi pi-exclamation-triangle"></i>
+      <div>
+        <strong>Secret Regenerated!</strong>
+        <p>Update your endpoint with the new secret immediately.</p>
+      </div>
+    </div>
+    <div class="secret-display">
+      <code>{{ regeneratedSecret() }}</code>
+      <button class="sr-btn-icon" (click)="copyToClipboard(regeneratedSecret()!)">
+        <i class="pi pi-copy"></i>
+      </button>
+    </div>
+  </div>
+  }
+
+  <!-- Webhook Stats -->
+  @if (selectedWebhook()) {
+  <div class="detail-stats">
+    <div class="detail-stat">
+      <span class="detail-stat-value">{{ selectedWebhook()?.successCount || 0 }}</span>
+      <span class="detail-stat-label">Successful</span>
+    </div>
+    <div class="detail-stat">
+      <span class="detail-stat-value danger">{{ selectedWebhook()?.failureCount || 0 }}</span>
+      <span class="detail-stat-label">Failed</span>
+    </div>
+    <div class="detail-stat">
+      <span class="detail-stat-value">{{ selectedWebhook()?.lastTriggeredAt | date:'short' }}</span>
+      <span class="detail-stat-label">Last Triggered</span>
+    </div>
+    <div class="detail-stat">
+      @if (selectedWebhook()?.lastError) {
+      <span class="detail-stat-error">{{ selectedWebhook()?.lastError }}</span>
+      } @else {
+      <span class="detail-stat-value">
+        <i class="pi pi-check-circle" style="color: var(--color-success)"></i>
+      </span>
+      }
+      <span class="detail-stat-label">Last Error</span>
+    </div>
+  </div>
+  }
+
+  <!-- Delivery History -->
+  <div class="delivery-section">
+    <div class="delivery-header">
+      <h4>Recent Deliveries ({{ deliveryTotal() }})</h4>
+      <div class="pagination-controls">
+        <button
+          class="sr-btn sr-btn-sm sr-btn-secondary"
+          (click)="changeDeliveryPage(-1)"
+          [disabled]="deliveryPage() === 1"
+        >
+          <i class="pi pi-chevron-left"></i>
+        </button>
+        <span class="page-info">Page {{ deliveryPage() }}</span>
+        <button
+          class="sr-btn sr-btn-sm sr-btn-secondary"
+          (click)="changeDeliveryPage(1)"
+          [disabled]="deliveries().length < 20"
+        >
+          <i class="pi pi-chevron-right"></i>
+        </button>
+      </div>
+    </div>
+
+    @if (deliveries().length === 0) {
+    <div class="empty-deliveries">
+      <i class="pi pi-inbox"></i>
+      <p>No deliveries yet.</p>
+    </div>
+    } @else {
+    <p-table [value]="deliveries()" styleClass="sr-table-sm" size="small">
+      <ng-template pTemplate="header">
+        <tr>
+          <th>Status</th>
+          <th>Timestamp</th>
+          <th>Duration</th>
+          <th>Response</th>
+          <th>Event</th>
+        </tr>
+      </ng-template>
+      <ng-template pTemplate="body" let-d>
+        <tr>
+          <td>
+            <p-tag
+              [value]="d.status | titlecase"
+              [severity]="d.status === 'success' ? 'success' : d.status === 'retrying' ? 'warn' : 'danger'"
+            ></p-tag>
+          </td>
+          <td>{{ d.createdAt | date:'medium' }}</td>
+          <td>{{ d.durationMs }}ms</td>
+          <td>
+            <span [class.text-success]="d.responseStatus >= 200 && d.responseStatus < 300"
+                  [class.text-danger]="d.responseStatus >= 400">
+              HTTP {{ d.responseStatus }}
+            </span>
+          </td>
+          <td>
+            <code class="event-code">{{ d.requestBody?.event || 'test' }}</code>
+          </td>
+        </tr>
+      </ng-template>
+    </p-table>
+    }
+  </div>
+
+  <!-- Detail Actions -->
+  <div class="detail-actions">
+    <button class="sr-btn sr-btn-secondary" (click)="openEditDialog(selectedWebhook())">
+      <i class="pi pi-pencil"></i> Edit
+    </button>
+    <button class="sr-btn sr-btn-secondary" (click)="testWebhook(selectedWebhook())">
+      <i class="pi pi-send"></i> Test Now
+    </button>
+    <button class="sr-btn sr-btn-warning" (click)="regenerateSecret(selectedWebhook())">
+      <i class="pi pi-key"></i> Regenerate Secret
+    </button>
+    <button class="sr-btn sr-btn-danger" (click)="deleteWebhook(selectedWebhook()); isDetailDialogOpen.set(false)">
+      <i class="pi pi-trash"></i> Delete
+    </button>
+  </div>
+</p-dialog>
+
+<p-confirmDialog></p-confirmDialog>
