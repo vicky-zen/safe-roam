@@ -46,7 +46,7 @@ export async function revokeToken(
     }));
     logger.info(`[token-revocation] Token ${jti} revoked for ${reason}`);
   } catch (err) {
-    logger.error('[token-revocation] Failed to revoke token:', err);
+    logger.error(`[token-revocation] Failed to revoke token: ${err}`);
   }
 }
 
@@ -64,7 +64,7 @@ export async function isTokenRevoked(jti: string): Promise<boolean> {
     const exists = await redisConnection.exists(key);
     return exists === 1;
   } catch (err) {
-    logger.error('[token-revocation] Failed to check revocation:', err);
+    logger.error(`[token-revocation] Failed to check revocation: ${err}`);
     return false; // Fail open
   }
 }
@@ -80,20 +80,13 @@ export async function revokeAllUserTokens(userId: string): Promise<number> {
   }
 
   try {
-    // Mark user as globally revoked (short TTL, will be cleaned up)
     const revokeKey = `user:revoked:${userId}`;
-    await redisConnection.setex(revokeKey, 86400, Date.now().toString()); // 24h
-
-    // Clear permission cache
+    await redisConnection.setex(revokeKey, 86400, Date.now().toString());
     await redisConnection.del(`user_perms:${userId}`);
-
-    // Find and mark all active tokens (would need token tracking table for complete implementation)
-    // In this implementation, we rely on the user:revoked key
     logger.info(`[token-revocation] User ${userId} marked for global revocation`);
-
     return 1;
   } catch (err) {
-    logger.error('[token-revocation] Failed to revoke all tokens:', err);
+    logger.error(`[token-revocation] Failed to revoke all tokens: ${err}`);
     return 0;
   }
 }
@@ -154,7 +147,7 @@ export async function trackTokenUsage(
 
     return { suspicious: false, details: null };
   } catch (err) {
-    logger.error('[token-revocation] Failed to track token usage:', err);
+    logger.error(`[token-revocation] Failed to track token usage: ${err}`);
     return { suspicious: false, details: null };
   }
 }
@@ -168,13 +161,15 @@ async function flagSuspicious(
 ): Promise<void> {
   try {
     const key = `${SUSPICIOUS_PREFIX}${jti}`;
-    await redisConnection.setex(key, 86400, JSON.stringify({
-      ...details,
-      flaggedAt: new Date().toISOString(),
-    }));
-    logger.warn(`[token-revocation] Suspicious activity flagged for token ${jti}`, details);
+    if (redisConnection) {
+      await redisConnection.setex(key, 86400, JSON.stringify({
+        ...details,
+        flaggedAt: new Date().toISOString(),
+      }));
+    }
+    logger.warn(`[token-revocation] Suspicious activity flagged for token ${jti}: ${JSON.stringify(details)}`);
   } catch (err) {
-    logger.error('[token-revocation] Failed to flag suspicious activity:', err);
+    logger.error(`[token-revocation] Failed to flag suspicious activity: ${err}`);
   }
 }
 
@@ -191,7 +186,7 @@ export async function getSuspiciousActivity(jti: string): Promise<Record<string,
     const data = await redisConnection.get(key);
     return data ? JSON.parse(data) : null;
   } catch (err) {
-    logger.error('[token-revocation] Failed to get suspicious activity:', err);
+    logger.error(`[token-revocation] Failed to get suspicious activity: ${err}`);
     return null;
   }
 }

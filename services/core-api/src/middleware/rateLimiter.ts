@@ -50,3 +50,13 @@ export const strictLimiter: RateLimitRequestHandler = rateLimit({
   legacyHeaders: false,
   handler: rateLimitHandler,
 });
+
+/** 30 requests / 15 min — applied to public tracking endpoints */
+export const trackLimiter: RateLimitRequestHandler = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  handler: rateLimitHandler,
+});
+

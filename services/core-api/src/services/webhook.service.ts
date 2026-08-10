@@ -278,6 +278,7 @@ export async function startWebhookWorker(): Promise<void> {
 
   // Process queue every 10 seconds
   const processQueue = async () => {
+    if (!redisConnection) return;
     try {
       // Get batch of pending deliveries
       const deliveries = await redisConnection.lrange('webhook:queue', 0, 9);
@@ -300,7 +301,7 @@ export async function startWebhookWorker(): Promise<void> {
         await deliverWebhook(delivery);
       }
     } catch (err) {
-      logger.error('[webhook] Worker error:', err);
+      logger.error(`[webhook] Worker error: ${err}`);
     }
   };
 

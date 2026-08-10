@@ -12,6 +12,7 @@
 
 import { Router, type IRouter } from 'express';
 import { authMiddleware }   from '../middleware/auth.middleware.js';
+import { trackLimiter }      from '../middleware/rateLimiter.js';
 import {
   startSession,
   pingSession,
@@ -32,10 +33,10 @@ import {
 
 const router: IRouter = Router();
 
-// Public tracking endpoints (no JWT required)
-router.get('/track/:token',             getPublicTracking);
-router.post('/track/:token/acknowledge', acknowledgePublicTracking);
-router.get('/track/:token/status',      statusPublicTracking);
+// Public tracking endpoints (no JWT required, rate limited)
+router.get('/track/:token',             trackLimiter, getPublicTracking);
+router.post('/track/:token/acknowledge', trackLimiter, acknowledgePublicTracking);
+router.get('/track/:token/status',      trackLimiter, statusPublicTracking);
 
 // Protected endpoints (JWT required)
 router.use(authMiddleware);

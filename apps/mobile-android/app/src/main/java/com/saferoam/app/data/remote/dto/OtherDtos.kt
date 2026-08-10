@@ -237,3 +237,22 @@ data class RouteGeometry(
     @kotlinx.serialization.SerialName("expectedDurationS")
     val expectedDurationS: Int? = null
 )
+
+@Serializable
+data class EmergencyServiceDto(
+    @kotlinx.serialization.SerialName("id")
+    val id: String,
+    @kotlinx.serialization.SerialName("name")
+    val name: String,
+    @kotlinx.serialization.SerialName("type")
+    val type: String,
+    @kotlinx.serialization.SerialName("lat")
+    val lat: Double,
+    @kotlinx.serialization.SerialName("lng")
+    val lng: Double,
+    @kotlinx.serialization.SerialName("phone")
+    val phone: String,
+    @kotlinx.serialization.SerialName("address")
+    val address: String
+)
+

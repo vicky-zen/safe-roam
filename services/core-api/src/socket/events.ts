@@ -125,6 +125,7 @@ export function emitSOSAlert(
     message?: string;
     lat?: string | null;
     lng?: string | null;
+    userId?: string;
   }
 ): void {
   io.to(`session:${sessionId}:contacts`).emit('sos:alert', {

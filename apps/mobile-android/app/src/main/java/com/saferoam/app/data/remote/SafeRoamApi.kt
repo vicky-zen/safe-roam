@@ -258,6 +258,9 @@ interface SafeRoamApi {
     @GET("api/geocode/reverse")
     suspend fun reverseGeocode(@Query("lat") lat: Double, @Query("lng") lng: Double): SuccessResponse<GeocodeSearchResult>
 
+    @GET("api/geocode/nearby")
+    suspend fun getNearbyServices(@Query("lat") lat: Double, @Query("lng") lng: Double): SuccessResponse<List<EmergencyServiceDto>>
+
     @GET("api/routing/route")
     suspend fun getRoute(
         @Query("originLat") originLat: Double,
