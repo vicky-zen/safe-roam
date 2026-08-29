@@ -39,6 +39,10 @@ export class RefreshToken {
   @Column({ type: 'text', unique: true })
   tokenHash: string;
 
+  /** Preserve covert duress state across refresh-token rotation. */
+  @Column({ type: 'boolean', default: false })
+  isDuress: boolean;
+
   @Column({ type: 'text', nullable: true })
   deviceInfo: string | null;
 

@@ -16,7 +16,7 @@
 
 import { Router, type IRouter } from 'express';
 import { hmacMiddleware }  from '../middleware/hmac.middleware.js';
-import { receiveAnomaly } from '../controllers/internal.controller.js';
+import { getActiveSessionContexts, receiveAnomaly } from '../controllers/internal.controller.js';
 
 const router: IRouter = Router();
 
@@ -24,5 +24,6 @@ const router: IRouter = Router();
 router.use(hmacMiddleware);
 
 router.post('/anomaly', receiveAnomaly);
+router.get('/sessions/active', getActiveSessionContexts);
 
 export default router;

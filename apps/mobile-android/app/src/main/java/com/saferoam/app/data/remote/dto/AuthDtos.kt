@@ -104,8 +104,6 @@ data class UserProfile(
 
 @Serializable
 data class LoginResponseData(
-    @kotlinx.serialization.SerialName("accessToken")
-    val accessToken: String,
     @kotlinx.serialization.SerialName("expiresIn")
     val expiresIn: Int,
     @kotlinx.serialization.SerialName("user")
@@ -114,8 +112,6 @@ data class LoginResponseData(
 
 @Serializable
 data class RefreshResponseData(
-    @kotlinx.serialization.SerialName("accessToken")
-    val accessToken: String,
     @kotlinx.serialization.SerialName("expiresIn")
     val expiresIn: Int,
     @kotlinx.serialization.SerialName("user")

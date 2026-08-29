@@ -1,7 +1,7 @@
 /**
  * src/middleware/adminAuth.middleware.ts
  *
- * JWT Bearer-token authentication middleware for administrative endpoints.
+ * RS256 cookie authentication middleware for administrative endpoints.
  * Verifies signatures using RS256 and retrieves the AdminUser session.
  */
 
@@ -9,6 +9,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { AppDataSource } from '../config/data-source.js';
 import { AdminUser, type AdminRole } from '../entities/AdminUser.js';
 import { verifyAccessToken } from '../utils/jwt.js';
+import { ADMIN_ACCESS_COOKIE_NAME } from '../services/token.service.js';
 
 function httpError(status: number, message: string): Error & { status: number } {
   return Object.assign(new Error(message), { status });
@@ -20,16 +21,9 @@ export async function adminAuthMiddleware(
   next: NextFunction
 ): Promise<void> {
   try {
-    const authHeader = req.headers['authorization'];
-
-    if (typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) {
-      next(httpError(401, 'Admin authorization header is missing or malformed. Expected: Bearer <token>'));
-      return;
-    }
-
-    const token = authHeader.slice(7).trim();
-    if (!token) {
-      next(httpError(401, 'Bearer token is empty.'));
+    const token = req.cookies?.[ADMIN_ACCESS_COOKIE_NAME] as string | undefined;
+    if (!token?.trim()) {
+      next(httpError(401, 'Admin authentication cookie is missing or expired.'));
       return;
     }
 

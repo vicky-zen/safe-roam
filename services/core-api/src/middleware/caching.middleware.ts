@@ -83,7 +83,9 @@ export function cacheMiddleware(options: Partial<CacheOptions> = {}) {
     const cacheKey = buildCacheKey(req, keyPrefix || `api:${req.path}`, varyBy);
 
     try {
-      const cached = await redisConnection.get(cacheKey);
+      const connection = redisConnection;
+      if (!connection) { next(); return; }
+      const cached = await connection.get(cacheKey);
 
       if (cached) {
         // Return cached response with cache hit header
@@ -100,7 +102,7 @@ export function cacheMiddleware(options: Partial<CacheOptions> = {}) {
       res.json = ((body: unknown) => {
         // Only cache successful responses
         if (res.statusCode >= 200 && res.statusCode < 300) {
-          redisConnection.setex(cacheKey, ttlSeconds, JSON.stringify(body)).catch(() => {
+          connection.setex(cacheKey, ttlSeconds, JSON.stringify(body)).catch(() => {
             // Async cache write, don't block response
           });
         }

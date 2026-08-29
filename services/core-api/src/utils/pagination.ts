@@ -14,12 +14,12 @@
  *   const results = await paginateWithCursor(repo, { cursor, limit, direction, orderBy, where });
  */
 
-import type { SelectQueryBuilder } from 'typeorm';
+import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 
 export type SortDirection = 'ASC' | 'DESC';
 
 export interface CursorParams {
-  cursor: string | null;
+  cursor: { id: string; createdAt?: string } | null;
   limit: number;
   direction: SortDirection;
   orderBy: string;
@@ -79,7 +79,7 @@ export function buildCursor<T extends { id: string; createdAt: Date }>(item: T):
  * Apply cursor pagination to a query builder
  * Requires: id, createdAt, and orderBy column in result
  */
-export function applyCursorPagination<T>(
+export function applyCursorPagination<T extends ObjectLiteral>(
   queryBuilder: SelectQueryBuilder<T>,
   params: CursorParams,
   idColumn = 'id',
@@ -156,11 +156,11 @@ export interface OffsetPaginationMeta {
   hasPrev: boolean;
 }
 
-export function applyOffsetPagination(
-  queryBuilder: SelectQueryBuilder<unknown>,
+export function applyOffsetPagination<T extends ObjectLiteral>(
+  queryBuilder: SelectQueryBuilder<T>,
   page: string | number = 1,
   limit: string | number = 20
-): { queryBuilder: SelectQueryBuilder<unknown>; skip: number; take: number } {
+): { queryBuilder: SelectQueryBuilder<T>; skip: number; take: number } {
   const pageNum = Math.max(1, parseInt(String(page), 10));
   const limitNum = Math.min(Math.max(1, parseInt(String(limit), 10)), 100);
 

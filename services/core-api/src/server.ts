@@ -26,8 +26,6 @@ import http from 'http';
 import { env } from './config/env.js';
 import { AppDataSource } from './config/data-source.js';
 import { createApp } from './app.js';
-import { schedulePeriodicJobs } from './jobs/queues.js';
-import { emailWorker, notificationWorker, reportWorker, cleanupWorker } from './jobs/workers.js';
 import { redisConnection } from './config/redis.js';
 import { initSocket } from './config/socket.js';
 
@@ -40,9 +38,6 @@ async function start(): Promise<void> {
   if (env.isDev) {
     console.log('[db]    synchronize:true — tables synced from entities');
   }
-
-  // Start background periodic jobs via BullMQ
-  await schedulePeriodicJobs();
 
   // ── Step 4 & 5: Express app + HTTP server ─────────────────────
   const app    = createApp();
@@ -63,13 +58,6 @@ async function start(): Promise<void> {
   async function shutdown(signal: NodeJS.Signals): Promise<void> {
     console.log(`\n[server] ${signal} received — shutting down gracefully...`);
     
-    // Stop background periodic workers
-    await Promise.all([
-      emailWorker.close(),
-      notificationWorker.close(),
-      reportWorker.close(),
-      cleanupWorker.close(),
-    ]);
     if (redisConnection) {
       await redisConnection.quit();
     }

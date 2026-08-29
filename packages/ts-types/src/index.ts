@@ -15,3 +15,4 @@ export * from './types/alert.js';
 export * from './types/checkin.js';
 export * from './types/zone.js';
 export * from './types/evidence.js';
+export * from './types/production.js';

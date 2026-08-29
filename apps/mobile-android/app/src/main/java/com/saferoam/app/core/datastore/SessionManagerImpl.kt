@@ -25,8 +25,6 @@ class SessionManagerImpl @Inject constructor(
     )
 
     companion object {
-        private const val KEY_ACCESS_TOKEN = "access_token"
-        private const val KEY_REFRESH_TOKEN = "refresh_token"
         private const val KEY_USER_ID = "user_id"
         private const val KEY_USER_NAME = "user_name"
         private const val KEY_USER_EMAIL = "user_email"
@@ -44,14 +42,6 @@ class SessionManagerImpl @Inject constructor(
     override var smsFallbackEnabled: Boolean
         get() = sharedPreferences.getBoolean(KEY_SMS_FALLBACK_ENABLED, true)
         set(value) = sharedPreferences.edit().putBoolean(KEY_SMS_FALLBACK_ENABLED, value).apply()
-
-    override var accessToken: String?
-        get() = sharedPreferences.getString(KEY_ACCESS_TOKEN, null)
-        set(value) = sharedPreferences.edit().putString(KEY_ACCESS_TOKEN, value).apply()
-
-    override var refreshToken: String?
-        get() = sharedPreferences.getString(KEY_REFRESH_TOKEN, null)
-        set(value) = sharedPreferences.edit().putString(KEY_REFRESH_TOKEN, value).apply()
 
     override var userId: String?
         get() = sharedPreferences.getString(KEY_USER_ID, null)
@@ -79,8 +69,6 @@ class SessionManagerImpl @Inject constructor(
 
     override fun clearSession() {
         sharedPreferences.edit()
-            .remove(KEY_ACCESS_TOKEN)
-            .remove(KEY_REFRESH_TOKEN)
             .remove(KEY_USER_ID)
             .remove(KEY_USER_NAME)
             .remove(KEY_USER_EMAIL)

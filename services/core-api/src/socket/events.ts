@@ -18,10 +18,17 @@
 import { Server, Socket } from 'socket.io';
 import { verifyAccessToken } from '../utils/jwt.js';
 import { redisConnection, isRedisDisabled } from '../config/redis.js';
+import { AppDataSource } from '../config/data-source.js';
+import { User } from '../entities/User.js';
+import { AdminUser } from '../entities/AdminUser.js';
+import { TravelSession } from '../entities/TravelSession.js';
+import { ACCESS_COOKIE_NAME, ADMIN_ACCESS_COOKIE_NAME } from '../services/token.service.js';
+import { logger } from '../utils/logger.js';
 
 interface AuthenticatedSocket extends Socket {
   userId?: string;
   userName?: string;
+  isAdmin?: boolean;
 }
 
 const joinedRooms = new Map<string, Set<string>>(); // socketId -> Set<room>
@@ -30,7 +37,14 @@ const joinedRooms = new Map<string, Set<string>>(); // socketId -> Set<room>
  * Extract and verify JWT from socket handshake
  */
 async function authenticateSocket(socket: AuthenticatedSocket): Promise<boolean> {
-  const token = socket.handshake.auth?.token || socket.handshake.headers?.authorization?.replace('Bearer ', '');
+  const cookieHeader = socket.handshake.headers.cookie ?? '';
+  const cookies = Object.fromEntries(cookieHeader.split(';').map((item) => {
+    const separator = item.indexOf('=');
+    if (separator < 0) return ['', ''];
+    return [item.slice(0, separator).trim(), decodeURIComponent(item.slice(separator + 1))];
+  }).filter(([key]) => key));
+  const adminToken = cookies[ADMIN_ACCESS_COOKIE_NAME];
+  const token = adminToken ?? cookies[ACCESS_COOKIE_NAME];
 
   if (!token) {
     socket.emit('error', { code: 'AUTH_REQUIRED', message: 'Authentication token required' });
@@ -39,6 +53,14 @@ async function authenticateSocket(socket: AuthenticatedSocket): Promise<boolean>
 
   try {
     const payload = verifyAccessToken(token);
+    if (adminToken) {
+      const admin = await AppDataSource.getRepository(AdminUser).findOneBy({ id: payload.sub, isActive: true });
+      if (!admin) return false;
+      socket.isAdmin = true;
+    } else {
+      const user = await AppDataSource.getRepository(User).findOneBy({ id: payload.sub, isSuspended: false });
+      if (!user) return false;
+    }
     socket.userId = payload.sub;
     socket.userName = payload.name;
     return true;
@@ -207,14 +229,26 @@ export function initializeSocketHandlers(io: Server): void {
       return;
     }
 
-    console.log(`[socket] User ${socket.userId} connected (${socket.id})`);
+    logger.info({ userId: socket.userId, socketId: socket.id, isAdmin: socket.isAdmin }, 'socket connected');
+
+    if (socket.isAdmin) {
+      socket.join('admin_room');
+    }
 
     // Join user's personal room
-    joinUserRoom(io, socket);
+    if (!socket.isAdmin) joinUserRoom(io, socket);
 
     // ── Subscribe to session tracking ───────────────────────────
-    socket.on('session:subscribe', ({ sessionId }) => {
+    socket.on('session:subscribe', async ({ sessionId }) => {
       if (!socket.userId) return;
+      const allowed = socket.isAdmin || await AppDataSource.getRepository(TravelSession).existsBy({
+        id: sessionId,
+        userId: socket.userId,
+      });
+      if (!allowed) {
+        socket.emit('error', { code: 'FORBIDDEN', message: 'Session subscription is not allowed.' });
+        return;
+      }
       joinSessionRoom(io, socket, sessionId);
       socket.emit('session:subscribed', { sessionId });
     });
@@ -226,17 +260,6 @@ export function initializeSocketHandlers(io: Server): void {
     });
 
     // ── Subscribe to trusted contact tracking ───────────────────
-    socket.on('contact:subscribe', ({ sessionId }) => {
-      if (!socket.userId) return;
-      socket.join(`session:${sessionId}:contacts`);
-      joinedRooms.get(socket.id)?.add(`session:${sessionId}:contacts`);
-    });
-
-    socket.on('contact:unsubscribe', ({ sessionId }) => {
-      socket.leave(`session:${sessionId}:contacts`);
-      joinedRooms.get(socket.id)?.delete(`session:${sessionId}:contacts`);
-    });
-
     // ── Get live location from cache ────────────────────────────
     socket.on('session:location', async ({ sessionId }) => {
       if (!socket.userId) return;
@@ -274,7 +297,7 @@ export function initializeSocketHandlers(io: Server): void {
 
     // ── Disconnect cleanup ───────────────────────────────────────
     socket.on('disconnect', () => {
-      console.log(`[socket] User ${socket.userId} disconnected (${socket.id})`);
+      logger.info({ userId: socket.userId, socketId: socket.id }, 'socket disconnected');
 
       // Leave all rooms
       const rooms = joinedRooms.get(socket.id);

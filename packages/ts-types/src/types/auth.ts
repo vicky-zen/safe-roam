@@ -45,7 +45,6 @@ export interface UserProfile {
 }
 
 export interface LoginResponseData {
-  readonly accessToken: string;
   readonly expiresIn:   number;
   readonly user:        UserProfile;
 }
@@ -55,7 +54,6 @@ export interface LoginResponseData {
 // No request body — reads httpOnly cookie automatically
 
 export interface RefreshResponseData {
-  readonly accessToken: string;
   readonly expiresIn:   number;
   readonly user:        UserProfile;
 }

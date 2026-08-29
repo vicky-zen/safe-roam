@@ -29,6 +29,18 @@ export const cleanupQueue = isRedisDisabled
   ? (new MockQueue('cleanup-queue') as any)
   : new Queue('cleanup-queue', { connection: redisConnection as any });
 
+export const alertDeliveryQueue = isRedisDisabled
+  ? (new MockQueue('alert-delivery-queue') as any)
+  : new Queue('alert-delivery-queue', { connection: redisConnection as any });
+
+export async function queueAlertDeliveryScan(): Promise<void> {
+  await alertDeliveryQueue.add('claim-database-alerts', {}, {
+    jobId: `alert-scan-${Math.floor(Date.now() / 30_000)}`,
+    removeOnComplete: 100,
+    removeOnFail: 500,
+  });
+}
+
 logger.info(`[jobs] BullMQ queues initialized (${isRedisDisabled ? 'Mocked/Bypassed' : 'Active'}).`);
 
 /**
@@ -77,6 +89,11 @@ export async function schedulePeriodicJobs(): Promise<void> {
         jobId: 'checkin-expiry-repeat',
       }
     );
+
+    await alertDeliveryQueue.add('claim-database-alerts', {}, {
+      repeat: { pattern: '*/30 * * * * *' },
+      jobId: 'alert-delivery-repeat',
+    });
 
     // 2. Scan for travel session expiry (every 5 minutes)
     await cleanupQueue.add(

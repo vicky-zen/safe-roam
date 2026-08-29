@@ -24,6 +24,13 @@ import { Alert }          from '../entities/Alert.js';
 import { TravelSession }  from '../entities/TravelSession.js';
 import { anomalySchema }  from '../validators/internal.validator.js';
 import type { AlertType, AlertSeverity as EntityAlertSeverity } from '../entities/Alert.js';
+import { TrustedContact } from '../entities/TrustedContact.js';
+import { persistDeliveryAttempts } from '../services/alert-queue.service.js';
+import { queueAlertDeliveryScan } from '../jobs/queues.js';
+import { In } from 'typeorm';
+import { LocationPing } from '../entities/LocationPing.js';
+import { Route } from '../entities/Route.js';
+import { UserKnownStop } from '../entities/UserKnownStop.js';
 
 // ── Severity → escalation level ────────────────────────────────
 
@@ -121,6 +128,14 @@ export async function receiveAnomaly(
     );
     await sessionRepo.update({ id: sessionId }, { escalationLevel: newEscalationLevel });
 
+    const contacts = await AppDataSource.getRepository(TrustedContact)
+      .createQueryBuilder('contact').addSelect('contact.fcmToken')
+      .where('contact.userId = :userId', { userId }).andWhere('contact.deletedAt IS NULL')
+      .orderBy('contact.priorityLevel', 'ASC').getMany();
+    const selected = severity === 'critical' ? contacts : contacts.filter((contact) => contact.priorityLevel === 1);
+    await persistDeliveryAttempts(AppDataSource.manager, savedAlert, selected, severity === 'critical', `SafeRoam ${alertType.replace(/_/g, ' ')} alert. Please contact the traveller now.`);
+    await queueAlertDeliveryScan();
+
     const body: SuccessResponse<AnomalyResponse> = {
       success: true,
       status: 201,
@@ -136,4 +151,34 @@ export async function receiveAnomaly(
     };
     res.status(201).json(body);
   } catch (err) { next(err); }
+}
+
+export async function getActiveSessionContexts(_req: unknown, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const sessions = await AppDataSource.getRepository(TravelSession).find({
+      where: [{ status: 'active' }, { status: 'sos' }], relations: ['route'],
+    });
+    const userIds = [...new Set(sessions.map((session) => session.userId))];
+    const sessionIds = sessions.map((session) => session.id);
+    const [stops, pings] = await Promise.all([
+      userIds.length ? AppDataSource.getRepository(UserKnownStop).find({ where: { userId: In(userIds), isSuppressed: true } }) : [],
+      sessionIds.length ? AppDataSource.getRepository(LocationPing).find({ where: { sessionId: In(sessionIds) }, order: { pingedAt: 'DESC' } }) : [],
+    ]);
+    res.json(sessions.map((session) => {
+      const lastPing = pings.find((ping) => ping.sessionId === session.id) ?? null;
+      const knownStops = stops.filter((stop) => stop.userId === session.userId);
+      return {
+        sessionId: session.id, userId: session.userId,
+        expectedRoute: session.route ? [[Number(session.route.originLat), Number(session.route.originLng)], [Number(session.route.destLat), Number(session.route.destLng)]] : [],
+        knownStops: knownStops.map((stop) => [Number(stop.lat), Number(stop.lng)]),
+        consecutiveOffRouteCount: Number(session.metadata?.['consecutiveOffRouteCount'] ?? 0),
+        expectedEndAt: session.expectedEndAt ? Math.floor(session.expectedEndAt.getTime() / 1_000) : null,
+        lastPingAt: session.lastPingAt ? Math.floor(session.lastPingAt.getTime() / 1_000) : null,
+        lastPing: lastPing ? { id: String(lastPing.id), sessionId: session.id, userId: session.userId, lat: Number(lastPing.lat), lng: Number(lastPing.lng), speed: lastPing.speed == null ? null : Number(lastPing.speed), accuracy: lastPing.accuracy == null ? null : Number(lastPing.accuracy), heading: lastPing.heading == null ? null : Number(lastPing.heading), timestamp: Math.floor(lastPing.pingedAt.getTime() / 1_000) } : null,
+        stationarySince: typeof session.metadata?.['stationarySince'] === 'number' ? session.metadata['stationarySince'] : null,
+        isSnoozed: !!session.snoozedUntil && session.snoozedUntil > new Date(), atKnownStop: false,
+        clientPlatform: session.metadata?.['clientPlatform'] ?? 'web',
+      };
+    }));
+  } catch (error) { next(error); }
 }

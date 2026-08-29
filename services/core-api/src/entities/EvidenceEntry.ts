@@ -66,6 +66,10 @@ export class EvidenceEntry {
   @Column({ type: 'text', nullable: true })
   encryptionIv: string | null;
 
+  /** base64-encoded AES-GCM authentication tag */
+  @Column({ type: 'text', nullable: true })
+  encryptionAuthTag: string | null;
+
   /** Key version identifier for key rotation */
   @Column({ type: 'text', nullable: true })
   encryptionKeyId: string | null;

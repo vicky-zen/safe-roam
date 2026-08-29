@@ -58,6 +58,11 @@ import { TrustedContact } from '../entities/TrustedContact.js';
 import { startSessionSchema, pingSchema, sosSchema, snoozeSchema } from '../validators/sessions.validator.js';
 import type { TransportMode as EntityTransportMode } from '../entities/Route.js';
 import { writeRtdbLocation } from '../services/firebase.service.js';
+import { UserKnownStop } from '../entities/UserKnownStop.js';
+import { evaluatePingWithJava } from '../services/anomaly-client.service.js';
+import { getDistanceKm } from '../utils/travel.js';
+import { persistDeliveryAttempts } from '../services/alert-queue.service.js';
+import { queueAlertDeliveryScan } from '../jobs/queues.js';
 
 // ── Helper ─────────────────────────────────────────────────────
 
@@ -192,6 +197,7 @@ export async function pingSession(
 
     const pingRepo    = AppDataSource.getRepository(LocationPing);
     const sessionRepo = AppDataSource.getRepository(TravelSession);
+    const previousPing = await pingRepo.findOne({ where: { sessionId: id }, order: { pingedAt: 'DESC' } });
 
     const savedPing = await pingRepo.save(pingRepo.create({
       sessionId: id,
@@ -214,6 +220,39 @@ export async function pingSession(
       accuracy: savedPing.accuracy,
       heading: savedPing.heading,
       pingedAt: (savedPing.pingedAt as Date | undefined)?.toISOString() ?? now.toISOString(),
+    });
+
+    const [route, knownStops] = await Promise.all([
+      session.routeId ? AppDataSource.getRepository(Route).findOneBy({ id: session.routeId }) : Promise.resolve(null),
+      AppDataSource.getRepository(UserKnownStop).find({ where: { userId, isSuppressed: true } }),
+    ]);
+    const pingLat = Number(savedPing.lat);
+    const pingLng = Number(savedPing.lng);
+    const atKnownStop = knownStops.some((stop) => getDistanceKm(pingLat, pingLng, Number(stop.lat), Number(stop.lng)) * 1_000 <= stop.radiusMeters);
+    const clientPlatform = session.metadata?.['clientPlatform'];
+    void evaluatePingWithJava({
+      id: String(savedPing.id), sessionId: id, userId, lat: pingLat, lng: pingLng,
+      accuracy: savedPing.accuracy == null ? null : Number(savedPing.accuracy),
+      heading: savedPing.heading == null ? null : Number(savedPing.heading),
+      speed: savedPing.speed == null ? null : Number(savedPing.speed), timestamp: Math.floor(now.getTime() / 1_000),
+      sessionContext: {
+        sessionId: id, userId,
+        expectedRoute: route ? [[Number(route.originLat), Number(route.originLng)], [Number(route.destLat), Number(route.destLng)]] : [],
+        knownStops: knownStops.map((stop) => [Number(stop.lat), Number(stop.lng)]),
+        consecutiveOffRouteCount: Number(session.metadata?.['consecutiveOffRouteCount'] ?? 0),
+        expectedEndAt: session.expectedEndAt ? Math.floor(session.expectedEndAt.getTime() / 1_000) : null,
+        lastPingAt: session.lastPingAt ? Math.floor(session.lastPingAt.getTime() / 1_000) : null,
+        lastPing: previousPing ? {
+          id: String(previousPing.id), sessionId: id, userId, lat: Number(previousPing.lat), lng: Number(previousPing.lng),
+          accuracy: previousPing.accuracy == null ? null : Number(previousPing.accuracy),
+          heading: previousPing.heading == null ? null : Number(previousPing.heading),
+          speed: previousPing.speed == null ? null : Number(previousPing.speed), timestamp: Math.floor(previousPing.pingedAt.getTime() / 1_000),
+        } : null,
+        stationarySince: typeof session.metadata?.['stationarySince'] === 'number' ? session.metadata['stationarySince'] : null,
+        isSnoozed: !!session.snoozedUntil && session.snoozedUntil > now,
+        atKnownStop,
+        clientPlatform: clientPlatform === 'ios_pwa' || clientPlatform === 'android' ? clientPlatform : 'web',
+      },
     });
 
     const body: SuccessResponse<PingResponse> = {
@@ -320,6 +359,12 @@ export async function sosSession(
       escalationStartedAt: now,
       idempotencyKey:      `sos-${id}-${now.getTime()}`,
     }));
+
+    const contacts = await AppDataSource.getRepository(TrustedContact)
+      .createQueryBuilder('contact').addSelect('contact.fcmToken')
+      .where('contact.userId = :userId', { userId }).andWhere('contact.deletedAt IS NULL').getMany();
+    await persistDeliveryAttempts(AppDataSource.manager, savedAlert, contacts, true, 'SafeRoam SOS: the traveller requested immediate help. Contact them now.');
+    await queueAlertDeliveryScan();
 
     const body: SuccessResponse<SosResponse> = {
       success: true,

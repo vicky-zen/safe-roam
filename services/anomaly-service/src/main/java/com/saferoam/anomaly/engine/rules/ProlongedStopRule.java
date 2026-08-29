@@ -20,7 +20,7 @@ public class ProlongedStopRule implements AnomalyRule {
     @Override
     public Optional<AnomalyResult> evaluate(LocationPing ping) {
         SessionContext context = ping.getSessionContext();
-        if (context == null || context.isSnoozed() || context.getLastPing() == null) {
+        if (context == null || context.isSnoozed() || context.isAtKnownStop() || context.getLastPing() == null) {
             return Optional.empty();
         }
 
@@ -50,7 +50,7 @@ public class ProlongedStopRule implements AnomalyRule {
             long stationaryDuration = ping.getTimestamp() - context.getStationarySince();
             if (stationaryDuration >= PROLONGED_TIME_SECONDS) {
                 return Optional.of(AnomalyResult.builder()
-                        .alertType("prolonged_stop")
+                        .alertType("speed_anomaly")
                         .severity("soft")
                         .severityScore(40)
                         .build());

@@ -201,7 +201,7 @@ export async function trustDevice(
     // Notify user
     logger.info(`[device] Device ${deviceFingerprint} trusted for user ${userId}`);
   } catch (err) {
-    logger.error('[device] Failed to trust device:', err);
+    logger.error(err, '[device] Failed to trust device');
   }
 }
 
@@ -221,7 +221,7 @@ export async function isDeviceTrusted(
     const isMember = await redisConnection.sismember(key, deviceFingerprint);
     return isMember === 1;
   } catch (err) {
-    logger.error('[device] Failed to check device trust:', err);
+    logger.error(err, '[device] Failed to check device trust');
     return true; // Fail open
   }
 }
@@ -242,7 +242,7 @@ export async function removeDevice(
     await redisConnection.srem(key, deviceFingerprint);
     logger.info(`[device] Device ${deviceFingerprint} removed for user ${userId}`);
   } catch (err) {
-    logger.error('[device] Failed to remove device:', err);
+    logger.error(err, '[device] Failed to remove device');
   }
 }
 
@@ -258,7 +258,7 @@ export async function getTrustedDevices(userId: string): Promise<string[]> {
     const key = `device:trusted:${userId}`;
     return await redisConnection.smembers(key);
   } catch (err) {
-    logger.error('[device] Failed to get trusted devices:', err);
+    logger.error(err, '[device] Failed to get trusted devices');
     return [];
   }
 }
@@ -338,7 +338,7 @@ export async function checkSuspiciousLogin(
 
     return { suspicious: false };
   } catch (err) {
-    logger.error('[device] Suspicious login check failed:', err);
+    logger.error(err, '[device] Suspicious login check failed');
     return { suspicious: false }; // Don't block on error
   }
 }

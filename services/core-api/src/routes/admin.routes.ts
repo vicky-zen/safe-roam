@@ -47,6 +47,8 @@ import {
   createPermission,
   updatePermission,
   getDashboard,
+  logoutAdmin,
+  getAdminSession,
 } from '../controllers/admin.controller.js';
 
 const router: IRouter = Router();
@@ -57,6 +59,8 @@ router.post('/forgot-password', strictLimiter, validateAdminForgotPassword, forg
 
 // Apply auth middleware to all subsequent administrative routes
 router.use(adminAuthMiddleware);
+router.get('/session', getAdminSession);
+router.post('/logout', logoutAdmin);
 
 // Admin rate limiter: stricter limits for protected admin endpoints
 // 60 requests per minute per admin (configurable)

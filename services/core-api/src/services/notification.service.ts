@@ -8,6 +8,7 @@
 import twilio from 'twilio';
 import nodemailer from 'nodemailer';
 import { env } from '../config/env.js';
+import { logger } from '../utils/logger.js';
 
 // ── SMS Dispatcher (Twilio) ───────────────────────────────────
 
@@ -22,15 +23,15 @@ export async function sendSms(to: string, body: string): Promise<boolean> {
         from: TWILIO_PHONE_NUMBER,
         body,
       });
-      console.log(`[SMS] Real-time message successfully sent to ${to} via Twilio.`);
+      logger.info({ channel: 'sms' }, 'SMS delivered by Twilio');
       return true;
     } catch (err) {
-      console.error('[SMS] Real-time Twilio sending failed. Error:', err);
+      logger.error(err, 'Twilio SMS delivery failed');
       return false;
     }
   } else {
-    console.log(`[SMS MOCK] Twilio not configured. SMS content to ${to}:\n  "${body}"`);
-    return true;
+    logger.warn('Twilio is not configured; SMS was not sent');
+    return false;
   }
 }
 
@@ -66,15 +67,15 @@ export async function sendEmail(params: EmailParams): Promise<boolean> {
         html: params.html,
       });
 
-      console.log(`[Email] Real-time mail successfully sent to ${params.to} via SMTP.`);
+      logger.info({ channel: 'email' }, 'Email delivered by SMTP');
       return true;
     } catch (err) {
-      console.error('[Email] Real-time SMTP sending failed. Error:', err);
+      logger.error(err, 'SMTP email delivery failed');
       return false;
     }
   } else {
-    console.log(`[Email MOCK] SMTP not configured. Email to ${params.to}: Subject: "${params.subject}"\n  Body: "${params.text}"`);
-    return true;
+    logger.warn('SMTP is not configured; email was not sent');
+    return false;
   }
 }
 

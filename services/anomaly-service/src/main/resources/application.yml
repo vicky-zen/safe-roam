@@ -137,6 +137,7 @@ anomaly:
     jwt-enabled: ${JWT_ENABLED:false}
 
   kafka:
+    enabled: ${KAFKA_ENABLED:false}
     topics:
       signal-input: location.signals
       anomaly-created: anomaly.created
@@ -159,3 +160,8 @@ anomaly:
   node-api:
     base-url: ${NODE_API_URL:http://localhost:3000}
     internal-key: ${NODE_INTERNAL_KEY:internal-key-change-me}
+
+saferoam:
+  api:
+    url: ${NODE_API_URL:http://localhost:4000}
+    internal-hmac-secret: ${INTERNAL_HMAC_SECRET:development-hmac-secret-change-me-32}

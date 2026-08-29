@@ -36,7 +36,8 @@ public class NodeApiClient {
             String jsonBody = objectMapper.writeValueAsString(request);
             
             long timestamp = Instant.now().getEpochSecond();
-            String message = timestamp + "." + jsonBody;
+            String path = "/internal/anomaly";
+            String message = timestamp + "\nPOST\n" + path + "\n" + jsonBody;
             
             String signature = calculateHmacSha256(message, hmacSecret);
 
@@ -68,9 +69,10 @@ public class NodeApiClient {
 
     public java.util.List<com.saferoam.anomaly.dto.SessionContext> fetchActiveSessions() {
         try {
-            String url = apiUrl + "/internal/sessions/active";
+            String path = "/internal/sessions/active";
+            String url = apiUrl + path;
             long timestamp = Instant.now().getEpochSecond();
-            String message = timestamp + "."; // Message to sign (e.g. empty body)
+            String message = timestamp + "\nGET\n" + path + "\n";
             String signature = calculateHmacSha256(message, hmacSecret);
 
             HttpHeaders headers = new HttpHeaders();

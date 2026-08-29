@@ -2,13 +2,14 @@ import { Server } from 'socket.io';
 import type http from 'http';
 import { initializeSocketHandlers } from '../socket/events.js';
 import { redisConnection, isRedisDisabled } from './redis.js';
+import { env } from './env.js';
 
 let io: Server | null = null;
 
 export function initSocket(server: http.Server): Server {
   io = new Server(server, {
     cors: {
-      origin: '*',
+      origin: [...env.ALLOWED_ORIGINS],
       methods: ['GET', 'POST'],
       credentials: true,
     },

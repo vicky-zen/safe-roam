@@ -41,6 +41,8 @@ import { verifyTotpToken } from '../utils/security.js';
 import {
   generateRawRefreshToken,
   REFRESH_COOKIE_NAME,
+  setAccessCookie,
+  clearAccessCookie,
   setRefreshCookie,
   clearRefreshCookie,
 } from '../services/token.service.js';
@@ -54,6 +56,12 @@ import {
   resetPasswordSchema,
 } from '../validators/auth.validator.js';
 import { makeHttpError } from '../types/common/index.js';
+import { issueCsrfToken } from '../middleware/csrf.middleware.js';
+
+/** Issue a new in-memory CSRF proof for cookie-authenticated clients. */
+export function csrfToken(_req: unknown, res: Response): void {
+  res.json({ success: true, status: 200, data: { csrfToken: issueCsrfToken(res) } });
+}
 
 // ── Constants ──────────────────────────────────────────────────
 
@@ -167,9 +175,10 @@ export async function login(
     // TIMING-SAFE BCRYPT (Mandate §4.3) & DDoS Protection
     // ═══════════════════════════════════════════════════════════
     if (!user) {
-      // Run exactly ONE dummy hash to prevent user enumeration (timing attack)
-      // but avoid burning 2 threads in Promise.all (DDoS vector).
-      await bcrypt.compare(password, DUMMY_BCRYPT_HASH);
+      await Promise.all([
+        bcrypt.compare(password, DUMMY_BCRYPT_HASH),
+        bcrypt.compare(password, DUMMY_BCRYPT_HASH),
+      ]);
       next(makeHttpError(401, 'Invalid email or password.'));
       return;
     }
@@ -225,12 +234,14 @@ export async function login(
     await tokenRepo.save(tokenRepo.create({
       userId:    user.id,
       tokenHash,
+      isDuress,
       deviceInfo: req.headers['user-agent'] ?? null,
       ipAddress:  req.ip ?? null,
       expiresAt:  new Date(Date.now() + REFRESH_TTL_MS),
     }));
 
     // ── httpOnly SameSite=Strict cookie ─────────────────────────
+    setAccessCookie(res, accessToken);
     setRefreshCookie(res, rawRefreshToken);
 
     // ── is_duress intentionally NOT in response body ────────────
@@ -238,7 +249,6 @@ export async function login(
       success: true,
       status: 200,
       data: {
-        accessToken,
         expiresIn: ACCESS_TOKEN_TTL_SECONDS,
         user: { id: user.id, email: user.email, name: user.name },
       },
@@ -286,22 +296,23 @@ export async function refresh(
     await tokenRepo.save(tokenRepo.create({
       userId:    user.id,
       tokenHash: newHash,
+      isDuress: storedToken.isDuress,
       deviceInfo: req.headers['user-agent'] ?? null,
       ipAddress:  req.ip ?? null,
       expiresAt:  new Date(Date.now() + REFRESH_TTL_MS),
     }));
 
     const accessToken = signAccessToken({
-      sub: user.id, email: user.email, name: user.name, is_duress: false,
+      sub: user.id, email: user.email, name: user.name, is_duress: storedToken.isDuress,
     });
 
+    setAccessCookie(res, accessToken);
     setRefreshCookie(res, newRaw);
 
     const body: SuccessResponse<RefreshResponseData> = {
       success: true,
       status: 200,
       data: {
-        accessToken,
         expiresIn: ACCESS_TOKEN_TTL_SECONDS,
         user: { id: user.id, email: user.email, name: user.name },
       },
@@ -327,6 +338,7 @@ export async function logout(
         { isRevoked: true, revokedAt: new Date(), revokedReason: 'logout' }
       );
     }
+    clearAccessCookie(res);
     clearRefreshCookie(res);
     res.status(204).send();
   } catch (err) { next(err); }
@@ -349,6 +361,7 @@ export async function logoutAll(
       { userId, isRevoked: false },
       { isRevoked: true, revokedAt: new Date(), revokedReason: 'logout_all' }
     );
+    clearAccessCookie(res);
     clearRefreshCookie(res);
     res.status(204).send();
   } catch (err) { next(err); }

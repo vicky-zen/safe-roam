@@ -14,11 +14,48 @@ import type { Response } from 'express';
 import { AppDataSource } from '../config/data-source.js';
 import { RefreshToken } from '../entities/RefreshToken.js';
 import { env } from '../config/env.js';
+import { ACCESS_TOKEN_TTL_SECONDS } from '../utils/jwt.js';
 
 const refreshTokenRepo = () => AppDataSource.getRepository(RefreshToken);
 
 export const REFRESH_COOKIE_NAME = 'srf_rt';
+export const ACCESS_COOKIE_NAME = 'srf_at';
+export const ADMIN_ACCESS_COOKIE_NAME = 'srf_admin_at';
 const REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+const cookieBase = {
+  httpOnly: true,
+  secure: !env.isDev,
+  sameSite: 'strict' as const,
+};
+
+/** Set the short-lived RS256 JWT without exposing it to application JavaScript. */
+export function setAccessCookie(res: Response, token: string): void {
+  res.cookie(ACCESS_COOKIE_NAME, token, {
+    ...cookieBase,
+    maxAge: ACCESS_TOKEN_TTL_SECONDS * 1000,
+    path: '/',
+  });
+}
+
+/** Clear the short-lived access cookie. */
+export function clearAccessCookie(res: Response): void {
+  res.clearCookie(ACCESS_COOKIE_NAME, { ...cookieBase, path: '/' });
+}
+
+/** Set the isolated administrator access cookie. */
+export function setAdminAccessCookie(res: Response, token: string): void {
+  res.cookie(ADMIN_ACCESS_COOKIE_NAME, token, {
+    ...cookieBase,
+    maxAge: ACCESS_TOKEN_TTL_SECONDS * 1000,
+    path: '/',
+  });
+}
+
+/** Clear the isolated administrator access cookie. */
+export function clearAdminAccessCookie(res: Response): void {
+  res.clearCookie(ADMIN_ACCESS_COOKIE_NAME, { ...cookieBase, path: '/' });
+}
 
 // ── Generation ─────────────────────────────────────────────────
 
@@ -35,6 +72,7 @@ interface StoreTokenParams {
   tokenHash: string;
   deviceInfo: string | undefined;
   ipAddress: string | undefined;
+  isDuress?: boolean;
 }
 
 export async function storeRefreshToken(params: StoreTokenParams): Promise<RefreshToken> {
@@ -44,6 +82,7 @@ export async function storeRefreshToken(params: StoreTokenParams): Promise<Refre
     tokenHash:  params.tokenHash,
     deviceInfo: params.deviceInfo ?? null,
     ipAddress:  params.ipAddress  ?? null,
+    isDuress:   params.isDuress ?? false,
     expiresAt:  new Date(Date.now() + REFRESH_TTL_MS),
   });
   return repo.save(token);
@@ -103,19 +142,15 @@ export async function revokeAllUserTokens(userId: string, reason: string): Promi
 
 export function setRefreshCookie(res: Response, raw: string): void {
   res.cookie(REFRESH_COOKIE_NAME, raw, {
-    httpOnly:  true,
-    secure:    !env.isDev,
-    sameSite:  'strict',
+    ...cookieBase,
     maxAge:    REFRESH_TTL_MS,
-    path:      '/api/auth',
+    path:      '/',
   });
 }
 
 export function clearRefreshCookie(res: Response): void {
   res.clearCookie(REFRESH_COOKIE_NAME, {
-    httpOnly: true,
-    secure:   !env.isDev,
-    sameSite: 'strict',
-    path:     '/api/auth',
+    ...cookieBase,
+    path:     '/',
   });
 }

@@ -127,18 +127,10 @@ class AuthRepositoryImpl @Inject constructor(
                 val body = response.body()
                 if (body?.success == true && body.data != null) {
                     val data = body.data
-                    sessionManager.accessToken = data.accessToken
                     sessionManager.userId = data.user.id
                     sessionManager.userName = data.user.name
                     sessionManager.userEmail = data.user.email
                     
-                    val setCookieHeaders = response.headers().values("Set-Cookie")
-                    for (header in setCookieHeaders) {
-                        if (header.contains("refresh=")) {
-                            val newRefreshToken = header.split(";")[0].trim().substringAfter("refresh=")
-                            sessionManager.refreshToken = newRefreshToken
-                        }
-                    }
                     data
                 } else {
                     throw Exception(body?.message ?: "Login failed")
@@ -209,7 +201,7 @@ class AuthRepositoryImpl @Inject constructor(
     }
 
     override suspend fun isUserLoggedIn(): Boolean {
-        return sessionManager.accessToken != null
+        return sessionManager.userId != null
     }
 
     override suspend fun getNotificationSettings(): Result<NotificationSettingsResponse> {

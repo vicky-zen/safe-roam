@@ -8,7 +8,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
+import java.time.Instant;
 
 @Service
 public class AnomalyDetectorService {
@@ -36,7 +36,7 @@ public class AnomalyDetectorService {
                         .severityScore(result.getSeverityScore())
                         .lastLat(ping.getLat())
                         .lastLng(ping.getLng())
-                        .idempotencyKey(UUID.randomUUID().toString())
+                        .idempotencyKey(ping.getSessionId() + ":" + result.getAlertType() + ":" + (Instant.now().getEpochSecond() / 60))
                         .build();
 
                 nodeApiClient.triggerAnomaly(request);

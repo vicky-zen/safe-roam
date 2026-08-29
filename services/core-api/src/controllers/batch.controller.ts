@@ -107,7 +107,7 @@ export async function batchUpdateAlertsStatus(
       return;
     }
 
-    const updates: Partial<Alert> = { status: status as Alert['status'] };
+    const updates: { status: Alert['status']; resolvedAt?: Date } = { status: status as Alert['status'] };
     if (status === 'false_positive' || status === 'resolved') {
       updates.resolvedAt = new Date();
     }
@@ -146,7 +146,7 @@ export async function batchMarkAlertsRead(
     const { ids, markAll } = value as { ids?: string[]; markAll: boolean };
     const now = new Date();
 
-    let result: { affected: number };
+    let result;
 
     if (markAll) {
       // Mark all unread alerts as read
@@ -260,7 +260,7 @@ export async function batchUpdateSessions(
     };
 
     // Only allow updates to non-completed sessions
-    const updates: Partial<TravelSession> = {};
+    const updates: { expectedEndAt?: Date; transportMode?: TravelSession['transportMode'] } = {};
     if (expectedDurationS !== undefined) {
       updates.expectedEndAt = new Date(Date.now() + expectedDurationS * 1000);
     }

@@ -1,6 +1,8 @@
 package com.saferoam.app.di
 
-import com.saferoam.app.core.network.AuthInterceptor
+import com.saferoam.app.core.network.CookieAuthenticator
+import com.saferoam.app.core.network.NativeClientInterceptor
+import com.saferoam.app.core.network.SecureCookieJar
 import com.saferoam.app.data.remote.SafeRoamApi
 import dagger.Module
 import dagger.Provides
@@ -38,7 +40,7 @@ object NetworkModule {
     @Singleton
     fun provideHttpLoggingInterceptor(): HttpLoggingInterceptor {
         return HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BODY
+            level = HttpLoggingInterceptor.Level.BASIC
         }
     }
 
@@ -54,20 +56,24 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideOkHttpClient(
-        authInterceptor: AuthInterceptor,
+        nativeClientInterceptor: NativeClientInterceptor,
+        cookieAuthenticator: CookieAuthenticator,
+        secureCookieJar: SecureCookieJar,
         retryInterceptor: com.saferoam.app.core.network.RetryInterceptor,
         loggingInterceptor: HttpLoggingInterceptor,
         certificatePinner: CertificatePinner
     ): OkHttpClient {
         val builder = OkHttpClient.Builder()
             .addInterceptor(retryInterceptor)
-            .addInterceptor(authInterceptor)
+            .addInterceptor(nativeClientInterceptor)
         
         if (com.saferoam.app.BuildConfig.DEBUG) {
             builder.addInterceptor(loggingInterceptor)
         }
 
         return builder
+            .cookieJar(secureCookieJar)
+            .authenticator(cookieAuthenticator)
             .certificatePinner(certificatePinner)
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)

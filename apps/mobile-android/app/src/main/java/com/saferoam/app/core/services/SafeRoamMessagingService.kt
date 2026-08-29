@@ -13,24 +13,33 @@ import com.saferoam.app.MainActivity
 import com.saferoam.app.R
 import dagger.hilt.android.AndroidEntryPoint
 import timber.log.Timber
+import com.saferoam.app.core.datastore.SessionManager
+import com.saferoam.app.data.remote.SafeRoamApi
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class SafeRoamMessagingService : FirebaseMessagingService() {
+    @Inject lateinit var api: SafeRoamApi
+    @Inject lateinit var sessionManager: SessionManager
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        Timber.d("New FCM Token generated: $token")
-        // TODO: Send the new token to the SafeRoam backend to keep push notifications working
-        // This is typically handled by dispatching an action to a repository or ViewModel
+        if (sessionManager.userId != null) scope.launch {
+            runCatching { api.updateFcmToken(mapOf("fcmToken" to token)) }
+                .onFailure { Timber.e(it, "FCM token synchronization failed") }
+        }
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
-        Timber.d("Received FCM Message from: ${message.from}")
 
         // 1. Process data payload
         if (message.data.isNotEmpty()) {
-            Timber.d("Message data payload: ${message.data}")
             handleDataPayload(message.data)
         }
 

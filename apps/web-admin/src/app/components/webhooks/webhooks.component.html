@@ -257,12 +257,12 @@
     <div class="form-row" style="margin-bottom: 1rem;">
       <div class="form-group">
         <label class="form-label">HTTP Method</label>
-        <p-dropdown
+        <p-select
           [options]="methods"
           [ngModel]="createMethod()"
           (ngModelChange)="createMethod.set($event)"
           styleClass="w-full"
-        ></p-dropdown>
+        ></p-select>
       </div>
       <div class="form-group">
         <label class="form-label">Timeout (seconds)</label>
@@ -293,10 +293,10 @@
     <div class="form-group">
       <div class="switch-row">
         <label class="form-label">Sign Payload</label>
-        <p-inputSwitch
+        <p-toggleswitch
           [ngModel]="createSignPayload()"
           (ngModelChange)="createSignPayload.set($event)"
-        ></p-inputSwitch>
+        ></p-toggleswitch>
       </div>
       <small class="form-hint">Adds X-Webhook-Signature header for payload verification.</small>
     </div>
@@ -336,10 +336,10 @@
       </div>
       <div class="form-group w-50">
         <label class="form-label">Status</label>
-        <p-inputSwitch
+        <p-toggleswitch
           [ngModel]="editActive()"
           (ngModelChange)="editActive.set($event)"
-        ></p-inputSwitch>
+        ></p-toggleswitch>
         <span class="status-label">{{ editActive() ? 'Enabled' : 'Disabled' }}</span>
       </div>
     </div>
@@ -370,12 +370,12 @@
     <div class="form-row">
       <div class="form-group">
         <label class="form-label">HTTP Method</label>
-        <p-dropdown
+        <p-select
           [options]="methods"
           [ngModel]="editMethod()"
           (ngModelChange)="editMethod.set($event)"
           styleClass="w-full"
-        ></p-dropdown>
+        ></p-select>
       </div>
       <div class="form-group">
         <label class="form-label">Timeout</label>

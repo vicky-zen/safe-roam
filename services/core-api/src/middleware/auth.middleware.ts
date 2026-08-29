@@ -1,7 +1,7 @@
 /**
  * src/middleware/auth.middleware.ts
  *
- * JWT Bearer-token authentication middleware.
+ * RS256 access-cookie authentication middleware.
  *
  * Algorithm:
  *   1. Extract the Bearer token from the Authorization header.
@@ -26,6 +26,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { AppDataSource } from '../config/data-source.js';
 import { User } from '../entities/User.js';
 import { verifyAccessToken } from '../utils/jwt.js';
+import { ACCESS_COOKIE_NAME } from '../services/token.service.js';
 
 // ── Typed HTTP error helper ────────────────────────────────────
 
@@ -42,16 +43,9 @@ export async function authMiddleware(
 ): Promise<void> {
   try {
     // ── 1. Extract Bearer token ──────────────────────────────────
-    const authHeader = req.headers['authorization'];
-
-    if (typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) {
-      next(httpError(401, 'Authorization header is missing or malformed. Expected: Bearer <token>'));
-      return;
-    }
-
-    const token = authHeader.slice(7).trim();
-    if (!token) {
-      next(httpError(401, 'Bearer token is empty.'));
+    const token = req.cookies?.[ACCESS_COOKIE_NAME] as string | undefined;
+    if (!token?.trim()) {
+      next(httpError(401, 'Authentication cookie is missing or expired.'));
       return;
     }
 

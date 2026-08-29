@@ -9,10 +9,10 @@ import { ButtonModule } from 'primeng/button';
 import { TagModule } from 'primeng/tag';
 import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
-import { InputTextareaModule } from 'primeng/inputtextarea';
+import { TextareaModule } from 'primeng/textarea';
 import { MultiSelectModule } from 'primeng/multiselect';
-import { DropdownModule } from 'primeng/dropdown';
-import { InputSwitchModule } from 'primeng/inputswitch';
+import { SelectModule } from 'primeng/select';
+import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { ToolbarModule } from 'primeng/toolbar';
 import { TooltipModule } from 'primeng/tooltip';
 import { SkeletonModule } from 'primeng/skeleton';
@@ -37,10 +37,10 @@ interface WebhookEvent {
     TagModule,
     DialogModule,
     InputTextModule,
-    InputTextareaModule,
+    TextareaModule,
     MultiSelectModule,
-    DropdownModule,
-    InputSwitchModule,
+    SelectModule,
+    ToggleSwitchModule,
     ToolbarModule,
     TooltipModule,
     SkeletonModule,
@@ -427,7 +427,7 @@ export class WebhooksComponent implements OnInit {
     return Math.round((webhook.successCount / total) * 100);
   }
 
-  getStatusSeverity(isActive: boolean): string {
+  getStatusSeverity(isActive: boolean): 'success' | 'secondary' {
     return isActive ? 'success' : 'secondary';
   }
 

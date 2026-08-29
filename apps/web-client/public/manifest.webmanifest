@@ -1,0 +1,10 @@
+{
+  "name": "SafeRoam Personal Safety",
+  "short_name": "SafeRoam",
+  "description": "India-first journey monitoring and trusted-contact safety alerts.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f5ef",
+  "theme_color": "#214b3b",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

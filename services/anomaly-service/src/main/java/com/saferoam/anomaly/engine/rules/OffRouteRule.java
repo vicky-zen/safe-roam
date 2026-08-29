@@ -30,7 +30,7 @@ public class OffRouteRule implements AnomalyRule {
         if (distance > OFF_ROUTE_THRESHOLD && context.getConsecutiveOffRouteCount() >= 1) {
             // Consecutive requirement met (previous was off route, and current is off route)
             return Optional.of(AnomalyResult.builder()
-                    .alertType("off_route")
+                    .alertType("route_deviation")
                     .severity("soft")
                     .severityScore(30)
                     .build());

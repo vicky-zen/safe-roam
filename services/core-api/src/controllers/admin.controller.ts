@@ -22,6 +22,7 @@ import { AuditLog } from '../entities/AuditLog.js';
 import { Role } from '../entities/Role.js';
 import { Permission } from '../entities/Permission.js';
 import { signAccessToken, ACCESS_TOKEN_TTL_SECONDS } from '../utils/jwt.js';
+import { setAdminAccessCookie, clearAdminAccessCookie } from '../services/token.service.js';
 import { makeHttpError, parsePagination } from '../types/common/index.js';
 
 // ── Joi Validation Schemas ─────────────────────────────────────
@@ -152,12 +153,12 @@ export async function loginAdmin(req: any, res: Response, next: NextFunction): P
       name: admin.name,
       is_duress: false,
     });
+    setAdminAccessCookie(res, token);
 
     res.json({
       success: true,
       status: 200,
       data: {
-        accessToken: token,
         expiresIn: ACCESS_TOKEN_TTL_SECONDS,
         admin: {
           id: admin.id,
@@ -168,6 +169,17 @@ export async function loginAdmin(req: any, res: Response, next: NextFunction): P
       },
     });
   } catch (err) { next(err); }
+}
+
+/** Clear the administrator cookie without exposing token material. */
+export async function logoutAdmin(_req: any, res: Response): Promise<void> {
+  clearAdminAccessCookie(res);
+  res.status(204).send();
+}
+
+/** Return the authenticated administrator projection for reload recovery. */
+export async function getAdminSession(req: any, res: Response): Promise<void> {
+  res.json({ success: true, status: 200, data: { admin: req.admin } });
 }
 
 // 2. POST /api/admin/forgot-password

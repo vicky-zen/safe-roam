@@ -13,7 +13,8 @@
 --    Replace 'changeme' with a strong secret in production.
 --    Store the password in environment secrets (never in source control).
 -- -----------------------------------------------------------------------------
-CREATE USER saferoam WITH PASSWORD '3tx3#*Hm%dF2f#7DKuNdaz6xc';
+-- Create the application role through Railway/PostgreSQL administration.
+-- Never place a real or example password in a checked-in SQL script.
 
 
 -- -----------------------------------------------------------------------------

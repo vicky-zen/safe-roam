@@ -43,6 +43,10 @@ export class TrustedContact {
   @Column({ type: 'varchar', length: 255, nullable: true })
   contactEmail: string | null;
 
+  /** Rotated by authenticated contact-device registration. */
+  @Column({ type: 'text', nullable: true, select: false })
+  fcmToken: string | null;
+
   @Column({ type: 'simple-array', default: 'fcm,sms' })
   notifyVia: string[];
 

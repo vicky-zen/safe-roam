@@ -1,6 +1,6 @@
 import { Injectable, signal, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, tap } from 'rxjs';
+import { Observable, catchError, map, of, tap } from 'rxjs';
 
 export interface Admin {
   id: string;
@@ -74,49 +74,42 @@ export interface EscalationLog {
   providedIn: 'root'
 })
 export class AdminService {
-  private readonly tokenKey = 'sr_admin_token';
-  private readonly adminKey = 'sr_admin_info';
-
-  // Signals for state management
-  private readonly _token = signal<string | null>(null);
   private readonly _admin = signal<Admin | null>(null);
+  private readonly _sessionChecked = signal(false);
 
-  readonly token = computed(() => this._token());
   readonly admin = computed(() => this._admin());
-  readonly isAuthenticated = computed(() => !!this._token());
+  readonly isAuthenticated = computed(() => !!this._admin());
+  readonly sessionChecked = computed(() => this._sessionChecked());
 
-  constructor(private http: HttpClient) {
-    // Load from sessionStorage to survive page reloads safely (no localStorage used)
-    const savedToken = sessionStorage.getItem(this.tokenKey);
-    const savedAdmin = sessionStorage.getItem(this.adminKey);
-    if (savedToken && savedAdmin) {
-      this._token.set(savedToken);
-      this._admin.set(JSON.parse(savedAdmin));
-    }
-  }
+  constructor(private http: HttpClient) {}
 
-  getToken(): string | null {
-    return this._token();
+  restoreSession(): Observable<boolean> {
+    if (this._sessionChecked()) return of(this.isAuthenticated());
+    return this.http.get<{ data: { admin: Admin } }>('/api/admin/session').pipe(
+      tap((response) => { this._admin.set(response.data.admin); this._sessionChecked.set(true); }),
+      map(() => true),
+      catchError(() => { this.clearSession(); return of(false); })
+    );
   }
 
   login(credentials: any): Observable<any> {
     return this.http.post<any>('/api/admin/login', credentials).pipe(
       tap(res => {
-        if (res.success && res.data?.accessToken) {
-          this._token.set(res.data.accessToken);
+        if (res.success && res.data?.admin) {
           this._admin.set(res.data.admin);
-          sessionStorage.setItem(this.tokenKey, res.data.accessToken);
-          sessionStorage.setItem(this.adminKey, JSON.stringify(res.data.admin));
+          this._sessionChecked.set(true);
         }
       })
     );
   }
 
   logout(): void {
-    this._token.set(null);
+    this.http.post('/api/admin/logout', {}).subscribe({ complete: () => this.clearSession(), error: () => this.clearSession() });
+  }
+
+  clearSession(): void {
     this._admin.set(null);
-    sessionStorage.removeItem(this.tokenKey);
-    sessionStorage.removeItem(this.adminKey);
+    this._sessionChecked.set(true);
   }
 
   forgotPassword(email: string): Observable<any> {

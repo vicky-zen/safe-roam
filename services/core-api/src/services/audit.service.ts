@@ -128,23 +128,24 @@ export async function flushAuditQueue(): Promise<void> {
   try {
     const auditRepo = AppDataSource.getRepository(AuditLog);
     const entries = toFlush.map(event => auditRepo.create({
-      eventType: event.type,
-      userId: event.context.userId ?? null,
+      action: event.type,
       adminId: event.context.adminId ?? null,
-      sessionId: event.context.sessionId ?? null,
       ipAddress: event.context.ipAddress ?? null,
       userAgent: event.context.userAgent ?? null,
-      resourceType: event.context.resourceType ?? null,
-      resourceId: event.context.resourceId ?? null,
-      metadata: event.metadata ?? null,
-      severity: event.severity ?? 'info',
-      eventTimestamp: new Date(),
+      actionTarget: event.context.resourceType ?? null,
+      actionTargetId: event.context.resourceId ?? null,
+      diff: {
+        ...(event.metadata ?? {}),
+        userId: event.context.userId ?? null,
+        sessionId: event.context.sessionId ?? null,
+        severity: event.severity ?? 'info',
+      },
     }));
 
     await auditRepo.save(entries);
     logger.debug(`[audit] Flushed ${entries.length} audit events`);
   } catch (err) {
-    logger.error('[audit] Failed to flush audit queue:', err);
+    logger.error(err, '[audit] Failed to flush audit queue');
     // Re-add to queue for retry
     auditQueue.unshift(...toFlush);
   }
@@ -273,7 +274,7 @@ export async function auditDataExport(
  * Log security event
  */
 export async function auditSecurityEvent(
-  eventType: 'suspicious_login' | 'rate_limit' | 'token_theft' | 'unauthorized_access',
+  eventType: 'suspicious_login' | 'rate_limit' | 'token_theft' | 'unauthorized_access' | 'new_device_new_ip' | 'impossible_travel',
   details: Record<string, unknown>,
   context: AuditContext
 ): Promise<void> {

@@ -32,20 +32,22 @@
 import crypto from 'crypto';
 import type { Request, Response, NextFunction } from 'express';
 import { env } from '../config/env.js';
+import { redisConnection } from '../config/redis.js';
 
 const CLOCK_SKEW_S   = 30;  // maximum allowed age of a request in seconds
 const HEADER_TS      = 'x-internal-timestamp';
 const HEADER_SIG     = 'x-internal-signature';
+const localReplayCache = new Map<string, number>();
 
 function httpError(status: number, message: string): Error & { status: number } {
   return Object.assign(new Error(message), { status });
 }
 
-export function hmacMiddleware(
+export async function hmacMiddleware(
   req: Request,
   _res: Response,
   next: NextFunction
-): void {
+): Promise<void> {
   try {
     const secret = env.INTERNAL_HMAC_SECRET;
     if (!secret) {
@@ -74,11 +76,9 @@ export function hmacMiddleware(
 
     // ── Recompute expected signature ────────────────────────────
     //
-    // The raw body must be available as req.body (parsed JSON).
-    // We re-stringify deterministically to match what Java produced.
-    //
-    const bodyString = JSON.stringify(req.body ?? {});
-    const message    = `${tsHeader}.${bodyString}`;
+    const rawBody = (req as Request & { rawBody?: Buffer }).rawBody?.toString('utf8') ?? '';
+    const path = req.originalUrl.split('?')[0] ?? req.path;
+    const message = `${tsHeader}\n${req.method.toUpperCase()}\n${path}\n${rawBody}`;
 
     const expected = crypto
       .createHmac('sha256', secret)
@@ -96,6 +96,25 @@ export function hmacMiddleware(
     ) {
       next(httpError(401, 'HMAC signature verification failed.'));
       return;
+    }
+
+    const replayKey = `hmac:replay:${tsHeader}:${sigHeader}`;
+    if (redisConnection) {
+      const accepted = await redisConnection.set(replayKey, '1', 'EX', CLOCK_SKEW_S * 2, 'NX');
+      if (accepted !== 'OK') {
+        next(httpError(401, 'Replayed HMAC signature.'));
+        return;
+      }
+    } else {
+      const expiresAt = localReplayCache.get(replayKey);
+      if (expiresAt && expiresAt > Date.now()) {
+        next(httpError(401, 'Replayed HMAC signature.'));
+        return;
+      }
+      localReplayCache.set(replayKey, Date.now() + CLOCK_SKEW_S * 2_000);
+      for (const [key, expiry] of localReplayCache) {
+        if (expiry <= Date.now()) localReplayCache.delete(key);
+      }
     }
 
     next();

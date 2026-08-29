@@ -13,11 +13,11 @@ plugins {
 
 android {
     namespace = "com.saferoam.app"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.saferoam.app"
         minSdk = 24
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0"
 
@@ -31,11 +31,23 @@ android {
         if (localPropertiesFile.exists()) {
             localProperties.load(FileInputStream(localPropertiesFile))
         }
-        val baseUrl = localProperties.getProperty("BASE_URL", "\"https://saferoam-api.onrender.com/\"")
-        buildConfigField("String", "BASE_URL", baseUrl)
+        val baseUrl = System.getenv("SAFEROAM_BASE_URL") ?: localProperties.getProperty("BASE_URL", "https://api.saferoam.app/")
+        buildConfigField("String", "BASE_URL", "\"$baseUrl\"")
         
-        val mapsApiKey = localProperties.getProperty("MAPS_API_KEY", "")
+        val mapsApiKey = System.getenv("SAFEROAM_MAPS_API_KEY") ?: localProperties.getProperty("MAPS_API_KEY", "")
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
+    }
+
+    signingConfigs {
+        val storePath = System.getenv("SAFEROAM_KEYSTORE_PATH")
+        if (!storePath.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(storePath)
+                storePassword = System.getenv("SAFEROAM_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("SAFEROAM_KEY_ALIAS")
+                keyPassword = System.getenv("SAFEROAM_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -43,6 +55,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
         }
         debug {
             isMinifyEnabled = false
@@ -149,6 +162,7 @@ dependencies {
   implementation(libs.androidx.camera.lifecycle)
   implementation(libs.androidx.camera.view)
   implementation(libs.androidx.camera.extensions)
+  implementation(libs.androidx.work.runtime.ktx)
 
   // Testing dependencies
   testImplementation(libs.junit)

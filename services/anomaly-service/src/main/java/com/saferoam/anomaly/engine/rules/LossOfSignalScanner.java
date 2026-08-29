@@ -13,7 +13,6 @@ import org.springframework.stereotype.Component;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 @Component
 @EnableScheduling
@@ -31,16 +30,17 @@ public class LossOfSignalScanner implements SessionRule {
 
     @Override
     public Optional<AnomalyResult> evaluate(SessionContext context, String sessionId, String userId) {
-        if (context == null || context.getLastPingAt() == null || context.isSnoozed()) {
+        if (context == null || context.getLastPingAt() == null || context.isSnoozed() || context.isAtKnownStop()) {
             return Optional.empty();
         }
 
         long now = Instant.now().getEpochSecond();
         long lastPing = context.getLastPingAt();
 
-        if ((now - lastPing) >= SILENCE_THRESHOLD_SECONDS) {
+        long threshold = "ios_pwa".equals(context.getClientPlatform()) ? 180 : SILENCE_THRESHOLD_SECONDS;
+        if ((now - lastPing) >= threshold) {
             return Optional.of(AnomalyResult.builder()
-                    .alertType("loss_of_signal")
+                    .alertType("ping_silence")
                     .severity("medium")
                     .severityScore(60)
                     .build());
@@ -76,7 +76,7 @@ public class LossOfSignalScanner implements SessionRule {
                             .severityScore(result.getSeverityScore())
                             .lastLat(context.getLastPing() != null ? context.getLastPing().getLat() : 0.0)
                             .lastLng(context.getLastPing() != null ? context.getLastPing().getLng() : 0.0)
-                            .idempotencyKey(UUID.randomUUID().toString())
+                            .idempotencyKey(sessionId + ":ping_silence:" + (Instant.now().getEpochSecond() / 60))
                             .build();
                             
                     nodeApiClient.triggerAnomaly(request);

@@ -20,6 +20,7 @@ import {
   CreateDateColumn,
 } from 'typeorm';
 import type { TravelSession } from './TravelSession.js';
+import type { EncryptedLocationEnvelope } from '@saferoam/shared';
 
 @Entity('location_pings')
 export class LocationPing {
@@ -58,6 +59,10 @@ export class LocationPing {
   /** Per-ping context: battery_pct, network_type, gps_provider */
   @Column({ type: 'jsonb', nullable: true })
   metadata: Record<string, unknown> | null;
+
+  /** Versioned AES-256-GCM envelope; plaintext columns are migration-only. */
+  @Column({ type: 'jsonb', nullable: true })
+  encryptedLocation: EncryptedLocationEnvelope | null;
 
   @Index()
   @CreateDateColumn({ type: 'timestamptz', name: 'pinged_at' })

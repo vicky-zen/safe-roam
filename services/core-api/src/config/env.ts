@@ -30,6 +30,13 @@ interface EnvConfig {
   readonly RATE_LIMIT_WINDOW_MS: number;
   readonly RATE_LIMIT_MAX: number;
   readonly INTERNAL_HMAC_SECRET: string;
+  readonly ANOMALY_SERVICE_URL: string;
+  readonly DATA_ENCRYPTION_KEY: Buffer;
+  readonly DATA_ENCRYPTION_KEY_ID: string;
+  readonly REDIS_URL?: string;
+  readonly FIREBASE_PROJECT_ID?: string;
+  readonly FIREBASE_DATABASE_URL?: string;
+  readonly FIREBASE_SERVICE_ACCOUNT_BASE64?: string;
   readonly FRONTEND_URL: string;
   readonly TWILIO_ACCOUNT_SID?: string;
   readonly TWILIO_AUTH_TOKEN?: string;
@@ -45,6 +52,7 @@ interface EnvConfig {
 const REQUIRED_VARS = [
   'JWT_PRIVATE_KEY_BASE64',
   'JWT_PUBLIC_KEY_BASE64',
+  'DATA_ENCRYPTION_KEY_BASE64',
 ] as const;
 
 function validateEnv(): void {
@@ -55,6 +63,20 @@ function validateEnv(): void {
     if (missingDb.length > 0) {
       missing.push(...missingDb);
     }
+  }
+
+  if ((process.env['NODE_ENV'] ?? 'development') === 'production') {
+    const productionVars = [
+      'INTERNAL_HMAC_SECRET',
+      'REDIS_URL',
+      'FIREBASE_PROJECT_ID',
+      'FIREBASE_DATABASE_URL',
+      'FIREBASE_SERVICE_ACCOUNT_BASE64',
+      'TWILIO_ACCOUNT_SID',
+      'TWILIO_AUTH_TOKEN',
+      'TWILIO_PHONE_NUMBER',
+    ];
+    missing.push(...productionVars.filter((v) => !process.env[v]));
   }
 
   if (missing.length > 0) {
@@ -68,6 +90,14 @@ function validateEnv(): void {
 
 function decodeBase64Key(base64: string): string {
   return Buffer.from(base64, 'base64').toString('utf8');
+}
+
+function decodeEncryptionKey(base64: string): Buffer {
+  const key = Buffer.from(base64, 'base64');
+  if (key.length !== 32) {
+    throw new Error('DATA_ENCRYPTION_KEY_BASE64 must decode to exactly 32 bytes.');
+  }
+  return key;
 }
 
 function getEnv(): EnvConfig {
@@ -95,6 +125,13 @@ function getEnv(): EnvConfig {
     RATE_LIMIT_WINDOW_MS: parseInt(process.env['RATE_LIMIT_WINDOW_MS'] ?? '900000', 10),
     RATE_LIMIT_MAX: parseInt(process.env['RATE_LIMIT_MAX'] ?? '100', 10),
     INTERNAL_HMAC_SECRET: process.env['INTERNAL_HMAC_SECRET'] ?? '',
+    ANOMALY_SERVICE_URL: process.env['ANOMALY_SERVICE_URL'] ?? 'http://localhost:8080',
+    DATA_ENCRYPTION_KEY: decodeEncryptionKey(process.env['DATA_ENCRYPTION_KEY_BASE64'] as string),
+    DATA_ENCRYPTION_KEY_ID: process.env['DATA_ENCRYPTION_KEY_ID'] ?? 'v1',
+    REDIS_URL: process.env['REDIS_URL'],
+    FIREBASE_PROJECT_ID: process.env['FIREBASE_PROJECT_ID'],
+    FIREBASE_DATABASE_URL: process.env['FIREBASE_DATABASE_URL'],
+    FIREBASE_SERVICE_ACCOUNT_BASE64: process.env['FIREBASE_SERVICE_ACCOUNT_BASE64'],
     FRONTEND_URL: process.env['FRONTEND_URL'] ?? 'http://localhost:5173',
     TWILIO_ACCOUNT_SID: process.env['TWILIO_ACCOUNT_SID'],
     TWILIO_AUTH_TOKEN: process.env['TWILIO_AUTH_TOKEN'],

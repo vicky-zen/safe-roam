@@ -38,6 +38,7 @@ import internalRouter from './routes/internal.routes.js';
 import { observabilityMiddleware } from './middleware/observability.middleware.js';
 import { sanitizeMiddleware } from './middleware/sanitize.middleware.js';
 import { getMetrics } from './utils/metrics.js';
+import { csrfProtection } from './middleware/csrf.middleware.js';
 
 export function createApp(): Application {
   const app = express();
@@ -126,8 +127,8 @@ export function createApp(): Application {
       },
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-ID', 'X-Idempotency-Key'],
-      exposedHeaders: ['X-Request-ID', 'X-Cache', 'X-RateLimit-Remaining', 'X-RateLimit-Reset'],
+      allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'X-Request-ID', 'X-Idempotency-Key'],
+      exposedHeaders: ['X-Request-ID', 'X-Cache', 'X-RateLimit-Remaining', 'X-RateLimit-Reset', 'Deprecation', 'Sunset'],
       maxAge: 86400, // Cache preflight for 24 hours
     })
   );
@@ -140,8 +141,14 @@ export function createApp(): Application {
   app.use('/api', defaultLimiter);
 
   // ── 9. Body parsers ─────────────────────────────────────────
-  app.use(express.json({ limit: '256kb' }));
+  app.use(express.json({
+    limit: '256kb',
+    verify: (req, _res, buffer) => {
+      (req as Request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer);
+    },
+  }));
   app.use(express.urlencoded({ extended: false, limit: '256kb' }));
+  app.use('/api', csrfProtection);
 
   // ── 10. Input sanitization ──────────────────────────────────
   app.use(sanitizeMiddleware);
@@ -179,7 +186,12 @@ export function createApp(): Application {
   );
 
   // ── 12. Routes ───────────────────────────────────────────────
-  app.use('/api', apiRouter);
+  app.use('/api/v1', apiRouter);
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Deprecation', 'true');
+    res.setHeader('Sunset', 'Tue, 01 Dec 2026 00:00:00 GMT');
+    next();
+  }, apiRouter);
 
   // ── 13. Internal M2M routes (Java Anomaly Engine) ────────────
   // Mounted at /internal — separate from /api.

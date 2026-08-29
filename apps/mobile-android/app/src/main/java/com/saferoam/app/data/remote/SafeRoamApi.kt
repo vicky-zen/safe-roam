@@ -7,8 +7,6 @@ import retrofit2.http.*
 
 interface SafeRoamApi {
 
-    // FIXME(Backend): API Design Issues - Add /v1/ versioning to all URLs. Add standardized pagination wrappers to list endpoints.
-    
     // ── Health / Version ─────────────────────────────────────────
     @GET("api/health")
     suspend fun getHealth(): HealthResponse
@@ -18,9 +16,6 @@ interface SafeRoamApi {
 
     @POST("api/auth/login")
     suspend fun login(@Body request: LoginRequest): retrofit2.Response<SuccessResponse<LoginResponseData>>
-
-    @POST("api/auth/refresh")
-    fun refreshAccessToken(@Header("Cookie") refreshCookie: String): Call<SuccessResponse<RefreshResponseData>>
 
     @POST("api/auth/logout")
     suspend fun logout(): retrofit2.Response<Unit>

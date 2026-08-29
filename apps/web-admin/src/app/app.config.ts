@@ -7,29 +7,28 @@ import { provideAnimationsAsync } from '@angular/platform-browser/animations/asy
 import { providePrimeNG } from 'primeng/config';
 import Aura from '@primeuix/themes/aura';
 import { MessageService, ConfirmationService } from 'primeng/api';
-import { catchError } from 'rxjs/operators';
-import { throwError } from 'rxjs';
+import { catchError, switchMap } from 'rxjs/operators';
+import { from, throwError } from 'rxjs';
 
 import { routes } from './app.routes';
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const adminService = inject(AdminService);
   const router = inject(Router);
-  const token = adminService.getToken();
-  
-  if (token) {
-    req = req.clone({
-      setHeaders: {
-        Authorization: `Bearer ${token}`
-      }
-    });
-  }
-  
-  return next(req).pipe(
+  const url = req.url.startsWith('/api/') && !req.url.startsWith('/api/v1/') ? req.url.replace('/api/', '/api/v1/') : req.url;
+  const mutation = !['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase());
+  const send = (csrf?: string) => next(req.clone({ url, withCredentials: true, setHeaders: csrf ? { 'X-CSRF-Token': csrf } : {} }));
+  const request$ = mutation && adminService.isAuthenticated()
+    ? from(fetch('/api/v1/auth/csrf', { credentials: 'include' }).then(async response => {
+        if (!response.ok) throw new Error('Unable to establish CSRF protection.');
+        return (await response.json()).data.csrfToken as string;
+      })).pipe(switchMap(token => send(token)))
+    : send();
+  return request$.pipe(
     catchError((error: any) => {
       if (error instanceof HttpErrorResponse) {
         if (error.status === 401) {
-          adminService.logout();
+          adminService.clearSession();
           router.navigate(['/login']);
         }
       }

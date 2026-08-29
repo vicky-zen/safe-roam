@@ -38,7 +38,7 @@ public class AnomalyRulesTest {
 
         Optional<AnomalyResult> result = rule.evaluate(ping);
         assertTrue(result.isPresent());
-        assertEquals("off_route", result.get().getAlertType());
+        assertEquals("route_deviation", result.get().getAlertType());
     }
 
     @Test

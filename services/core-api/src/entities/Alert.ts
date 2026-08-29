@@ -41,6 +41,9 @@ export type AlertStatus =
   | 'escalating'
   | 'resolved'
   | 'false_positive'
+  | 'manual_handoff_requested'
+  | 'manual_handoff_confirmed'
+  /** Read-only compatibility for records created before manual handoff. */
   | 'emergency_services_called';
 
 @Entity('alerts')

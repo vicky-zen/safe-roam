@@ -6,10 +6,8 @@ export const adminGuard = () => {
   const adminService = inject(AdminService);
   const router = inject(Router);
   
-  if (adminService.isAuthenticated()) {
-    return true;
-  }
-  
-  router.navigate(['/login']);
-  return false;
+  if (adminService.isAuthenticated()) return true;
+  return adminService.restoreSession().pipe(map(authenticated => authenticated ? true : router.createUrlTree(['/login'])));
 };
+
+import { map } from 'rxjs/operators';

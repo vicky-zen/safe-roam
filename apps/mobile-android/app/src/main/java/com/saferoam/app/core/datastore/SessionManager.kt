@@ -1,8 +1,6 @@
 package com.saferoam.app.core.datastore
 
 interface SessionManager {
-    var accessToken: String?
-    var refreshToken: String?
     var userId: String?
     var userName: String?
     var userEmail: String?

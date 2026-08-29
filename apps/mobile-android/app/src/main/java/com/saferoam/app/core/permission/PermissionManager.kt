@@ -42,13 +42,8 @@ object PermissionManager {
                     listOf(Manifest.permission.READ_EXTERNAL_STORAGE)
                 }
             }
-            AppPermission.SMS -> listOf(
-                Manifest.permission.SEND_SMS,
-                Manifest.permission.RECEIVE_SMS
-            )
-            AppPermission.Phone -> listOf(
-                Manifest.permission.CALL_PHONE
-            )
+            AppPermission.SMS -> emptyList()
+            AppPermission.Phone -> emptyList()
             AppPermission.Biometric -> emptyList()
         }
     }

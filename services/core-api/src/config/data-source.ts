@@ -22,6 +22,7 @@
 
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
+import path from 'path';
 import { env } from './env.js';
 
 // ── Entity imports ─────────────────────────────────────────────
@@ -34,6 +35,7 @@ import { TravelSession }     from '../entities/TravelSession.js';
 import { LocationPing }      from '../entities/LocationPing.js';
 import { UserKnownStop }     from '../entities/UserKnownStop.js';
 import { Alert }             from '../entities/Alert.js';
+import { AlertQueue }        from '../entities/AlertQueue.js';
 import { EscalationLog }     from '../entities/EscalationLog.js';
 import { ScheduledCheckin }  from '../entities/ScheduledCheckin.js';
 import { EvidenceEntry }     from '../entities/EvidenceEntry.js';
@@ -81,6 +83,7 @@ export const AppDataSource = new DataSource({
     LocationPing,
     UserKnownStop,
     Alert,
+    AlertQueue,
     EscalationLog,
     ScheduledCheckin,
     EvidenceEntry,
@@ -108,7 +111,7 @@ export const AppDataSource = new DataSource({
     WebhookDelivery,
   ],
 
-  migrations: ['dist/migrations/*.js'],
+  migrations: [path.join(__dirname, '../migrations/*.{js,ts}')],
 
   /**
    * DEVELOPMENT: synchronize creates/alters tables to match entities.

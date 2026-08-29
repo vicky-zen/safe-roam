@@ -20,20 +20,8 @@ import {
 } from 'typeorm';
 import type { AdminUser } from './AdminUser.js';
 
-export type AuditAction =
-  | 'user.suspend'
-  | 'user.unsuspend'
-  | 'user.delete'
-  | 'user.view_pii'
-  | 'zone.verify'
-  | 'zone.reject'
-  | 'zone.delete'
-  | 'alert.resolve'
-  | 'alert.escalate'
-  | 'admin.create'
-  | 'admin.role_change'
-  | 'admin.deactivate'
-  | 'system.setting_change';
+/** Dotted, append-only action identifier (for example `alert.resolve`). */
+export type AuditAction = string;
 
 @Entity('audit_log')
 export class AuditLog {

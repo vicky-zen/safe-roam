@@ -18,6 +18,7 @@ import {
 } from 'typeorm';
 import type { User } from './User.js';
 import type { TravelSession } from './TravelSession.js';
+import type { EncryptedLocationEnvelope } from '@saferoam/shared';
 
 export type TransportMode = 'car' | 'walking' | 'public_transit' | 'cycling' | 'rideshare';
 
@@ -64,6 +65,9 @@ export class Route {
   /** Encoded polyline string (Google Polyline Algorithm) */
   @Column({ type: 'text', nullable: true })
   routePolyline: string | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  encryptedEndpoints: EncryptedLocationEnvelope | null;
 
   @OneToMany('TravelSession', (ts: TravelSession) => ts.route)
   sessions: TravelSession[];

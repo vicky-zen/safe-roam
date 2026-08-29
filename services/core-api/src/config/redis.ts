@@ -1,5 +1,6 @@
 import Redis, { type RedisOptions } from 'ioredis';
 import { logger } from '../utils/logger.js';
+import { env } from './env.js';
 
 const REDIS_HOST = process.env['REDIS_HOST'] || '127.0.0.1';
 const REDIS_PORT = parseInt(process.env['REDIS_PORT'] || '6379', 10);
@@ -23,7 +24,9 @@ export function createRedisConnection(): Redis | null {
     return null;
   }
 
-  const connection = new Redis(redisConfig);
+  const connection = env.REDIS_URL
+    ? new Redis(env.REDIS_URL, { maxRetriesPerRequest: null })
+    : new Redis(redisConfig);
 
   connection.on('connect', () => {
     logger.info(`[redis] Connected to Redis at ${REDIS_HOST}:${REDIS_PORT}`);
