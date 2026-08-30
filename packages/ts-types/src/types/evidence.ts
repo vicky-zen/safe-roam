@@ -11,11 +11,8 @@ export interface CreateEvidenceRequest {
   readonly sessionId?:       UUID;
   readonly title?:           string;
   readonly content?:         string;
-  readonly fileUrl?:         string;
-  readonly fileSizeBytes?:   number;
-  readonly mimeType?:        string;
-  readonly encryptionIv?:    string;
-  readonly encryptionKeyId?: string;
+  /** One-time opaque grant returned by POST /api/v1/evidence/upload. */
+  readonly uploadToken?:     string;
 }
 
 export interface UpdateEvidenceRequest {
@@ -70,7 +67,9 @@ export interface ExportEvidencePdfResponse {
 // ── Upload ─────────────────────────────────────────────────
 
 export interface EvidenceUploadResponse {
-  readonly fileUrl:       string;
+  /** One-time, user-bound grant. It is not an object-storage URL or key. */
+  readonly uploadToken:   string;
+  readonly expiresAt:     ISODateString;
   readonly fileSizeBytes: number;
   readonly mimeType:      string;
 }

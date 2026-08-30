@@ -39,7 +39,50 @@ import { env } from '../config/env.js';
 import { redisConnection } from '../config/redis.js';
 import { hashOpaqueToken } from '../utils/tokens.js';
 
+interface EvidenceUploadGrant {
+  userId: string;
+  key: string;
+  fileSizeBytes: number;
+  mimeType: string;
+  expiresAt: number;
+}
+
 const developmentExportGrants = new Map<string, { key: string; expiresAt: number }>();
+const developmentUploadGrants = new Map<string, EvidenceUploadGrant>();
+const UPLOAD_GRANT_TTL_MS = 15 * 60_000;
+
+async function saveUploadGrant(tokenHash: string, grant: EvidenceUploadGrant): Promise<void> {
+  const serialized = JSON.stringify(grant);
+  if (redisConnection) {
+    const stored = await redisConnection.set(`evidence-upload:${tokenHash}`, serialized, 'PX', UPLOAD_GRANT_TTL_MS, 'NX');
+    if (stored !== 'OK') throw new Error('Could not reserve the evidence upload grant.');
+    return;
+  }
+  developmentUploadGrants.set(tokenHash, grant);
+}
+
+async function consumeUploadGrant(rawToken: string, userId: string): Promise<EvidenceUploadGrant> {
+  const tokenHash = hashOpaqueToken(rawToken);
+  const serialized = redisConnection
+    ? await redisConnection.getdel(`evidence-upload:${tokenHash}`)
+    : (() => {
+        const grant = developmentUploadGrants.get(tokenHash);
+        developmentUploadGrants.delete(tokenHash);
+        return grant && grant.expiresAt > Date.now() ? JSON.stringify(grant) : null;
+      })();
+  if (!serialized) throw makeHttpError(404, 'Evidence upload grant is invalid, expired, or already used.');
+  const grant = JSON.parse(serialized) as EvidenceUploadGrant;
+  if (grant.userId !== userId || grant.expiresAt <= Date.now()) {
+    throw makeHttpError(404, 'Evidence upload grant is invalid, expired, or already used.');
+  }
+  return grant;
+}
+
+function uploadMatchesEvidenceType(type: EntityEvidenceType, mimeType: string): boolean {
+  return (type === 'photo' && mimeType.startsWith('image/'))
+    || (type === 'audio' && mimeType.startsWith('audio/'))
+    || (type === 'video' && mimeType.startsWith('video/'));
+}
 
 function decryptText(entry: EvidenceEntry): { title: string | null; content: string | null } {
   if (!entry.content) return { title: entry.title, content: null };
@@ -164,11 +207,7 @@ export async function createEvidence(
       sessionId,
       content,
       title,
-      fileUrl,
-      fileSizeBytes,
-      mimeType,
-      encryptionIv,
-      encryptionKeyId,
+      uploadToken,
     } = value as CreateEvidenceRequest;
 
     // If sessionId provided, verify user owns that session
@@ -183,6 +222,16 @@ export async function createEvidence(
       }
     }
 
+    let uploadGrant: EvidenceUploadGrant | null = null;
+    if (type !== 'text') {
+      uploadGrant = await consumeUploadGrant(uploadToken!, userId);
+      if (!uploadMatchesEvidenceType(type as EntityEvidenceType, uploadGrant.mimeType)) {
+        await deleteFile(uploadGrant.key);
+        next(makeHttpError(400, `Uploaded ${uploadGrant.mimeType} content cannot be attached as ${type} evidence.`));
+        return;
+      }
+    }
+
     const encrypted = content != null || title != null
       ? encryptBytes(Buffer.from(JSON.stringify({ title: title ?? null, content: content ?? null }), 'utf8'))
       : null;
@@ -193,9 +242,9 @@ export async function createEvidence(
       type:            type            as EntityEvidenceType,
       title:           null,
       content:         encrypted?.ciphertext ?? null,
-      fileUrl:         fileUrl         ?? null,
-      fileSizeBytes:   fileSizeBytes   != null ? String(fileSizeBytes) : null,
-      mimeType:        mimeType        ?? null,
+      fileUrl:         uploadGrant?.key ?? null,
+      fileSizeBytes:   uploadGrant ? String(uploadGrant.fileSizeBytes) : null,
+      mimeType:        uploadGrant?.mimeType ?? null,
       encryptionIv:    encrypted?.iv ?? null,
       encryptionAuthTag: encrypted?.authTag ?? null,
       encryptionKeyId: encrypted?.keyId ?? null,
@@ -309,7 +358,7 @@ export async function uploadEvidenceFile(
   next: NextFunction
 ): Promise<void> {
   try {
-    requireUserId(req);
+    const userId = requireUserId(req);
     const file = req.file;
     if (!file) {
       next(makeHttpError(400, 'No file uploaded.'));
@@ -318,12 +367,22 @@ export async function uploadEvidenceFile(
 
     const validated = await processAndSaveFile(file);
     const stored = await uploadFile(validated.buffer, file.originalname, file.mimetype);
+    const rawToken = crypto.randomBytes(32).toString('base64url');
+    const expiresAt = Date.now() + UPLOAD_GRANT_TTL_MS;
+    await saveUploadGrant(hashOpaqueToken(rawToken), {
+      userId,
+      key: stored.key,
+      fileSizeBytes: file.size,
+      mimeType: file.mimetype,
+      expiresAt,
+    });
 
     const body: SuccessResponse<EvidenceUploadResponse> = {
       success: true,
       status: 200,
       data: {
-        fileUrl: stored.key,
+        uploadToken: rawToken,
+        expiresAt: new Date(expiresAt).toISOString(),
         fileSizeBytes: file.size,
         mimeType: file.mimetype,
       },

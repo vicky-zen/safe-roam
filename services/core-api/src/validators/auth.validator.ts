@@ -46,6 +46,13 @@ export const registerSchema = Joi.object<RegisterRequest>({
     .messages({ 'any.only': 'You must accept the Terms and Conditions to register.' }),
   privacyAccepted: Joi.boolean().valid(true).required()
     .messages({ 'any.only': 'You must accept the Privacy Policy to register.' }),
+  deviceId: Joi.string().max(64).optional(),
+  fcmToken: Joi.string().max(512).optional(),
+  platform: Joi.string().valid('android', 'ios', 'web').optional(),
+  appVersion: Joi.string().max(32).optional(),
+  deviceModel: Joi.string().max(64).optional(),
+  osVersion: Joi.string().max(32).optional(),
+  locale: Joi.string().pattern(/^[a-z]{2}-[A-Z]{2}$/).optional(),
 }).options({ allowUnknown: false });
 
 // ── Login ─────────────────────────────────────────────────────
@@ -80,7 +87,8 @@ export const loginSchema = Joi.object<LoginRequest>({
   locale: Joi.string()
     .pattern(/^[a-z]{2}-[A-Z]{2}$/) // e.g. en‑IN
     .optional()
-    .messages({ 'string.pattern.base': '"locale" must be in the form xx-YY' })
+    .messages({ 'string.pattern.base': '"locale" must be in the form xx-YY' }),
+  totpCode: Joi.string().length(6).pattern(/^\d+$/).optional(),
 }).options({ allowUnknown: false });
 
 // ── OTP and Password Reset ────────────────────────────────────
@@ -114,4 +122,3 @@ export const resetPasswordSchema = Joi.object({
   token: Joi.string().required(),
   password: passwordSchema.required(),
 }).options({ allowUnknown: false });
-

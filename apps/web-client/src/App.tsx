@@ -3,18 +3,21 @@ import { api, ApiError, login, logout } from './lib/api';
 import { queuePing, queuedPings, removePing } from './lib/pingQueue';
 import type { LiveLocation } from './lib/tracking';
 
-type View = 'home' | 'journeys' | 'contacts' | 'alerts' | 'tools' | 'settings';
+type View = 'home' | 'journeys' | 'contacts' | 'checkins' | 'zones' | 'alerts' | 'tools' | 'settings';
 type User = { id: string; name: string; email: string; phone?: string };
 type Session = { sessionId: string; status: string; startedAt: string; expectedEndAt: string | null; destAddress?: string | null; lastPingAt?: string | null };
 type Contact = { id: string; contactName: string; contactPhone: string | null; contactEmail: string | null; priorityLevel: number };
 type Alert = { id: string; alertType: string; severity: string; status: string; createdAt: string; isRead?: boolean };
 type Evidence = { id: string; type: string; title: string | null; content: string | null; createdAt: string };
+type Checkin = { id: string; deadline: string; message: string | null; contactIds: string[] | null; status: string; createdAt: string };
+type Zone = { id: string; lat: string; lng: string; radiusMeters: number; title: string | null; description: string | null; category: string; voteCount: number; verificationStatus: string; createdAt: string };
 type TrackingPage = { sessionId: string; userName: string; status: string; lastLat: string | null; lastLng: string | null; lastPingAt: string | null; destAddress: string | null; hasAlert: boolean };
 type EmergencyPage = { alertId: string; userName: string; alertType: string; severity: string; triggeredAt: string; lastLat: string | null; lastLng: string | null; sessionId: string | null };
 
 const nav: Array<{ id: View; label: string; glyph: string }> = [
   { id: 'home', label: 'Home', glyph: '⌂' }, { id: 'journeys', label: 'Journeys', glyph: '↗' },
-  { id: 'contacts', label: 'Contacts', glyph: '♢' }, { id: 'alerts', label: 'Alerts', glyph: '!' },
+  { id: 'contacts', label: 'Contacts', glyph: '♢' }, { id: 'checkins', label: 'Check-ins', glyph: '✓' },
+  { id: 'zones', label: 'Unsafe zones', glyph: '◎' }, { id: 'alerts', label: 'Alerts', glyph: '!' },
   { id: 'tools', label: 'Tools', glyph: '+' },
 ];
 
@@ -22,17 +25,27 @@ function message(error: unknown): string { return error instanceof Error ? error
 
 function Auth({ onReady }: { onReady: () => void }) {
   const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
+  const [name, setName] = useState(''); const [phone, setPhone] = useState('+91'); const [registering, setRegistering] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false); const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   async function submit(event: React.FormEvent) {
     event.preventDefault(); setBusy(true); setError('');
-    try { await login(email.trim(), password); onReady(); } catch (reason) { setError(message(reason)); } finally { setBusy(false); }
+    try {
+      if (registering) {
+        await api('/auth/register', { method: 'POST', body: JSON.stringify({ name: name.trim(), email: email.trim(), phone: phone.trim(), password, termsAccepted, privacyAccepted }) }, false);
+      }
+      await login(email.trim(), password); onReady();
+    } catch (reason) { setError(message(reason)); } finally { setBusy(false); }
   }
   return <main className="auth-shell">
     <section className="brand-panel"><div className="mark">SR</div><p className="eyebrow">INDIA-FIRST PERSONAL SAFETY</p><h1>Move freely.<br />Stay connected.</h1><p>SafeRoam watches the journey you choose to share and brings trusted people in when something looks wrong.</p></section>
-    <form className="auth-card" onSubmit={submit}><span className="status-dot" /> Secure sign in<h2>Welcome back</h2>
+    <form className="auth-card" onSubmit={submit}><span className="status-dot" /> Secure account access<h2>{registering ? 'Create your account' : 'Welcome back'}</h2>
+      {registering && <><label>Name<input autoComplete="name" required value={name} onChange={(e) => setName(e.target.value)} /></label><label>Mobile number<input type="tel" autoComplete="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} /></label></>}
       <label>Email<input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-      <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
-      {error && <p className="error" role="alert">{error}</p>}<button className="primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in safely'}</button>
+      <label>Password<input type="password" autoComplete={registering ? 'new-password' : 'current-password'} minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+      {registering && <><label className="choice"><input type="checkbox" required checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} /> I accept the Terms and Conditions.</label><label className="choice"><input type="checkbox" required checked={privacyAccepted} onChange={(event) => setPrivacyAccepted(event.target.checked)} /> I accept the Privacy Policy.</label><p className="fine">Use at least eight characters, one uppercase letter, and one number.</p></>}
+      {error && <p className="error" role="alert">{error}</p>}<button className="primary" disabled={busy}>{busy ? 'Please wait…' : registering ? 'Create account securely' : 'Sign in safely'}</button>
+      <button type="button" onClick={() => { setRegistering((value) => !value); setError(''); }}>{registering ? 'I already have an account' : 'Create a SafeRoam account'}</button>
       <p className="fine">Credentials are exchanged only through secure, HTTP-only cookies and never stored by this app.</p>
     </form>
   </main>;
@@ -145,6 +158,8 @@ function AuthenticatedApp() {
       {view === 'home' && <Home active={active} onChanged={loadSession} onShareToken={setShareToken} onSos={() => void triggerSos()} setNotice={setNotice} />}
       {view === 'journeys' && <Journeys />}
       {view === 'contacts' && <Contacts />}
+      {view === 'checkins' && <Checkins />}
+      {view === 'zones' && <UnsafeZones setNotice={setNotice} />}
       {view === 'alerts' && <Alerts />}
       {view === 'tools' && <Tools active={active} shareToken={shareToken} enableShake={enableShake} setFakeCall={setFakeCall} setNotice={setNotice} />}
       {view === 'settings' && <Settings user={user} setNotice={setNotice} onLogout={async () => { const { disablePushNotifications } = await import('./lib/push'); await disablePushNotifications().catch(() => undefined); await logout(); setUser(null); }} />}
@@ -187,6 +202,80 @@ function Contacts() {
   async function add(event: React.FormEvent) { event.preventDefault(); await api('/contacts', { method: 'POST', body: JSON.stringify({ contactName: name, contactPhone: phone, priorityLevel: resource.data.length + 1, notifyVia: ['fcm', 'sms'] }) }); setName(''); setPhone('+91'); await resource.reload(); }
   return <div className="two-col"><section className="list">{resource.loading ? <p>Loading…</p> : resource.data.length ? resource.data.map((contact) => <article key={contact.id}><span className="avatar">{contact.contactName[0]}</span><div><h3>{contact.contactName}</h3><p>Priority {contact.priorityLevel} · {contact.contactPhone ?? contact.contactEmail}</p></div></article>) : <Empty title="No trusted contacts" detail="Add someone who can respond when you need help." />}</section><form className="panel" onSubmit={add}><h2>Add a trusted person</h2><label>Name<input required value={name} onChange={(e) => setName(e.target.value)} /></label><label>Mobile number<input required value={phone} onChange={(e) => setPhone(e.target.value)} /></label><button className="primary">Add contact</button></form></div>;
 }
+
+function Checkins() {
+  const checkins = useResource<Checkin[]>('/checkins?limit=50', []);
+  const contacts = useResource<Contact[]>('/contacts', []);
+  const initialDeadline = () => {
+    const future = new Date(Date.now() + 60 * 60_000);
+    future.setMinutes(future.getMinutes() - future.getTimezoneOffset());
+    return future.toISOString().slice(0, 16);
+  };
+  const [deadline, setDeadline] = useState(initialDeadline);
+  const [note, setNote] = useState('');
+  const [contactIds, setContactIds] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState('');
+
+  async function create(event: React.FormEvent) {
+    event.preventDefault(); setActionError('');
+    if (contactIds.length === 0) { setActionError('Select at least one trusted contact.'); return; }
+    setBusy(true);
+    try {
+      await api('/checkins', { method: 'POST', body: JSON.stringify({ deadline: new Date(deadline).toISOString(), message: note.trim() || null, contactIds }) });
+      setNote(''); setDeadline(initialDeadline()); await checkins.reload();
+    } catch (reason) { setActionError(message(reason)); } finally { setBusy(false); }
+  }
+  async function act(id: string, action: 'confirm' | 'cancel') {
+    setActionError('');
+    try { await api(`/checkins/${id}/${action}`, { method: 'POST' }); await checkins.reload(); }
+    catch (reason) { setActionError(message(reason)); }
+  }
+
+  return <div className="two-col"><section className="list">
+    {checkins.loading ? <p>Loading check-ins…</p> : checkins.error ? <p className="error">{checkins.error}</p> : checkins.data.length ? checkins.data.map((item) => <article key={item.id}>
+      <span className={`tag ${item.status}`}>{item.status}</span><h3>{item.message || 'Scheduled safety check-in'}</h3><p>Due {new Date(item.deadline).toLocaleString()}</p>
+      {(item.status === 'pending' || item.status === 'reminded') && <div className="row"><button className="primary" onClick={() => void act(item.id, 'confirm')}>I’m safe</button><button onClick={() => void act(item.id, 'cancel')}>Cancel</button></div>}
+    </article>) : <Empty title="No scheduled check-ins" detail="Set a deadline and SafeRoam will remind you 15 minutes before it is due." />}
+  </section><form className="panel" onSubmit={create}><h2>Schedule a safety check-in</h2>
+    <label>Deadline<input type="datetime-local" required min={initialDeadline()} value={deadline} onChange={(event) => setDeadline(event.target.value)} /></label>
+    <label>Message<textarea maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Where you expect to be or what contacts should know." /></label>
+    <fieldset><legend>Contacts to notify if missed</legend>{contacts.loading ? <p>Loading contacts…</p> : contacts.data.map((contact) => <label key={contact.id} className="choice"><input type="checkbox" checked={contactIds.includes(contact.id)} onChange={(event) => setContactIds((current) => event.target.checked ? [...current, contact.id] : current.filter((id) => id !== contact.id))} /> {contact.contactName}</label>)}</fieldset>
+    {actionError && <p className="error" role="alert">{actionError}</p>}<button className="primary" disabled={busy || contacts.data.length === 0}>{busy ? 'Scheduling…' : 'Schedule check-in'}</button>
+  </form></div>;
+}
+
+function UnsafeZones({ setNotice }: { setNotice: (value: string) => void }) {
+  const zones = useResource<Zone[]>('/zones?limit=50', []);
+  const [title, setTitle] = useState(''); const [description, setDescription] = useState('');
+  const [category, setCategory] = useState('other'); const [busy, setBusy] = useState(false);
+
+  async function report(event: React.FormEvent) {
+    event.preventDefault(); setBusy(true);
+    navigator.geolocation.getCurrentPosition(async (position) => {
+      try {
+        await api('/zones', { method: 'POST', body: JSON.stringify({ lat: position.coords.latitude, lng: position.coords.longitude, radiusMeters: 100, title: title.trim() || null, description: description.trim() || null, category, isAnonymous: true, incidentTime: new Date().toISOString() }) });
+        setTitle(''); setDescription(''); setNotice('Unsafe-zone report submitted for moderation. Your identity is not part of the public projection.'); await zones.reload();
+      } catch (reason) { setNotice(message(reason)); } finally { setBusy(false); }
+    }, () => { setBusy(false); setNotice('Allow precise location to report an unsafe zone.'); }, { enableHighAccuracy: true, timeout: 15_000 });
+  }
+  async function vote(id: string) {
+    try { await api(`/zones/${id}/vote`, { method: 'POST', body: JSON.stringify({ type: 'upvote' }) }); await zones.reload(); }
+    catch (reason) { setNotice(message(reason)); }
+  }
+
+  return <div className="two-col"><section className="list">
+    {zones.loading ? <p>Loading unsafe zones…</p> : zones.error ? <p className="error">{zones.error}</p> : zones.data.length ? zones.data.map((zone) => {
+      const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${zone.lat},${zone.lng}`)}`;
+      return <article key={zone.id}><span className={`tag ${zone.verificationStatus}`}>{zone.verificationStatus}</span><h3>{zone.title || zone.category.replace(/_/g, ' ')}</h3><p>{zone.description || 'Community safety report'} · {zone.radiusMeters} m radius</p><div className="row"><a href={mapUrl} target="_blank" rel="noreferrer">View location</a><button onClick={() => void vote(zone.id)}>Helpful ({zone.voteCount})</button></div></article>;
+    }) : <Empty title="No active reports" detail="There are no active community unsafe-zone reports in this view." />}
+  </section><form className="panel" onSubmit={report}><h2>Report this location</h2><p>Only the public coordinates and report details are shown to other users. Reporter identity remains in the private audit record.</p>
+    <label>Title<input maxLength={100} value={title} onChange={(event) => setTitle(event.target.value)} /></label><label>Description<textarea maxLength={1000} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
+    <label>Category<select value={category} onChange={(event) => setCategory(event.target.value)}><option value="harassment">Harassment</option><option value="assault">Assault</option><option value="theft">Theft</option><option value="poor_lighting">Poor lighting</option><option value="isolated_area">Isolated area</option><option value="other">Other</option></select></label>
+    <button className="primary" disabled={busy}>{busy ? 'Getting location…' : 'Submit anonymous public report'}</button>
+  </form></div>;
+}
+
 function Alerts() { const resource = useResource<Alert[]>('/alerts', []); return <section className="list">{resource.loading ? <p>Loading alerts…</p> : resource.data.length ? resource.data.map((alert) => <article key={alert.id}><span className={`tag ${alert.severity}`}>{alert.severity}</span><h3>{alert.alertType.replace(/_/g, ' ')}</h3><p>{new Date(alert.createdAt).toLocaleString()} · {alert.status}</p></article>) : <Empty title="All clear" detail="No safety alerts have been recorded." />}</section>; }
 function Tools({ active, shareToken, enableShake, setFakeCall, setNotice }: { active: Session | null; shareToken: string | null; enableShake: () => Promise<void>; setFakeCall: (v: boolean) => void; setNotice: (v: string) => void }) {
   const [evidence, setEvidence] = useState(''); const [callDelay, setCallDelay] = useState(10);

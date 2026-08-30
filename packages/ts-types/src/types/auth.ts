@@ -16,6 +16,13 @@ export interface RegisterRequest {
   readonly phone?:           string;
   readonly termsAccepted?:   boolean;
   readonly privacyAccepted?: boolean;
+  readonly deviceId?:        string;
+  readonly fcmToken?:        string;
+  readonly platform?:        'android' | 'ios' | 'web';
+  readonly appVersion?:      string;
+  readonly deviceModel?:     string;
+  readonly osVersion?:       string;
+  readonly locale?:          string;
 }
 
 export interface RegisterResponseData {
@@ -36,6 +43,7 @@ export interface LoginRequest {
   readonly deviceModel?: string;
   readonly osVersion?:   string;
   readonly locale?:      string;
+  readonly totpCode?:    string;
 }
 
 export interface UserProfile {

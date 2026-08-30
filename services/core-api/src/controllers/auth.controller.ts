@@ -82,6 +82,21 @@ function sha256(value: string): string {
   return crypto.createHash('sha256').update(value).digest('hex');
 }
 
+function clientDeviceInfo(body: RegisterRequest | LoginRequest, userAgent?: string): string | null {
+  const details = {
+    deviceId: body.deviceId,
+    platform: body.platform,
+    appVersion: body.appVersion,
+    deviceModel: body.deviceModel,
+    osVersion: body.osVersion,
+    locale: body.locale,
+    userAgent,
+  };
+  return Object.values(details).some((item) => item != null)
+    ? JSON.stringify(details)
+    : null;
+}
+
 // ══════════════════════════════════════════════════════════════
 // POST /api/auth/register
 // ══════════════════════════════════════════════════════════════
@@ -95,7 +110,7 @@ export async function register(
     // ── Validation ─────────────────────────────────────────────
     const { error, value } = registerSchema.validate(req.body, { abortEarly: false });
     if (error) { next(error); return; }
-    const { name, email, password, duressPassword, phone, termsAccepted, privacyAccepted } = value as RegisterRequest;
+    const { name, email, password, duressPassword, phone, termsAccepted, privacyAccepted, fcmToken } = value as RegisterRequest;
 
     const userRepo = AppDataSource.getRepository(User);
 
@@ -123,6 +138,7 @@ export async function register(
         phone: phone ?? null,
         passwordHash,
         duressHash,
+        fcmToken: fcmToken ?? null,
         termsAcceptedAt: termsAccepted ? now : null,
         privacyAcceptedAt: privacyAccepted ? now : null,
       });
@@ -154,7 +170,8 @@ export async function login(
     // ── Validation ─────────────────────────────────────────────
     const { error, value } = loginSchema.validate(req.body, { abortEarly: false });
     if (error) { next(error); return; }
-    const { email, password } = value as LoginRequest;
+    const loginRequest = value as LoginRequest;
+    const { email, password, fcmToken, totpCode } = loginRequest;
 
     const userRepo  = AppDataSource.getRepository(User);
     const tokenRepo = AppDataSource.getRepository(RefreshToken);
@@ -165,6 +182,7 @@ export async function login(
       where:  isPhone ? { phone: email } : { email },
       select: {
         id: true, email: true, name: true, phone: true,
+        fcmToken: true,
         passwordHash: true, duressHash: true,
         isSuspended: true, suspensionReason: true,
         totpEnabled: true, totpSecret: true,
@@ -204,7 +222,6 @@ export async function login(
 
     // ── T16: Enforce 2FA if enabled on account ──────────────────
     if (user.totpEnabled && user.totpSecret) {
-      const totpCode = (req.body as any).totpCode || (req.body as any).code;
       if (!totpCode) {
         res.status(200).json({
           success: true,
@@ -224,6 +241,10 @@ export async function login(
 
     const isDuress = !isRealMatch && isDuressMatch;
 
+    if (fcmToken && fcmToken !== user.fcmToken) {
+      await userRepo.update({ id: user.id }, { fcmToken });
+    }
+
     // ── Sign RS256 access token ─────────────────────────────────
     const accessToken = signAccessToken({
       sub: user.id, email: user.email, name: user.name, is_duress: isDuress,
@@ -235,7 +256,7 @@ export async function login(
       userId:    user.id,
       tokenHash,
       isDuress,
-      deviceInfo: req.headers['user-agent'] ?? null,
+      deviceInfo: clientDeviceInfo(loginRequest, req.headers['user-agent']) ?? req.headers['user-agent'] ?? null,
       ipAddress:  req.ip ?? null,
       expiresAt:  new Date(Date.now() + REFRESH_TTL_MS),
     }));

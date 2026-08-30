@@ -44,9 +44,9 @@ export const createEvidenceSchema = Joi.object({
     then:      Joi.required(),
     otherwise: Joi.optional().allow(null),
   }),
-  fileUrl:       Joi.string().uri().max(2048).optional().allow(null),
-  fileSizeBytes: Joi.number().integer().min(0).optional().allow(null),
-  mimeType:      Joi.string().max(50).optional().allow(null),
-  encryptionIv:  Joi.string().max(255).optional().allow(null),
-  encryptionKeyId: Joi.string().max(255).optional().allow(null),
+  uploadToken: Joi.string().pattern(/^[A-Za-z0-9_-]{43}$/).when('type', {
+    is: 'text',
+    then: Joi.forbidden(),
+    otherwise: Joi.required(),
+  }),
 }).options({ allowUnknown: false });

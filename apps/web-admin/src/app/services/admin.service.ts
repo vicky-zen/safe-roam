@@ -34,9 +34,21 @@ export interface TravelSession {
 export interface Alert {
   id: string;
   userId: string;
-  sessionId: string;
-  status: 'active' | 'resolved';
-  triggerType: string;
+  sessionId: string | null;
+  status:
+    | 'active'
+    | 'pending'
+    | 'escalating'
+    | 'resolved'
+    | 'false_positive'
+    | 'manual_handoff_requested'
+    | 'manual_handoff_confirmed'
+    | 'emergency_services_called';
+  alertType: string;
+  /** One-release compatibility field for records produced by the legacy API. */
+  triggerType?: string;
+  severity?: 'soft' | 'medium' | 'high' | 'critical';
+  severityScore?: number;
   resolvedAt: string | null;
   resolutionNote: string | null;
   createdAt: string;
@@ -68,6 +80,66 @@ export interface EscalationLog {
   session?: TravelSession;
   alert?: Alert;
   contact?: any;
+}
+
+export interface ApiResponse<T> {
+  success: boolean;
+  status: number;
+  data: T;
+  message?: string;
+}
+
+export interface PaginatedApiResponse<T> extends ApiResponse<T[]> {
+  meta: {
+    total: number;
+    page: number;
+    limit: number;
+    pages?: number;
+  };
+}
+
+export interface DashboardTrendPoint {
+  date: string;
+  count: number | string;
+}
+
+export interface DashboardOverview {
+  totalUsers: number;
+  activeUsers: number;
+  loginTrends: DashboardTrendPoint[];
+  deviceCounts: number;
+  apiUsage: { requestsTotal: number };
+}
+
+export interface DashboardStats {
+  activeSessions: number;
+  activeSos: number;
+  pendingZones: number;
+  totalUsers: number;
+}
+
+export interface DashboardAnalytics {
+  signups: DashboardTrendPoint[];
+  journeys: DashboardTrendPoint[];
+  alerts: DashboardTrendPoint[];
+  zones: DashboardTrendPoint[];
+  alertBreakdown: Array<{ type: string; count: number | string }>;
+  zoneBreakdown: Array<{ category: string; count: number | string }>;
+}
+
+export interface AdminHealth {
+  status: string;
+  database: string;
+  timestamp: string;
+}
+
+export interface AdminAuditLog {
+  id: number;
+  action: string;
+  actionTarget: string | null;
+  actionTargetId: string | null;
+  createdAt: string;
+  admin?: Pick<Admin, 'id' | 'name' | 'email'> | null;
 }
 
 @Injectable({
@@ -116,28 +188,28 @@ export class AdminService {
     return this.http.post<any>('/api/admin/forgot-password', { email });
   }
 
-  getDashboardStats(): Observable<any> {
-    return this.http.get<any>('/api/admin/dashboard/stats');
+  getDashboardStats(): Observable<ApiResponse<DashboardStats>> {
+    return this.http.get<ApiResponse<DashboardStats>>('/api/admin/dashboard/stats');
   }
 
-  getDashboardRecentAlerts(): Observable<any> {
-    return this.http.get<any>('/api/admin/dashboard/recent-alerts');
+  getDashboardRecentAlerts(): Observable<ApiResponse<Alert[]>> {
+    return this.http.get<ApiResponse<Alert[]>>('/api/admin/dashboard/recent-alerts');
   }
 
-  getDashboardPendingModeration(): Observable<any> {
-    return this.http.get<any>('/api/admin/dashboard/pending-moderation');
+  getDashboardPendingModeration(): Observable<ApiResponse<UnsafeZone[]>> {
+    return this.http.get<ApiResponse<UnsafeZone[]>>('/api/admin/dashboard/pending-moderation');
   }
 
-  getDashboard(): Observable<any> {
-    return this.http.get<any>('/api/admin/dashboard');
+  getDashboard(): Observable<ApiResponse<DashboardOverview>> {
+    return this.http.get<ApiResponse<DashboardOverview>>('/api/admin/dashboard');
   }
 
-  getHealth(): Observable<any> {
-    return this.http.get<any>('/api/admin/health');
+  getHealth(): Observable<ApiResponse<AdminHealth>> {
+    return this.http.get<ApiResponse<AdminHealth>>('/api/admin/health');
   }
 
-  getAnalytics(): Observable<any> {
-    return this.http.get<any>('/api/admin/analytics');
+  getAnalytics(): Observable<ApiResponse<DashboardAnalytics>> {
+    return this.http.get<ApiResponse<DashboardAnalytics>>('/api/admin/analytics');
   }
 
   // User Endpoints
@@ -230,8 +302,8 @@ export class AdminService {
   }
 
   // Audit Logs Endpoints
-  getAuditLogs(params: { page?: number; limit?: number }): Observable<any> {
-    return this.http.get<any>('/api/admin/audit-logs', { params: params as any });
+  getAuditLogs(params: { page?: number; limit?: number }): Observable<PaginatedApiResponse<AdminAuditLog>> {
+    return this.http.get<PaginatedApiResponse<AdminAuditLog>>('/api/admin/audit-logs', { params: params as any });
   }
 
   // ── Admin Evolution Endpoints ─────────────────────────────────
