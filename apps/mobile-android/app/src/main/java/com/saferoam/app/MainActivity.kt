@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.lifecycleScope
@@ -48,6 +50,7 @@ import com.saferoam.app.domain.repository.SessionRepository
 import com.saferoam.app.core.hardware.SafetyHardwareManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -127,7 +130,7 @@ class MainActivity : ComponentActivity() {
                     var currentLat = 0.0
                     var currentLng = 0.0
                     try {
-                        val loc = kotlinx.coroutines.tasks.await(fusedLocationClient.lastLocation)
+                        val loc = fusedLocationClient.lastLocation.await()
                         if (loc != null) {
                             currentLat = loc.latitude
                             currentLng = loc.longitude
@@ -556,14 +559,17 @@ fun AppNavigation(
             }
 
             val routeGeo by viewModel.routeGeometry.collectAsState()
-            val polylinePoints = routeGeo?.points?.map { com.google.android.gms.maps.model.LatLng(it.lat, it.lng) } ?: emptyList()
+            val polylinePoints = listOf(
+                com.google.android.gms.maps.model.LatLng(originLat, originLng),
+                com.google.android.gms.maps.model.LatLng(destLat, destLng),
+            )
             val uiState = com.saferoam.app.feature.journey.RoutePreviewUiState(
                 originName = originAddress,
                 destinationName = destAddress,
                 originLocation = com.google.android.gms.maps.model.LatLng(originLat, originLng),
                 destinationLocation = com.google.android.gms.maps.model.LatLng(destLat, destLng),
                 polylinePoints = polylinePoints,
-                estimatedTime = "${((routeGeo?.durationSeconds ?: 900) / 60)} min",
+                estimatedTime = "${((routeGeo?.expectedDurationS ?: 900) / 60)} min",
                 distance = "${String.format(java.util.Locale.US, "%.1f", (routeGeo?.distanceMeters ?: 1200) / 1000.0)} km"
             )
 
@@ -630,7 +636,7 @@ fun AppNavigation(
                     summary?.shareToken?.let { token ->
                         val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                             type = "text/plain"
-                            putExtra(android.content.Intent.EXTRA_TEXT, "I arrived safely! Track link: https://saferoam-api.onrender.com/api/sessions/track/$token")
+                            putExtra(android.content.Intent.EXTRA_TEXT, "I arrived safely! Track link: ${BuildConfig.BASE_URL.trimEnd('/')}/api/v1/sessions/track/$token")
                         }
                         context.startActivity(android.content.Intent.createChooser(shareIntent, "Share Journey"))
                     }
@@ -688,7 +694,7 @@ fun AppNavigation(
                     details?.shareToken?.let { token ->
                         val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                             type = "text/plain"
-                            putExtra(android.content.Intent.EXTRA_TEXT, "Track my journey: https://saferoam-api.onrender.com/api/sessions/track/$token")
+                            putExtra(android.content.Intent.EXTRA_TEXT, "Track my journey: ${BuildConfig.BASE_URL.trimEnd('/')}/api/v1/sessions/track/$token")
                         }
                         context.startActivity(android.content.Intent.createChooser(shareIntent, "Share Journey"))
                     }
@@ -1159,6 +1165,7 @@ fun AppNavigation(
 
         composable(Screen.AppSettings.route) {
             com.saferoam.app.feature.settings.AppSettingsScreen(
+                sessionManager = sessionManager,
                 onNavigateBack = { navController.popBackStack() }
             )
         }

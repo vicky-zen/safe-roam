@@ -35,7 +35,7 @@ export interface EvidenceResponse {
   readonly type:            EvidenceType;
   readonly sessionId:       UUID | null;
   readonly title:           string | null;
-  readonly content:         string | null;  // encrypted ciphertext
+  readonly content:         string | null;  // decrypted only after authenticated retrieval
   readonly fileUrl:         string | null;
   readonly fileSizeBytes:   string | null;
   readonly mimeType:        string | null;

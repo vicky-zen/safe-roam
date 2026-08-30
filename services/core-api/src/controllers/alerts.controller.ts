@@ -11,6 +11,10 @@ import { TravelSession } from '../entities/TravelSession.js';
 import { TrustedContact } from '../entities/TrustedContact.js';
 import { EscalationLog } from '../entities/EscalationLog.js';
 import { LocationPing } from '../entities/LocationPing.js';
+import { ContactResponseGrant } from '../entities/ContactResponseGrant.js';
+import { AlertQueue } from '../entities/AlertQueue.js';
+import { hashOpaqueToken } from '../utils/tokens.js';
+import { decryptPingTelemetry } from '../services/location-encryption.service.js';
 import type { TypedRequest } from '../types/common/index.js';
 import { makeHttpError, requireUserId, parsePagination, assertValidUUID } from '../types/common/index.js';
 import type {
@@ -33,6 +37,19 @@ import type {
 
 
 const alertRepo = () => AppDataSource.getRepository(Alert);
+
+async function requireContactGrant(token: string): Promise<ContactResponseGrant> {
+  const grant = await AppDataSource.getRepository(ContactResponseGrant)
+    .createQueryBuilder('grant')
+    .addSelect('grant.tokenHash')
+    .where('grant.tokenHash = :tokenHash', { tokenHash: hashOpaqueToken(token) })
+    .andWhere('grant.expiresAt > :now', { now: new Date() })
+    .andWhere('grant.revokedAt IS NULL')
+    .andWhere('grant.usedAt IS NULL')
+    .getOne();
+  if (!grant) throw makeHttpError(404, 'Invalid or expired contact response token.');
+  return grant;
+}
 
 // ══════════════════════════════════════════════════════════════
 // GET /api/alerts
@@ -228,8 +245,12 @@ export async function getEmergencyByToken(
   try {
     const { token } = req.params;
 
+    const grant = await requireContactGrant(token);
     const session = await AppDataSource.getRepository(TravelSession).findOne({
-      where: { shareToken: token },
+      where: [
+        { id: grant.sessionId, status: 'active' },
+        { id: grant.sessionId, status: 'sos' },
+      ],
       relations: ['user'],
     });
 
@@ -253,6 +274,7 @@ export async function getEmergencyByToken(
       where: { sessionId: session.id },
       order: { pingedAt: 'DESC' },
     });
+    const lastTelemetry = lastPing ? decryptPingTelemetry(lastPing) : null;
 
     res.json({
       success: true,
@@ -263,8 +285,8 @@ export async function getEmergencyByToken(
         alertType: alert.alertType as AlertType,
         severity: alert.severity as AlertSeverity,
         triggeredAt: alert.anomalyTriggeredAt.toISOString(),
-        lastLat: lastPing?.lat ?? alert.lastLat ?? null,
-        lastLng: lastPing?.lng ?? alert.lastLng ?? null,
+        lastLat: lastTelemetry == null ? (alert.lastLat ?? null) : String(lastTelemetry.lat),
+        lastLng: lastTelemetry == null ? (alert.lastLng ?? null) : String(lastTelemetry.lng),
         escalationLevel: session.escalationLevel,
         sessionId: session.id,
         shareToken: token,
@@ -285,8 +307,12 @@ export async function acknowledgeEmergencyByToken(
     const { token } = req.params;
     const { outcome } = req.body;
 
+    const grant = await requireContactGrant(token);
     const session = await AppDataSource.getRepository(TravelSession).findOne({
-      where: { shareToken: token },
+      where: [
+        { id: grant.sessionId, status: 'active' },
+        { id: grant.sessionId, status: 'sos' },
+      ],
     });
 
     if (!session) {
@@ -307,10 +333,7 @@ export async function acknowledgeEmergencyByToken(
     const now = new Date();
 
     // Get default first priority contact
-    const contact = await AppDataSource.getRepository(TrustedContact).findOne({
-      where: { userId: session.userId },
-      order: { priorityLevel: 'ASC' },
-    });
+    const contact = await AppDataSource.getRepository(TrustedContact).findOneBy({ id: grant.contactId, userId: session.userId });
 
     if (contact) {
       const logRepo = AppDataSource.getRepository(EscalationLog);
@@ -328,6 +351,27 @@ export async function acknowledgeEmergencyByToken(
         failureReason: null,
       }));
     }
+
+    await AppDataSource.transaction(async (manager) => {
+      await manager.getRepository(ContactResponseGrant).update(
+        { alertId: alert.id },
+        { revokedAt: now },
+      );
+      await manager.getRepository(ContactResponseGrant).update(
+        { id: grant.id },
+        { usedAt: now, revokedAt: now },
+      );
+      await manager.getRepository(AlertQueue).createQueryBuilder().update()
+        .set({ status: 'cancelled', lockedAt: null, lockedBy: null })
+        .where('alertId = :alertId', { alertId: alert.id })
+        .andWhere('status IN (:...states)', { states: ['pending', 'retrying', 'processing'] })
+        .execute();
+      await manager.getRepository(Alert).update({ id: alert.id }, {
+        status: 'resolved',
+        resolvedAt: now,
+        resolutionNote: `Trusted contact ${grant.contactId} responded: ${outcome}`,
+      });
+    });
 
     res.json({
       success: true,

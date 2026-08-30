@@ -57,12 +57,20 @@ import { EscalationLog }  from '../entities/EscalationLog.js';
 import { TrustedContact } from '../entities/TrustedContact.js';
 import { startSessionSchema, pingSchema, sosSchema, snoozeSchema } from '../validators/sessions.validator.js';
 import type { TransportMode as EntityTransportMode } from '../entities/Route.js';
-import { writeRtdbLocation } from '../services/firebase.service.js';
+import { deleteRtdbLocation, writeRtdbLocation } from '../services/firebase.service.js';
 import { UserKnownStop } from '../entities/UserKnownStop.js';
 import { evaluatePingWithJava } from '../services/anomaly-client.service.js';
 import { getDistanceKm } from '../utils/travel.js';
 import { persistDeliveryAttempts } from '../services/alert-queue.service.js';
 import { queueAlertDeliveryScan } from '../jobs/queues.js';
+import { hashOpaqueToken } from '../utils/tokens.js';
+import { ContactResponseGrant } from '../entities/ContactResponseGrant.js';
+import {
+  decryptPingTelemetry,
+  decryptRouteTelemetry,
+  encryptPingTelemetry,
+  encryptRouteTelemetry,
+} from '../services/location-encryption.service.js';
 
 // ── Helper ─────────────────────────────────────────────────────
 
@@ -122,16 +130,21 @@ export async function startSession(
     // ── 1. Persist Route ───────────────────────────────────────
     const savedRoute = await routeRepo.save(routeRepo.create({
       userId,
-      originLat:         String(originLat),
-      originLng:         String(originLng),
-      originAddress:     originAddress     ?? null,
-      destLat:           String(destLat),
-      destLng:           String(destLng),
-      destAddress:       destAddress       ?? null,
+      originLat:         null,
+      originLng:         null,
+      originAddress:     null,
+      destLat:           null,
+      destLng:           null,
+      destAddress:       null,
       transportMode:     transportMode     as EntityTransportMode,
       expectedDurationS: expectedDurationS ?? null,
       distanceMeters:    distanceMeters    ?? null,
-      routePolyline:     routePolyline     ?? null,
+      routePolyline:     null,
+      encryptedEndpoints: encryptRouteTelemetry({
+        originLat, originLng, originAddress: originAddress ?? null,
+        destLat, destLng, destAddress: destAddress ?? null,
+        routePolyline: routePolyline ?? null,
+      }),
     }));
 
     // ── 2. Generate shareToken: 32 bytes → 64-char hex ─────────
@@ -147,11 +160,12 @@ export async function startSession(
       userId,
       routeId:      (savedRoute as Route).id,
       status:       'active',
-      shareToken,
+      shareToken: null,
+      shareTokenHash: hashOpaqueToken(shareToken),
       transportMode: transportMode as EntityTransportMode,
       expectedEndAt,
-      originLat:    String(originLat),
-      originLng:    String(originLng),
+      originLat:    null,
+      originLng:    null,
       metadata:     metadata ?? null,
     }));
 
@@ -162,7 +176,7 @@ export async function startSession(
         sessionId:     savedSession.id,
         routeId:       (savedRoute as Route).id,
         status:        savedSession.status,
-        shareToken:    savedSession.shareToken ?? '',
+        shareToken,
         startedAt:     savedSession.startedAt.toISOString(),
         expectedEndAt: savedSession.expectedEndAt?.toISOString() ?? null,
         transportMode: savedSession.transportMode as TransportMode,
@@ -198,15 +212,20 @@ export async function pingSession(
     const pingRepo    = AppDataSource.getRepository(LocationPing);
     const sessionRepo = AppDataSource.getRepository(TravelSession);
     const previousPing = await pingRepo.findOne({ where: { sessionId: id }, order: { pingedAt: 'DESC' } });
+    const previousTelemetry = previousPing ? decryptPingTelemetry(previousPing) : null;
 
     const savedPing = await pingRepo.save(pingRepo.create({
       sessionId: id,
-      lat:       String(lat),
-      lng:       String(lng),
-      speed:     speed    != null ? String(speed)    : null,
-      accuracy:  accuracy != null ? String(accuracy) : null,
-      heading:   heading  != null ? String(heading)  : null,
-      metadata:  metadata ?? null,
+      lat: null,
+      lng: null,
+      speed: null,
+      accuracy: null,
+      heading: null,
+      metadata: null,
+      encryptedLocation: encryptPingTelemetry({
+        lat, lng, speed: speed ?? null, accuracy: accuracy ?? null,
+        heading: heading ?? null, metadata: metadata ?? null,
+      }),
     }));
 
     const now = new Date();
@@ -214,11 +233,11 @@ export async function pingSession(
 
     // Write live coordinates update to Firebase Realtime Database
     void writeRtdbLocation(id, {
-      lat: savedPing.lat,
-      lng: savedPing.lng,
-      speed: savedPing.speed,
-      accuracy: savedPing.accuracy,
-      heading: savedPing.heading,
+      lat: String(lat),
+      lng: String(lng),
+      speed: speed == null ? null : String(speed),
+      accuracy: accuracy == null ? null : String(accuracy),
+      heading: heading == null ? null : String(heading),
       pingedAt: (savedPing.pingedAt as Date | undefined)?.toISOString() ?? now.toISOString(),
     });
 
@@ -226,27 +245,28 @@ export async function pingSession(
       session.routeId ? AppDataSource.getRepository(Route).findOneBy({ id: session.routeId }) : Promise.resolve(null),
       AppDataSource.getRepository(UserKnownStop).find({ where: { userId, isSuppressed: true } }),
     ]);
-    const pingLat = Number(savedPing.lat);
-    const pingLng = Number(savedPing.lng);
+    const pingLat = lat;
+    const pingLng = lng;
+    const routeTelemetry = route ? decryptRouteTelemetry(route) : null;
     const atKnownStop = knownStops.some((stop) => getDistanceKm(pingLat, pingLng, Number(stop.lat), Number(stop.lng)) * 1_000 <= stop.radiusMeters);
     const clientPlatform = session.metadata?.['clientPlatform'];
     void evaluatePingWithJava({
       id: String(savedPing.id), sessionId: id, userId, lat: pingLat, lng: pingLng,
-      accuracy: savedPing.accuracy == null ? null : Number(savedPing.accuracy),
-      heading: savedPing.heading == null ? null : Number(savedPing.heading),
-      speed: savedPing.speed == null ? null : Number(savedPing.speed), timestamp: Math.floor(now.getTime() / 1_000),
+      accuracy: accuracy ?? null,
+      heading: heading ?? null,
+      speed: speed ?? null, timestamp: Math.floor(now.getTime() / 1_000),
       sessionContext: {
         sessionId: id, userId,
-        expectedRoute: route ? [[Number(route.originLat), Number(route.originLng)], [Number(route.destLat), Number(route.destLng)]] : [],
+        expectedRoute: routeTelemetry ? [[routeTelemetry.originLat, routeTelemetry.originLng], [routeTelemetry.destLat, routeTelemetry.destLng]] : [],
         knownStops: knownStops.map((stop) => [Number(stop.lat), Number(stop.lng)]),
         consecutiveOffRouteCount: Number(session.metadata?.['consecutiveOffRouteCount'] ?? 0),
         expectedEndAt: session.expectedEndAt ? Math.floor(session.expectedEndAt.getTime() / 1_000) : null,
         lastPingAt: session.lastPingAt ? Math.floor(session.lastPingAt.getTime() / 1_000) : null,
-        lastPing: previousPing ? {
-          id: String(previousPing.id), sessionId: id, userId, lat: Number(previousPing.lat), lng: Number(previousPing.lng),
-          accuracy: previousPing.accuracy == null ? null : Number(previousPing.accuracy),
-          heading: previousPing.heading == null ? null : Number(previousPing.heading),
-          speed: previousPing.speed == null ? null : Number(previousPing.speed), timestamp: Math.floor(previousPing.pingedAt.getTime() / 1_000),
+        lastPing: previousPing && previousTelemetry ? {
+          id: String(previousPing.id), sessionId: id, userId, lat: previousTelemetry.lat, lng: previousTelemetry.lng,
+          accuracy: previousTelemetry.accuracy,
+          heading: previousTelemetry.heading,
+          speed: previousTelemetry.speed, timestamp: Math.floor(previousPing.pingedAt.getTime() / 1_000),
         } : null,
         stationarySince: typeof session.metadata?.['stationarySince'] === 'number' ? session.metadata['stationarySince'] : null,
         isSnoozed: !!session.snoozedUntil && session.snoozedUntil > now,
@@ -261,8 +281,8 @@ export async function pingSession(
       data: {
         pingId:    savedPing.id,
         sessionId: id,
-        lat:       savedPing.lat,
-        lng:       savedPing.lng,
+        lat:       String(lat),
+        lng:       String(lng),
         pingedAt:  (savedPing.pingedAt as Date | undefined)?.toISOString() ?? now.toISOString(),
       },
     };
@@ -303,8 +323,10 @@ export async function endSession(
     const now = new Date();
     await AppDataSource.getRepository(TravelSession).update(
       { id },
-      { status: 'completed', endedAt: now }
+      { status: 'completed', endedAt: now, shareTokenHash: null }
     );
+    await AppDataSource.getRepository(ContactResponseGrant).update({ sessionId: id }, { revokedAt: now });
+    await deleteRtdbLocation(id);
 
     const body: SuccessResponse<EndSessionResponse> = {
       success: true,
@@ -445,6 +467,7 @@ export async function getActiveSession(
       status: 200, data: null });
       return;
     }
+    const routeTelemetry = session.route ? decryptRouteTelemetry(session.route) : null;
 
     res.json({
       success: true,
@@ -453,12 +476,12 @@ export async function getActiveSession(
         sessionId: session.id,
         status: session.status,
         transportMode: session.transportMode as TransportMode,
-        shareToken: session.shareToken,
+        shareToken: null,
         startedAt: session.startedAt.toISOString(),
         expectedEndAt: session.expectedEndAt?.toISOString() ?? null,
         lastPingAt: session.lastPingAt?.toISOString() ?? null,
         escalationLevel: session.escalationLevel,
-        destAddress: session.route?.destAddress ?? null,
+        destAddress: routeTelemetry?.destAddress ?? null,
       },
     });
   } catch (err) { next(err); }
@@ -494,6 +517,7 @@ export async function getActiveEmergency(
       where: { sessionId: session.id },
       order: { pingedAt: 'DESC' },
     });
+    const lastTelemetry = lastPing ? decryptPingTelemetry(lastPing) : null;
 
     res.json({
       success: true,
@@ -505,8 +529,8 @@ export async function getActiveEmergency(
         severity: alert?.severity ?? 'critical',
         escalationLevel: session.escalationLevel,
         triggeredAt: session.sosTriggeredAt?.toISOString() ?? session.startedAt.toISOString(),
-        lastLat: lastPing?.lat ?? null,
-        lastLng: lastPing?.lng ?? null,
+        lastLat: lastTelemetry == null ? null : String(lastTelemetry.lat),
+        lastLng: lastTelemetry == null ? null : String(lastTelemetry.lng),
       },
     });
   } catch (err) { next(err); }
@@ -556,7 +580,7 @@ export async function getSessionHistory(
         endedAt: s.endedAt?.toISOString() ?? null,
         pingCount,
         hasAlert: alertsCount > 0,
-        shareToken: s.shareToken,
+        shareToken: null,
       } satisfies SessionListItem;
     });
 
@@ -597,6 +621,7 @@ export async function getSessionDetails(
       next(makeHttpError(404, 'Session not found or does not belong to you.'));
       return;
     }
+    const routeTelemetry = session.route ? decryptRouteTelemetry(session.route) : null;
 
     res.json({
       success: true,
@@ -605,7 +630,7 @@ export async function getSessionDetails(
         id: session.id,
         status: session.status,
         transportMode: session.transportMode as TransportMode,
-        shareToken: session.shareToken,
+        shareToken: null,
         escalationLevel: session.escalationLevel,
         sosTriggered: session.sosTriggered,
         sosTriggeredAt: session.sosTriggeredAt?.toISOString() ?? null,
@@ -613,15 +638,15 @@ export async function getSessionDetails(
         endedAt: session.endedAt?.toISOString() ?? null,
         lastPingAt: session.lastPingAt?.toISOString() ?? null,
         expectedEndAt: session.expectedEndAt?.toISOString() ?? null,
-        route: session.route ? {
-          originLat: session.route.originLat,
-          originLng: session.route.originLng,
-          originAddress: session.route.originAddress,
-          destLat: session.route.destLat,
-          destLng: session.route.destLng,
-          destAddress: session.route.destAddress,
+        route: session.route && routeTelemetry ? {
+          originLat: String(routeTelemetry.originLat),
+          originLng: String(routeTelemetry.originLng),
+          originAddress: routeTelemetry.originAddress,
+          destLat: String(routeTelemetry.destLat),
+          destLng: String(routeTelemetry.destLng),
+          destAddress: routeTelemetry.destAddress,
           distanceMeters: session.route.distanceMeters,
-          routePolyline: session.route.routePolyline,
+          routePolyline: routeTelemetry.routePolyline,
         } : null,
       },
     });
@@ -656,6 +681,7 @@ export async function getSessionSummary(
 
     const alertsCount = await AppDataSource.getRepository(Alert).countBy({ sessionId: id });
     const pingCount = await AppDataSource.getRepository(LocationPing).countBy({ sessionId: id });
+    const routeTelemetry = session.route ? decryptRouteTelemetry(session.route) : null;
 
     res.json({
       success: true,
@@ -667,8 +693,8 @@ export async function getSessionSummary(
         endedAt: session.endedAt?.toISOString() ?? null,
         durationS,
         distanceMeters: session.route?.distanceMeters ?? null,
-        originAddress: session.route?.originAddress ?? null,
-        destAddress: session.route?.destAddress ?? null,
+        originAddress: routeTelemetry?.originAddress ?? null,
+        destAddress: routeTelemetry?.destAddress ?? null,
         pingCount,
         hasAnomaly: alertsCount > 0,
       },
@@ -769,7 +795,10 @@ export async function getPublicTracking(
     const { token } = req.params;
 
     const session = await AppDataSource.getRepository(TravelSession).findOne({
-      where: { shareToken: token },
+      where: [
+        { shareTokenHash: hashOpaqueToken(token), status: 'active' },
+        { shareTokenHash: hashOpaqueToken(token), status: 'sos' },
+      ],
       relations: ['user', 'route'],
     });
 
@@ -782,6 +811,8 @@ export async function getPublicTracking(
       where: { sessionId: session.id },
       order: { pingedAt: 'DESC' },
     });
+    const lastTelemetry = lastPing ? decryptPingTelemetry(lastPing) : null;
+    const routeTelemetry = session.route ? decryptRouteTelemetry(session.route) : null;
 
     const alertsCount = await AppDataSource.getRepository(Alert).count({
       where: [
@@ -797,10 +828,10 @@ export async function getPublicTracking(
         sessionId: session.id,
         userName: session.user.name,
         status: session.status,
-        lastLat: lastPing?.lat ?? null,
-        lastLng: lastPing?.lng ?? null,
+        lastLat: lastTelemetry == null ? null : String(lastTelemetry.lat),
+        lastLng: lastTelemetry == null ? null : String(lastTelemetry.lng),
         lastPingAt: lastPing?.pingedAt?.toISOString() ?? null,
-        destAddress: session.route?.destAddress ?? null,
+        destAddress: routeTelemetry?.destAddress ?? null,
         hasAlert: alertsCount > 0,
         shareToken: token,
       },
@@ -812,60 +843,11 @@ export async function getPublicTracking(
 // POST /api/sessions/track/:token/acknowledge
 // ══════════════════════════════════════════════════════════════
 export async function acknowledgePublicTracking(
-  req: TypedRequest<TrackingTokenParams, SuccessResponse<TrackingAcknowledgeResponse>, TrackingAcknowledgeRequest, EmptyQuery>,
-  res: Response,
+  _req: TypedRequest<TrackingTokenParams, SuccessResponse<TrackingAcknowledgeResponse>, TrackingAcknowledgeRequest, EmptyQuery>,
+  _res: Response,
   next: NextFunction
 ): Promise<void> {
-  try {
-    const { token } = req.params;
-
-    const session = await AppDataSource.getRepository(TravelSession).findOne({
-      where: { shareToken: token },
-    });
-
-    if (!session) {
-      next(makeHttpError(404, 'Invalid tracking token.'));
-      return;
-    }
-
-    const now = new Date();
-
-    const contact = await AppDataSource.getRepository(TrustedContact).findOne({
-      where: { userId: session.userId },
-      order: { priorityLevel: 'ASC' },
-    });
-
-    const alert = await AppDataSource.getRepository(Alert).findOne({
-      where: { sessionId: session.id },
-      order: { createdAt: 'DESC' },
-    });
-
-    if (alert && contact) {
-      const logRepo = AppDataSource.getRepository(EscalationLog);
-      await logRepo.save(logRepo.create({
-        alertId: alert.id,
-        sessionId: session.id,
-        contactId: contact.id,
-        priorityLevel: contact.priorityLevel,
-        alertType: alert.alertType,
-        channelsUsed: ['web'],
-        attemptedAt: now,
-        deliveredAt: now,
-        respondedAt: now,
-        outcome: 'responded',
-        failureReason: null,
-      }));
-    }
-
-    res.json({
-      success: true,
-      status: 200,
-      data: {
-        acknowledged: true,
-        recordedAt: now.toISOString(),
-      },
-    });
-  } catch (err) { next(err); }
+  next(makeHttpError(403, 'Safety responses require the contact-specific link from the alert message.'));
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -880,7 +862,10 @@ export async function statusPublicTracking(
     const { token } = req.params;
 
     const session = await AppDataSource.getRepository(TravelSession).findOne({
-      where: { shareToken: token },
+      where: [
+        { shareTokenHash: hashOpaqueToken(token), status: 'active' },
+        { shareTokenHash: hashOpaqueToken(token), status: 'sos' },
+      ],
       relations: ['user', 'route'],
     });
 

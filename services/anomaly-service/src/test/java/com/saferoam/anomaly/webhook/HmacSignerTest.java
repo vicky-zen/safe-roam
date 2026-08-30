@@ -5,6 +5,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class HmacSignerTest {
 
@@ -44,8 +45,14 @@ class HmacSignerTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"'', ''", "'a', 'b'"})
+    @CsvSource({"'a', 'b'", "'key', ''"})
     void signHandlesEdgeCases(String secret, String payload) {
         assertThat(HmacSigner.sign(secret, payload)).startsWith("sha256=");
+    }
+
+    @Test
+    void signRejectsBlankSecret() {
+        assertThatThrownBy(() -> HmacSigner.sign("", PAYLOAD))
+            .isInstanceOf(IllegalArgumentException.class);
     }
 }

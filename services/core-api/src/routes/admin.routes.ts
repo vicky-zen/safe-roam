@@ -36,6 +36,7 @@ import {
   listAuditLogs,
   validateAdminLogin,
   validateAdminForgotPassword,
+  validateAdminResetPassword,
   validateSuspendUser,
   validateUpdateUser,
   validateResolveAlert,
@@ -49,6 +50,7 @@ import {
   getDashboard,
   logoutAdmin,
   getAdminSession,
+  resetPasswordAdmin,
 } from '../controllers/admin.controller.js';
 
 const router: IRouter = Router();
@@ -56,6 +58,7 @@ const router: IRouter = Router();
 // Public administrative routes
 router.post('/login', strictLimiter, validateAdminLogin, loginAdmin);
 router.post('/forgot-password', strictLimiter, validateAdminForgotPassword, forgotPasswordAdmin);
+router.post('/reset-password', strictLimiter, validateAdminResetPassword, resetPasswordAdmin);
 
 // Apply auth middleware to all subsequent administrative routes
 router.use(adminAuthMiddleware);

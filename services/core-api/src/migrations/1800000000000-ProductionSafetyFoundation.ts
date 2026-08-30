@@ -6,6 +6,29 @@ export class ProductionSafetyFoundation1800000000000 implements MigrationInterfa
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`ALTER TABLE "refresh_tokens" ADD COLUMN IF NOT EXISTS "isDuress" boolean NOT NULL DEFAULT false`);
     await queryRunner.query(`ALTER TABLE "trusted_contacts" ADD COLUMN IF NOT EXISTS "fcmToken" text`);
+    await queryRunner.query(`ALTER TABLE "admin_users" ADD COLUMN IF NOT EXISTS "passwordResetTokenHash" text`);
+    await queryRunner.query(`ALTER TABLE "admin_users" ADD COLUMN IF NOT EXISTS "passwordResetExpiresAt" timestamptz`);
+    await queryRunner.query(`CREATE UNIQUE INDEX IF NOT EXISTS "IDX_admin_password_reset_token" ON "admin_users" ("passwordResetTokenHash") WHERE "passwordResetTokenHash" IS NOT NULL`);
+    await queryRunner.query(`CREATE EXTENSION IF NOT EXISTS pgcrypto`);
+    await queryRunner.query(`ALTER TABLE "travel_sessions" ADD COLUMN IF NOT EXISTS "shareTokenHash" text`);
+    await queryRunner.query(`UPDATE "travel_sessions" SET "shareTokenHash" = encode(digest("shareToken", 'sha256'), 'hex') WHERE "shareToken" IS NOT NULL AND "shareTokenHash" IS NULL`);
+    await queryRunner.query(`UPDATE "travel_sessions" SET "shareToken" = NULL WHERE "shareTokenHash" IS NOT NULL`);
+    await queryRunner.query(`CREATE UNIQUE INDEX IF NOT EXISTS "IDX_session_share_token_hash" ON "travel_sessions" ("shareTokenHash") WHERE "shareTokenHash" IS NOT NULL`);
+    await queryRunner.query(`CREATE TABLE IF NOT EXISTS "contact_response_grants" (
+      "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      "tokenHash" text NOT NULL UNIQUE,
+      "alertId" uuid NOT NULL REFERENCES "alerts"("id") ON DELETE CASCADE,
+      "sessionId" uuid NOT NULL REFERENCES "travel_sessions"("id") ON DELETE CASCADE,
+      "contactId" uuid NOT NULL REFERENCES "trusted_contacts"("id") ON DELETE CASCADE,
+      "expiresAt" timestamptz NOT NULL,
+      "usedAt" timestamptz,
+      "revokedAt" timestamptz,
+      "createdAt" timestamptz NOT NULL DEFAULT now()
+    )`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_contact_grant_alert" ON "contact_response_grants" ("alertId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_contact_grant_session" ON "contact_response_grants" ("sessionId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_contact_grant_contact" ON "contact_response_grants" ("contactId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_contact_grant_expiry" ON "contact_response_grants" ("expiresAt")`);
     await queryRunner.query(`ALTER TABLE "location_pings" ADD COLUMN IF NOT EXISTS "encryptedLocation" jsonb`);
     await queryRunner.query(`ALTER TABLE "routes" ADD COLUMN IF NOT EXISTS "encryptedEndpoints" jsonb`);
     await queryRunner.query(`ALTER TABLE "evidence_entries" ADD COLUMN IF NOT EXISTS "encryptionAuthTag" text`);

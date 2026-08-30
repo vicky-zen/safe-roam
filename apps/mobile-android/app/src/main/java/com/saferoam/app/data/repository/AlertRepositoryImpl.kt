@@ -30,7 +30,6 @@ class AlertRepositoryImpl @Inject constructor(
     private fun buildAndValidateMarkAlertsReadRequest(alertIds: List<String>?): Result<MarkReadRequest> {
         val request = MarkReadRequest(alertIds)
         if (com.saferoam.app.BuildConfig.DEBUG) {
-            Log.d("AlertRepository", "MarkAlertsRead Payload: $request")
         }
         return Result.success(request)
     }
@@ -49,7 +48,6 @@ class AlertRepositoryImpl @Inject constructor(
         if (contactId.isBlank()) return Result.failure(Exception("Missing mandatory field: contactId"))
         val request = TestAlertRequest(contactId)
         if (com.saferoam.app.BuildConfig.DEBUG) {
-            Log.d("AlertRepository", "TestAlert Payload: $request")
         }
         return Result.success(request)
     }
@@ -101,7 +99,6 @@ class AlertRepositoryImpl @Inject constructor(
             outcome = outcome
         )
         if (com.saferoam.app.BuildConfig.DEBUG) {
-            Log.d("AlertRepository", "AcknowledgeEmergency Payload: $request")
         }
         return Result.success(request)
     }

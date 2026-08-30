@@ -60,7 +60,6 @@ class AuthRepositoryImpl @Inject constructor(
         )
 
         if (com.saferoam.app.BuildConfig.DEBUG) {
-            Log.d("AuthRepository", "Register Payload: $request")
         }
         return Result.success(request)
     }
@@ -112,7 +111,6 @@ class AuthRepositoryImpl @Inject constructor(
         )
 
         if (com.saferoam.app.BuildConfig.DEBUG) {
-            Log.d("AuthRepository", "Login Payload: $request")
         }
         return Result.success(request)
     }

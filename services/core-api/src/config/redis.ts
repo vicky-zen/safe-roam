@@ -15,7 +15,7 @@ export const redisConfig: RedisOptions = {
 
 // Auto-detect and support dev environments where Redis is not running
 export const isRedisDisabled =
-  process.env['DISABLE_REDIS'] === 'true' ||
+  (env.NODE_ENV !== 'production' && process.env['DISABLE_REDIS'] === 'true') ||
   (process.env['NODE_ENV'] === 'development' && !process.env['REDIS_HOST']);
 
 export function createRedisConnection(): Redis | null {

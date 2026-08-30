@@ -26,7 +26,7 @@ export class GovernanceComponent implements OnInit {
   // New Request Form fields
   requestReason = signal('');
   requestDurationHours = signal(1);
-  // Defaulting roles/permissions for mock dropdown selections
+  // Default selections for the temporary-access request form.
   availableRoles = signal([
     { id: '1', name: 'Super Admin' },
     { id: '2', name: 'Compliance Officer' },

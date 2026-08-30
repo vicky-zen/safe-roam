@@ -31,7 +31,8 @@ android {
         if (localPropertiesFile.exists()) {
             localProperties.load(FileInputStream(localPropertiesFile))
         }
-        val baseUrl = System.getenv("SAFEROAM_BASE_URL") ?: localProperties.getProperty("BASE_URL", "https://api.saferoam.app/")
+        val baseUrl = (System.getenv("SAFEROAM_BASE_URL") ?: localProperties.getProperty("BASE_URL", "https://api.saferoam.app/"))
+            .trim().trim('"').let { if (it.endsWith('/')) it else "$it/" }
         buildConfigField("String", "BASE_URL", "\"$baseUrl\"")
         
         val mapsApiKey = System.getenv("SAFEROAM_MAPS_API_KEY") ?: localProperties.getProperty("MAPS_API_KEY", "")
@@ -59,7 +60,6 @@ android {
         }
         debug {
             isMinifyEnabled = false
-            applicationIdSuffix = ".debug"
         }
     }
     compileOptions {
@@ -163,6 +163,8 @@ dependencies {
   implementation(libs.androidx.camera.view)
   implementation(libs.androidx.camera.extensions)
   implementation(libs.androidx.work.runtime.ktx)
+  implementation(libs.androidx.hilt.work)
+  "kapt"(libs.androidx.hilt.compiler)
 
   // Testing dependencies
   testImplementation(libs.junit)

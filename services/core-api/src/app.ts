@@ -20,7 +20,6 @@
  *   12. Error handler  — global 4-arg error middleware (last)
  */
 
-import path from 'path';
 import express, { type Application, type Request, type Response, type NextFunction } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
@@ -158,15 +157,6 @@ export function createApp(): Application {
   app.set('trust proxy', 1);
 
   // ── Serve static uploads and exports folders ────────────────
-  const publicDir = path.resolve(__dirname, '../public');
-  app.use('/uploads', express.static(path.join(publicDir, 'uploads'), {
-    maxAge: '1d',
-    etag: true,
-  }));
-  app.use('/exports', express.static(path.join(publicDir, 'exports'), {
-    maxAge: '1h',
-    etag: true,
-  }));
 
   // ── Serve Swagger API Docs ──────────────────────────────────
   app.use(

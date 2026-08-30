@@ -4,7 +4,7 @@ FROM node:22-alpine AS builder
 RUN apk add --no-cache libc6-compat python3 make g++
 
 # Enable corepack and install pnpm
-RUN corepack enable && corepack prepare pnpm@9 --activate
+RUN corepack enable && corepack prepare pnpm@10.10.0 --activate
 
 WORKDIR /app
 
@@ -45,4 +45,4 @@ EXPOSE 4000
 USER saferoam
 
 # Run the API
-CMD ["node", "dist/api/src/server.js"]
+CMD ["node", "dist/server.js"]

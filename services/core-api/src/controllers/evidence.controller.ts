@@ -6,8 +6,6 @@
  */
 
 import Joi from 'joi';
-import path from 'path';
-import fs from 'fs';
 import crypto from 'crypto';
 import PDFDocument from 'pdfkit';
 import type { Response, NextFunction } from 'express';
@@ -34,7 +32,61 @@ import { EvidenceEntry }  from '../entities/EvidenceEntry.js';
 import { TravelSession }  from '../entities/TravelSession.js';
 import { createEvidenceSchema } from '../validators/auxiliary.validator.js';
 import type { EvidenceType as EntityEvidenceType } from '../entities/EvidenceEntry.js';
+import { decryptBytes, encryptBytes } from '../services/encryption.service.js';
+import { deleteFile, downloadFile, uploadFile } from '../services/storage.service.js';
+import { processAndSaveFile } from '../middleware/upload.middleware.js';
+import { env } from '../config/env.js';
+import { redisConnection } from '../config/redis.js';
+import { hashOpaqueToken } from '../utils/tokens.js';
 
+const developmentExportGrants = new Map<string, { key: string; expiresAt: number }>();
+
+function decryptText(entry: EvidenceEntry): { title: string | null; content: string | null } {
+  if (!entry.content) return { title: entry.title, content: null };
+  if (!entry.encryptionIv || !entry.encryptionAuthTag || !entry.encryptionKeyId) {
+    return { title: entry.title, content: entry.content };
+  }
+  const plaintext = decryptBytes({
+    version: 1,
+    algorithm: 'aes-256-gcm',
+    keyId: entry.encryptionKeyId,
+    ciphertext: entry.content,
+    iv: entry.encryptionIv,
+    authTag: entry.encryptionAuthTag,
+  }).toString('utf8');
+  try {
+    return JSON.parse(plaintext) as { title: string | null; content: string | null };
+  } catch {
+    return { title: entry.title, content: plaintext };
+  }
+}
+
+function signedDownloadPath(entry: EvidenceEntry): string | null {
+  if (!entry.fileUrl) return null;
+  const expires = Date.now() + 5 * 60_000;
+  const signature = crypto.createHmac('sha256', env.DATA_ENCRYPTION_KEY)
+    .update(`${entry.id}.${entry.userId}.${expires}`)
+    .digest('hex');
+  return `/api/v1/evidence/download/${entry.id}?expires=${expires}&signature=${signature}`;
+}
+
+function evidenceProjection(entry: EvidenceEntry): EvidenceResponse {
+  const text = decryptText(entry);
+  return {
+    id: entry.id,
+    type: entry.type,
+    sessionId: entry.sessionId,
+    title: text.title,
+    content: text.content,
+    fileUrl: signedDownloadPath(entry),
+    fileSizeBytes: entry.fileSizeBytes,
+    mimeType: entry.mimeType,
+    encryptionKeyId: entry.encryptionKeyId,
+    encryptionIv: null,
+    createdAt: entry.createdAt.toISOString(),
+    updatedAt: entry.updatedAt.toISOString(),
+  };
+}
 
 
 // ── Joi Schemas & Validators ───────────────────────────────────
@@ -86,22 +138,10 @@ export async function getEvidence(
       .find({
         where: whereClause,
         order: { createdAt: 'DESC' },
-        select: {
-          id:              true,
-          type:            true,
-          sessionId:       true,
-          fileUrl:         true,
-          fileSizeBytes:   true,
-          mimeType:        true,
-          encryptionKeyId: true,
-          encryptionIv:    true,
-          content:         true,
-          createdAt:       true,
-        },
       });
 
     res.json({ success: true,
-      status: 200, data: entries } satisfies SuccessResponse<EvidenceEntry[]>);
+      status: 200, data: entries.map(evidenceProjection) } satisfies SuccessResponse<EvidenceResponse[]>);
   } catch (err) { next(err); }
 }
 
@@ -123,6 +163,7 @@ export async function createEvidence(
       type,
       sessionId,
       content,
+      title,
       fileUrl,
       fileSizeBytes,
       mimeType,
@@ -142,17 +183,22 @@ export async function createEvidence(
       }
     }
 
+    const encrypted = content != null || title != null
+      ? encryptBytes(Buffer.from(JSON.stringify({ title: title ?? null, content: content ?? null }), 'utf8'))
+      : null;
     const r     = AppDataSource.getRepository(EvidenceEntry);
     const entry = r.create({
       userId,
       sessionId:       sessionId       ?? null,
       type:            type            as EntityEvidenceType,
-      content:         content         ?? null,
+      title:           null,
+      content:         encrypted?.ciphertext ?? null,
       fileUrl:         fileUrl         ?? null,
       fileSizeBytes:   fileSizeBytes   != null ? String(fileSizeBytes) : null,
       mimeType:        mimeType        ?? null,
-      encryptionIv:    encryptionIv    ?? null,
-      encryptionKeyId: encryptionKeyId ?? null,
+      encryptionIv:    encrypted?.iv ?? null,
+      encryptionAuthTag: encrypted?.authTag ?? null,
+      encryptionKeyId: encrypted?.keyId ?? null,
     });
     const saved = await r.save(entry);
 
@@ -186,7 +232,7 @@ export async function getEvidenceDetails(
       return;
     }
     res.json({ success: true,
-      status: 200, data: entry as unknown as EvidenceResponse } satisfies SuccessResponse<EvidenceResponse>);
+      status: 200, data: evidenceProjection(entry) } satisfies SuccessResponse<EvidenceResponse>);
   } catch (err) { next(err); }
 }
 
@@ -214,12 +260,20 @@ export async function updateEvidenceText(
       return;
     }
 
-    if (title !== undefined) entry.title = title;
-    if (content !== undefined) entry.content = content;
+    const current = decryptText(entry);
+    const encrypted = encryptBytes(Buffer.from(JSON.stringify({
+      title: title !== undefined ? title : current.title,
+      content: content !== undefined ? content : current.content,
+    }), 'utf8'));
+    entry.title = null;
+    entry.content = encrypted.ciphertext;
+    entry.encryptionIv = encrypted.iv;
+    entry.encryptionAuthTag = encrypted.authTag;
+    entry.encryptionKeyId = encrypted.keyId;
 
     const saved = await repo.save(entry);
     res.json({ success: true,
-      status: 200, data: saved as unknown as EvidenceResponse } satisfies SuccessResponse<EvidenceResponse>);
+      status: 200, data: evidenceProjection(saved) } satisfies SuccessResponse<EvidenceResponse>);
   } catch (err) { next(err); }
 }
 
@@ -262,13 +316,14 @@ export async function uploadEvidenceFile(
       return;
     }
 
-    const fileUrl = `${req.protocol}://${req.get('host')}/uploads/${file.filename}`;
+    const validated = await processAndSaveFile(file);
+    const stored = await uploadFile(validated.buffer, file.originalname, file.mimetype);
 
     const body: SuccessResponse<EvidenceUploadResponse> = {
       success: true,
       status: 200,
       data: {
-        fileUrl,
+        fileUrl: stored.key,
         fileSizeBytes: file.size,
         mimeType: file.mimetype,
       },
@@ -278,6 +333,54 @@ export async function uploadEvidenceFile(
 }
 
 // ── POST /api/evidence/export-pdf ──────────────────────────────
+
+export async function downloadEvidence(req: any, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { id } = req.params as { id: string };
+    const expires = Number(req.query.expires);
+    const signature = String(req.query.signature ?? '');
+    if (!Number.isSafeInteger(expires) || expires <= Date.now() || expires > Date.now() + 5 * 60_000) {
+      next(makeHttpError(401, 'The evidence download link has expired.'));
+      return;
+    }
+    const entry = await AppDataSource.getRepository(EvidenceEntry).findOneBy({ id });
+    if (!entry?.fileUrl) { next(makeHttpError(404, 'Evidence file not found.')); return; }
+    const expected = crypto.createHmac('sha256', env.DATA_ENCRYPTION_KEY)
+      .update(`${entry.id}.${entry.userId}.${expires}`)
+      .digest('hex');
+    if (signature.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) {
+      next(makeHttpError(401, 'The evidence download signature is invalid.'));
+      return;
+    }
+    const plaintext = await downloadFile(entry.fileUrl);
+    res.setHeader('Content-Type', entry.mimeType ?? 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename="saferoam-evidence-${entry.id}"`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(plaintext);
+  } catch (err) { next(err); }
+}
+
+export async function downloadEvidenceExport(req: any, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const tokenHash = hashOpaqueToken(String(req.params.token ?? ''));
+    const redisKey = `evidence-export:${tokenHash}`;
+    const serialized = redisConnection
+      ? await redisConnection.getdel(redisKey)
+      : (() => {
+          const grant = developmentExportGrants.get(tokenHash);
+          developmentExportGrants.delete(tokenHash);
+          return grant && grant.expiresAt > Date.now() ? JSON.stringify(grant) : null;
+        })();
+    if (!serialized) { next(makeHttpError(404, 'The evidence export link is invalid or expired.')); return; }
+    const grant = JSON.parse(serialized) as { key: string };
+    const plaintext = await downloadFile(grant.key);
+    await deleteFile(grant.key);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename="saferoam-evidence-export.pdf"');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(plaintext);
+  } catch (err) { next(err); }
+}
 
 export async function exportEvidencePdf(
   req: TypedRequest<EmptyParams, SuccessResponse<ExportEvidencePdfResponse>, ExportEvidencePdfRequest, EmptyQuery>,
@@ -299,22 +402,18 @@ export async function exportEvidencePdf(
       return;
     }
 
-    const exportsDir = path.resolve(__dirname, '../../public/exports');
-    if (!fs.existsSync(exportsDir)) {
-      fs.mkdirSync(exportsDir, { recursive: true });
-    }
-
-    const filename = `evidence-export-${crypto.randomUUID()}.pdf`;
-    const filePath = path.join(exportsDir, filename);
-
     const doc = new PDFDocument({
       size: paperSize ?? 'A4',
       layout: orientation ?? 'portrait',
       margin: 40,
     });
 
-    const writeStream = fs.createWriteStream(filePath);
-    doc.pipe(writeStream);
+    const chunks: Buffer[] = [];
+    const completed = new Promise<Buffer>((resolve, reject) => {
+      doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+    });
 
     const width = doc.page.width;
     const height = doc.page.height;
@@ -357,18 +456,19 @@ export async function exportEvidencePdf(
         .fontSize(10)
         .text(`Created At: ${entry.createdAt.toUTCString()}`, 55, yPosition + 35);
 
-      if (entry.title) {
+      const decryptedText = decryptText(entry);
+      if (decryptedText.title) {
         doc.fillColor('#242826')
           .font('Helvetica-Bold')
           .fontSize(10)
-          .text(`Title: ${entry.title}`, 55, yPosition + 55);
+          .text(`Title: ${decryptedText.title}`, 55, yPosition + 55);
       }
 
       if (entry.type === 'text') {
-        doc.fillColor('#B03A3A')
-          .font('Helvetica-Oblique')
+        doc.fillColor('#242826')
+          .font('Helvetica')
           .fontSize(10)
-          .text('[AES-256-GCM Encrypted Journal Content]', 55, yPosition + (entry.title ? 75 : 55));
+          .text(decryptedText.content ?? '', 55, yPosition + (decryptedText.title ? 75 : 55), { width: width - 110, height: 35, ellipsis: true });
       } else {
         doc.fillColor('#242826')
           .font('Helvetica')
@@ -381,14 +481,16 @@ export async function exportEvidencePdf(
     }
 
     doc.end();
-
-    await new Promise<void>((resolve, reject) => {
-      writeStream.on('finish', () => resolve());
-      writeStream.on('error', (err) => reject(err));
-    });
-
-    const downloadUrl = `${req.protocol}://${req.get('host')}/exports/${filename}`;
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const pdf = await completed;
+    const stored = await uploadFile(pdf, 'saferoam-evidence-export.pdf', 'application/pdf');
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const tokenHash = hashOpaqueToken(rawToken);
+    const expiresAtMs = Date.now() + 5 * 60_000;
+    const grant = JSON.stringify({ key: stored.key, expiresAt: expiresAtMs });
+    if (redisConnection) await redisConnection.set(`evidence-export:${tokenHash}`, grant, 'PX', 5 * 60_000, 'NX');
+    else developmentExportGrants.set(tokenHash, { key: stored.key, expiresAt: expiresAtMs });
+    const downloadUrl = `${req.protocol}://${req.get('host')}/api/v1/evidence/download-export/${rawToken}`;
+    const expiresAt = new Date(expiresAtMs).toISOString();
 
     res.json({
       success: true,

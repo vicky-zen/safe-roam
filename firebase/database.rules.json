@@ -1,0 +1,13 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "locations": {
+      "$sessionId": {
+        ".read": "auth != null && auth.token.sessionId == $sessionId && auth.token.trackingExpiresAt > now && data.child('expiresAt').val() > now",
+        ".write": false,
+        ".indexOn": ["expiresAt"]
+      }
+    }
+  }
+}

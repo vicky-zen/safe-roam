@@ -57,6 +57,13 @@ export class AdminUser {
   @Column({ type: 'timestamptz', nullable: true })
   passwordChangedAt: Date | null;
 
+  @Index({ unique: true })
+  @Column({ type: 'text', nullable: true, unique: true, select: false })
+  passwordResetTokenHash: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true, select: false })
+  passwordResetExpiresAt: Date | null;
+
   /** TOTP secret for 2FA (stored encrypted in production) */
   @Column({ type: 'text', nullable: true })
   totpSecret: string | null;

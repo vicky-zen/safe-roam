@@ -31,11 +31,11 @@ public class StubMlScoringClient implements MlScoringClient {
         double probability = 0.70;
         if (type != null) {
             switch (type) {
-                case UNSAFE_ZONE_ENTRY -> probability = 0.92;
-                case OFF_ROUTE          -> probability = 0.85;
-                case PROLONGED_STOP     -> probability = 0.65;
-                case LOSS_OF_SIGNAL     -> probability = 0.50;
-                case LATE_ARRIVAL       -> probability = 0.75;
+                case HIGH_RISK_ZONE_ENTRY -> probability = 0.92;
+                case ROUTE_DEVIATION      -> probability = 0.85;
+                case INACTIVITY_TIMEOUT   -> probability = 0.65;
+                case SIGNAL_LOSS          -> probability = 0.50;
+                case REPEATED_LOCATION_LOOP -> probability = 0.75;
                 default                 -> probability = 0.70;
             }
         }

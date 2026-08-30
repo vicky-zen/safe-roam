@@ -61,6 +61,7 @@ import { TemporaryAccessGrant } from '../entities/TemporaryAccessGrant.js';
 import { Campaign }          from '../entities/Campaign.js';
 import { Webhook }           from '../entities/Webhook.js';
 import { WebhookDelivery }   from '../entities/WebhookDelivery.js';
+import { ContactResponseGrant } from '../entities/ContactResponseGrant.js';
 
 export const AppDataSource = new DataSource({
   type: 'postgres',
@@ -109,6 +110,7 @@ export const AppDataSource = new DataSource({
     Campaign,
     Webhook,
     WebhookDelivery,
+    ContactResponseGrant,
   ],
 
   migrations: [path.join(__dirname, '../migrations/*.{js,ts}')],

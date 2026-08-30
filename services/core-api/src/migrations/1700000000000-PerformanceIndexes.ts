@@ -13,123 +13,123 @@ export class PerformanceIndexes1700000000000 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
     // Location pings: Session + time range (most frequent)
     await queryRunner.query(`
-      CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_location_pings_session_pinged_desc"
-      ON "location_pings" ("session_id", "pinged_at" DESC);
+      CREATE INDEX IF NOT EXISTS "idx_location_pings_session_pinged_desc"
+      ON "location_pings" ("sessionId", "pinged_at" DESC);
     `);
 
     // Location pings: Time-series cleanup (GDPR purge)
     await queryRunner.query(`
-      CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_location_pings_pinged_at"
+      CREATE INDEX IF NOT EXISTS "idx_location_pings_pinged_at"
       ON "location_pings" ("pinged_at");
     `);
 
     // Alerts: User's unread alerts (Alert Center)
     await queryRunner.query(`
-      CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_alerts_user_unread"
-      ON "alerts" ("user_id", "is_read", "created_at" DESC)
-      WHERE "is_read" = false;
+      CREATE INDEX IF NOT EXISTS "idx_alerts_user_unread"
+      ON "alerts" ("userId", "isRead", "createdAt" DESC)
+      WHERE "isRead" = false;
     `);
 
     // Alerts: Session's active alerts
     await queryRunner.query(`
-      CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_alerts_session_status"
-      ON "alerts" ("session_id", "status", "created_at" DESC)
+      CREATE INDEX IF NOT EXISTS "idx_alerts_session_status"
+      ON "alerts" ("sessionId", "status", "createdAt" DESC)
       WHERE "status" IN ('pending', 'escalating');
     `);
 
     // Travel sessions: User's active sessions
     await queryRunner.query(`
-      CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_sessions_user_active"
-      ON "travel_sessions" ("user_id", "status", "started_at" DESC)
+      CREATE INDEX IF NOT EXISTS "idx_sessions_user_active"
+      ON "travel_sessions" ("userId", "status", "startedAt" DESC)
       WHERE "status" IN ('active', 'sos');
     `);
 
     // Travel sessions: Expected end time (cleanup jobs)
     await queryRunner.query(`
-      CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_sessions_expected_end"
-      ON "travel_sessions" ("expected_end_at")
+      CREATE INDEX IF NOT EXISTS "idx_sessions_expected_end"
+      ON "travel_sessions" ("expectedEndAt")
       WHERE "status" = 'active';
     `);
 
     // Travel sessions: Share token lookups (public tracking)
     await queryRunner.query(`
-      CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_sessions_share_token"
-      ON "travel_sessions" ("share_token")
-      WHERE "share_token" IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS "idx_sessions_share_token"
+      ON "travel_sessions" ("shareToken")
+      WHERE "shareToken" IS NOT NULL;
     `);
 
     // Refresh tokens: Token hash lookups
     await queryRunner.query(`
-      CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_refresh_tokens_hash"
-      ON "refresh_tokens" ("token_hash")
-      WHERE "is_revoked" = false;
+      CREATE INDEX IF NOT EXISTS "idx_refresh_tokens_hash"
+      ON "refresh_tokens" ("tokenHash")
+      WHERE "isRevoked" = false;
     `);
 
     // Refresh tokens: User's active sessions (logout all)
     await queryRunner.query(`
-      CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_refresh_tokens_user_active"
-      ON "refresh_tokens" ("user_id", "is_revoked", "created_at" DESC)
-      WHERE "is_revoked" = false;
+      CREATE INDEX IF NOT EXISTS "idx_refresh_tokens_user_active"
+      ON "refresh_tokens" ("userId", "isRevoked", "createdAt" DESC)
+      WHERE "isRevoked" = false;
     `);
 
     // Trusted contacts: User's contacts by priority
     await queryRunner.query(`
-      CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_contacts_user_priority"
-      ON "trusted_contacts" ("user_id", "priority_level");
+      CREATE INDEX IF NOT EXISTS "idx_contacts_user_priority"
+      ON "trusted_contacts" ("userId", "priorityLevel");
     `);
 
     // Notifications: User's unread notifications
     await queryRunner.query(`
-      CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_notifications_user_unread"
-      ON "notifications" ("user_id", "is_read", "created_at" DESC)
-      WHERE "is_read" = false;
+      CREATE INDEX IF NOT EXISTS "idx_notifications_user_unread"
+      ON "notifications" ("userId", "isRead", "createdAt" DESC)
+      WHERE "isRead" = false;
     `);
 
     // Audit logs: Admin/User lookups with time
     await queryRunner.query(`
-      CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_audit_user_time"
-      ON "audit_logs" ("user_id", "created_at" DESC);
+      CREATE INDEX IF NOT EXISTS "idx_audit_user_time"
+      ON "audit_logs" ("userId", "createdAt" DESC);
     `);
 
     await queryRunner.query(`
-      CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_audit_admin_time"
-      ON "audit_logs" ("admin_id", "created_at" DESC)
-      WHERE "admin_id" IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS "idx_audit_admin_time"
+      ON "audit_logs" ("adminId", "createdAt" DESC)
+      WHERE "adminId" IS NOT NULL;
     `);
 
     // OTP: Phone lookup (rate limiting)
     await queryRunner.query(`
-      CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_otp_phone_created"
-      ON "otp_verifications" ("phone", "created_at" DESC)
-      WHERE "deleted_at" IS NULL;
+      CREATE INDEX IF NOT EXISTS "idx_otp_phone_created"
+      ON "otp_verifications" ("phone", "createdAt" DESC)
+      WHERE "deletedAt" IS NULL;
     `);
 
     // Automation rules: Non-expired active rules
     await queryRunner.query(`
-      CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_rules_active"
-      ON "automation_rules" ("trigger_type")
-      WHERE "is_active" = true AND "deleted_at" IS NULL
-        AND ("expires_at" IS NULL OR "expires_at" > NOW());
+      CREATE INDEX IF NOT EXISTS "idx_rules_active"
+      ON "automation_rules" ("triggerType")
+      WHERE "isActive" = true AND "deletedAt" IS NULL
+        AND ("expiresAt" IS NULL OR "expiresAt" > NOW());
     `);
 
     // Zone votes: User vote history
     await queryRunner.query(`
-      CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_zone_votes_user_created"
-      ON "zone_votes" ("user_id", "created_at" DESC);
+      CREATE INDEX IF NOT EXISTS "idx_zone_votes_user_created"
+      ON "zone_votes" ("userId", "createdAt" DESC);
     `);
 
     // Covering index for alerts list: avoid table heap access
     await queryRunner.query(`
-      CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_alerts_user_list"
-      ON "alerts" ("user_id", "created_at" DESC)
-      INCLUDE ("alert_type", "severity", "status", "is_read");
+      CREATE INDEX IF NOT EXISTS "idx_alerts_user_list"
+      ON "alerts" ("userId", "createdAt" DESC)
+      INCLUDE ("alertType", "severity", "status", "isRead");
     `);
 
     // Covering index for notification list
     await queryRunner.query(`
-      CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_notifications_user_list"
-      ON "notifications" ("user_id", "created_at" DESC)
-      INCLUDE ("type", "title", "is_read", "metadata");
+      CREATE INDEX IF NOT EXISTS "idx_notifications_user_list"
+      ON "notifications" ("userId", "createdAt" DESC)
+      INCLUDE ("type", "title", "isRead", "metadata");
     `);
   }
 

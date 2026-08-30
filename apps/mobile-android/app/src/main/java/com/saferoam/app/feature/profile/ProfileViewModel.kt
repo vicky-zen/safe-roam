@@ -91,7 +91,7 @@ class ProfileViewModel @Inject constructor(
             authRepository.getNotificationSettings().onSuccess { settings ->
                 _smsAlertsEnabled.value = settings.notifyViaSms
                 _emailSummariesEnabled.value = settings.notifyViaEmail
-                _pushNotificationsEnabled.value = settings.notifyBatteryLow // using notifyBatteryLow as push placeholder mapping
+                _pushNotificationsEnabled.value = settings.notifyJourneyStart || settings.notifyJourneyEnd || settings.notifyBatteryLow
             }
 
             // Load Privacy Settings
@@ -165,7 +165,11 @@ class ProfileViewModel @Inject constructor(
     fun togglePushNotifications(enabled: Boolean) {
         viewModelScope.launch {
             _pushNotificationsEnabled.value = enabled
-            authRepository.updateNotificationSettings(UpdateNotificationSettingsRequest(notifyBatteryLow = enabled))
+            authRepository.updateNotificationSettings(UpdateNotificationSettingsRequest(
+                notifyJourneyStart = enabled,
+                notifyJourneyEnd = enabled,
+                notifyBatteryLow = enabled,
+            ))
         }
     }
 

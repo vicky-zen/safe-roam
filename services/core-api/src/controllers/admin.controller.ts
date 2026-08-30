@@ -7,6 +7,7 @@
 
 import Joi from 'joi';
 import bcrypt from 'bcrypt';
+import crypto from 'crypto';
 import type { Response, NextFunction } from 'express';
 import { AppDataSource } from '../config/data-source.js';
 import { AdminUser } from '../entities/AdminUser.js';
@@ -24,6 +25,9 @@ import { Permission } from '../entities/Permission.js';
 import { signAccessToken, ACCESS_TOKEN_TTL_SECONDS } from '../utils/jwt.js';
 import { setAdminAccessCookie, clearAdminAccessCookie } from '../services/token.service.js';
 import { makeHttpError, parsePagination } from '../types/common/index.js';
+import { sendPasswordResetEmail } from '../services/notification.service.js';
+import { env } from '../config/env.js';
+import { logger } from '../utils/logger.js';
 
 // ── Joi Validation Schemas ─────────────────────────────────────
 
@@ -34,6 +38,11 @@ const loginSchema = Joi.object({
 
 const forgotPasswordSchema = Joi.object({
   email: Joi.string().email().required(),
+}).options({ allowUnknown: false });
+
+const resetPasswordSchema = Joi.object({
+  token: Joi.string().hex().length(64).required(),
+  password: Joi.string().min(12).max(128).required(),
 }).options({ allowUnknown: false });
 
 const suspendUserSchema = Joi.object({
@@ -66,6 +75,13 @@ export const validateAdminLogin = (req: any, _res: Response, next: NextFunction)
 
 export const validateAdminForgotPassword = (req: any, _res: Response, next: NextFunction): void => {
   const { error, value } = forgotPasswordSchema.validate(req.body, { abortEarly: false });
+  if (error) { next(error); return; }
+  req.body = value;
+  next();
+};
+
+export const validateAdminResetPassword = (req: any, _res: Response, next: NextFunction): void => {
+  const { error, value } = resetPasswordSchema.validate(req.body, { abortEarly: false });
   if (error) { next(error); return; }
   req.body = value;
   next();
@@ -120,7 +136,7 @@ async function logAuditAction(
     });
     await auditRepo.save(log);
   } catch (err) {
-    console.error('[audit] Failed to save audit log:', err);
+    logger.error(err, 'Admin audit log persistence failed');
   }
 }
 
@@ -194,9 +210,50 @@ export async function forgotPasswordAdmin(req: any, res: Response, next: NextFun
       return;
     }
 
-    console.log(`[Admin Recovery MOCK] Sent admin recovery email to ${email}`);
+    const token = crypto.randomBytes(32).toString('hex');
+    admin.passwordResetTokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    admin.passwordResetExpiresAt = new Date(Date.now() + 15 * 60_000);
+    await AppDataSource.getRepository(AdminUser).save(admin);
+
+    const delivered = await sendPasswordResetEmail(
+      admin.email,
+      admin.name,
+      `${env.ADMIN_FRONTEND_URL}/reset-password?token=${encodeURIComponent(token)}`
+    );
+    if (!delivered) {
+      await AppDataSource.getRepository(AdminUser).update(admin.id, {
+        passwordResetTokenHash: null,
+        passwordResetExpiresAt: null,
+      });
+    }
     res.json({ success: true,
-      status: 200, message: 'Administrative recovery email dispatched.' });
+      status: 200, message: 'If the email exists, a reset link will be sent.' });
+  } catch (err) { next(err); }
+}
+
+export async function resetPasswordAdmin(req: any, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { token, password } = req.body as { token: string; password: string };
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const admin = await AppDataSource.getRepository(AdminUser)
+      .createQueryBuilder('admin')
+      .addSelect(['admin.passwordResetTokenHash', 'admin.passwordResetExpiresAt'])
+      .where('admin.passwordResetTokenHash = :tokenHash', { tokenHash })
+      .andWhere('admin.passwordResetExpiresAt > :now', { now: new Date() })
+      .andWhere('admin.isActive = true')
+      .getOne();
+    if (!admin) {
+      next(makeHttpError(400, 'The recovery link is invalid or has expired.'));
+      return;
+    }
+
+    admin.passwordHash = await bcrypt.hash(password, 12);
+    admin.passwordChangedAt = new Date();
+    admin.passwordResetTokenHash = null;
+    admin.passwordResetExpiresAt = null;
+    await AppDataSource.getRepository(AdminUser).save(admin);
+    clearAdminAccessCookie(res);
+    res.json({ success: true, status: 200, message: 'Password updated. Sign in again.' });
   } catch (err) { next(err); }
 }
 
@@ -727,7 +784,7 @@ export async function forceEscalate(req: any, res: Response, next: NextFunction)
     log.deliveredAt = new Date();
     await logRepo.save(log);
 
-    console.log(`[Admin Escalate] Forced escalation for session ${session.id} to level ${session.escalationLevel}`);
+    logger.info({ sessionId: session.id, escalationLevel: session.escalationLevel, adminId: req.admin?.id }, 'Administrator advanced escalation');
     res.json({ success: true,
       status: 200, message: 'Escalation level forced upward.', data: log });
   } catch (err) { next(err); }

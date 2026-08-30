@@ -12,16 +12,6 @@
  */
 
 import multer from 'multer';
-import crypto from 'crypto';
-import path from 'path';
-import fs from 'fs';
-
-// Target upload location: packages/api/public/uploads
-const uploadDir = path.resolve(__dirname, '../../public/uploads');
-
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
 
 // Allowed MIME types with forced safe extensions
 // CRITICAL: Extension is derived from MIME, never from user input
@@ -116,7 +106,7 @@ export const uploadMiddleware = multer({
  */
 export async function processAndSaveFile(
   file: Express.Multer.File
-): Promise<{ filepath: string; filename: string }> {
+): Promise<{ buffer: Buffer; extension: string }> {
   const mimeConfig = ALLOWED_MIME_TYPES[file.mimetype];
   if (!mimeConfig) {
     throw new Error('Invalid file type');
@@ -128,39 +118,14 @@ export async function processAndSaveFile(
     throw new Error('File content does not match declared MIME type');
   }
 
-  // Generate secure random filename (UUID-based)
-  const uniqueId = crypto.randomUUID();
-  const safeFilename = `evidence-${uniqueId}${mimeConfig.ext}`;
-  const filepath = path.join(uploadDir, safeFilename);
-
   // Validate file size
   const maxSize = getSizeLimit(file.mimetype);
   if (buffer.length > maxSize) {
     throw new Error(`File size exceeds maximum allowed (${maxSize / 1024 / 1024}MB)`);
   }
 
-  // Write to disk
-  await fs.promises.writeFile(filepath, buffer);
-
   return {
-    filepath,
-    filename: safeFilename,
+    buffer,
+    extension: mimeConfig.ext,
   };
-}
-
-/**
- * Delete a file safely (only from upload directory)
- */
-export async function deleteUploadedFile(filename: string): Promise<void> {
-  const filepath = path.join(uploadDir, filename);
-
-  // Ensure file is within upload directory (prevent path traversal)
-  const resolvedPath = path.resolve(filepath);
-  if (!resolvedPath.startsWith(path.resolve(uploadDir))) {
-    throw new Error('Invalid file path: path traversal detected');
-  }
-
-  if (fs.existsSync(resolvedPath)) {
-    await fs.promises.unlink(resolvedPath);
-  }
 }

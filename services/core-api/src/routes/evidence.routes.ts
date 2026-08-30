@@ -21,9 +21,14 @@ import {
   exportEvidencePdf,
   validateUpdateEvidence,
   validateExportPdf,
+  downloadEvidence,
+  downloadEvidenceExport,
 } from '../controllers/evidence.controller.js';
 
 const router: IRouter = Router();
+
+router.get('/download/:id', downloadEvidence);
+router.get('/download-export/:token', downloadEvidenceExport);
 
 router.use(authMiddleware);
 

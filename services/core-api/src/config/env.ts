@@ -38,6 +38,7 @@ interface EnvConfig {
   readonly FIREBASE_DATABASE_URL?: string;
   readonly FIREBASE_SERVICE_ACCOUNT_BASE64?: string;
   readonly FRONTEND_URL: string;
+  readonly ADMIN_FRONTEND_URL: string;
   readonly TWILIO_ACCOUNT_SID?: string;
   readonly TWILIO_AUTH_TOKEN?: string;
   readonly TWILIO_PHONE_NUMBER?: string;
@@ -75,15 +76,18 @@ function validateEnv(): void {
       'TWILIO_ACCOUNT_SID',
       'TWILIO_AUTH_TOKEN',
       'TWILIO_PHONE_NUMBER',
+      'SMTP_HOST',
+      'SMTP_PORT',
+      'SMTP_USER',
+      'SMTP_PASS',
+      'SMTP_FROM',
     ];
     missing.push(...productionVars.filter((v) => !process.env[v]));
   }
 
   if (missing.length > 0) {
-    console.error(
-      `[env] ❌  Missing required environment variables:\n  ${missing.join('\n  ')}`
-    );
-    console.error('[env] Provide DATABASE_URL or copy .env.example → .env and fill in real values.');
+    process.stderr.write(`[env] Missing required environment variables:\n  ${missing.join('\n  ')}\n`);
+    process.stderr.write('[env] Provide DATABASE_URL or copy .env.example to .env and fill in real values.\n');
     process.exit(1);
   }
 }
@@ -133,6 +137,7 @@ function getEnv(): EnvConfig {
     FIREBASE_DATABASE_URL: process.env['FIREBASE_DATABASE_URL'],
     FIREBASE_SERVICE_ACCOUNT_BASE64: process.env['FIREBASE_SERVICE_ACCOUNT_BASE64'],
     FRONTEND_URL: process.env['FRONTEND_URL'] ?? 'http://localhost:5173',
+    ADMIN_FRONTEND_URL: process.env['ADMIN_FRONTEND_URL'] ?? 'http://localhost:4200',
     TWILIO_ACCOUNT_SID: process.env['TWILIO_ACCOUNT_SID'],
     TWILIO_AUTH_TOKEN: process.env['TWILIO_AUTH_TOKEN'],
     TWILIO_PHONE_NUMBER: process.env['TWILIO_PHONE_NUMBER'],

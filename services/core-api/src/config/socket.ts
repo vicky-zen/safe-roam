@@ -3,6 +3,7 @@ import type http from 'http';
 import { initializeSocketHandlers } from '../socket/events.js';
 import { redisConnection, isRedisDisabled } from './redis.js';
 import { env } from './env.js';
+import { logger } from '../utils/logger.js';
 
 let io: Server | null = null;
 
@@ -27,7 +28,7 @@ export function initSocket(server: http.Server): Server {
   // Initialize event handlers
   initializeSocketHandlers(io);
 
-  console.log('[socket] ✅ Socket.io server initialized');
+  logger.info({ path: '/api/socket.io' }, 'Socket.IO server initialized');
 
   return io;
 }

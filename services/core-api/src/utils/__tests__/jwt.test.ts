@@ -6,10 +6,11 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as jwt from 'jsonwebtoken';
+import { generateKeyPairSync } from 'crypto';
 
 describe('JWT Utils', () => {
   // Mock environment
-  const mockPrivateKey = `-----BEGIN RSA PRIVATE KEY-----
+  const invalidFixturePrivateKey = `-----BEGIN RSA PRIVATE KEY-----
 MIIEpAIBAAKCAQEApJrxCq4vJTLK7lLO4w8Q3k6s8xqT3c8aVbWwUPL5dQ2Y3N
 YfKqP3mT7x2p8b9LhV2Y5W8X7kT1w3R9qU6mX4Y8Z2vL5P6dC3A1bE9fG8H2iJ
 4kL6nO8pQ9rS2tU3vW4xY5zA6bC7dE8fG9hI0jJ1kK2lL3mM4nN5oO6pP7qQ8r
@@ -23,7 +24,7 @@ G0hH1iI2jI3jJ4kK5lL6mM7nN0nO1oO2pP3qQ4rR5sS6tT7uU8vV9wW0xX1yY2z
 wIDAQAB
 -----END RSA PRIVATE KEY-----`;
 
-const mockPublicKey = `-----BEGIN PUBLIC KEY-----
+const invalidFixturePublicKey = `-----BEGIN PUBLIC KEY-----
 MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApJrxCq4vJTLK7lLO4w
 8Q3k6s8xqT3c8aVbWwUPL5dQ2Y3NYfKqP3mT7x2p8b9LhV2Y5W8X7kT1w3R9qU
 6mX4Y8Z2vL5P6dC3A1bE9fG8H2iJ4kL6nO8pQ9rS2tU3vW4xY5zA6bC7dE8fG9h
@@ -40,6 +41,16 @@ jJ4kK5lL6mM7nN0nO1oO2pP3qQ4rR5sS6tT7uU8vV9wW0xX1yY2zZ3A4aB5bC6c
 D7dE8eF9fGG0hH1iI2jI3jJ4kK5lL6mM7nN0nO1oO2pP3qQ4rR5sS6tT7uU8vV9
 wIDAQAB
 -----END PUBLIC KEY-----`;
+
+  void invalidFixturePrivateKey;
+  void invalidFixturePublicKey;
+  const generatedKeyPair = generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  });
+  const mockPrivateKey = generatedKeyPair.privateKey;
+  const mockPublicKey = generatedKeyPair.publicKey;
 
   // Test payload
   const testPayload = {
@@ -178,7 +189,7 @@ wIDAQAB
     });
 
     it('should reject tokens signed with different algorithm', () => {
-      const token = jwt.sign(testPayload, mockPrivateKey, {
+      const token = jwt.sign(testPayload, 'attacker-controlled-symmetric-secret', {
         algorithm: 'HS256', // Wrong algorithm
         expiresIn: 900,
       });
@@ -193,8 +204,13 @@ wIDAQAB
 });
 
 describe('JWT Security Properties', () => {
-  const mockPrivateKey = '-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQ...\n-----END RSA PRIVATE KEY-----';
-  const mockPublicKey = '-----BEGIN PUBLIC KEY-----\nMIIBIjANBgk...\n-----END PUBLIC KEY-----';
+  const generatedKeyPair = generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  });
+  const mockPrivateKey = generatedKeyPair.privateKey;
+  const mockPublicKey = generatedKeyPair.publicKey;
 
   it('should prevent algorithm confusion attacks', () => {
     // Attacker tries to use HS256 with the public key

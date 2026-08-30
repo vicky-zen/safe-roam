@@ -2,13 +2,15 @@
 # Maven Wrapper launcher for Unix/Mac
 
 MAVEN_WRAPPER_VERSION="3.9.6"
-MAVEN_HOME="$HOME/.m2/wrapper/dists/apache-maven-${MAVEN_WRAPPER_VERSION}-bin"
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+MAVEN_HOME="${MAVEN_WRAPPER_HOME:-$SCRIPT_DIR/../../.cache/maven-wrapper/apache-maven-${MAVEN_WRAPPER_VERSION}-bin}"
+MAVEN_REPO="${MAVEN_REPO_LOCAL:-$SCRIPT_DIR/../../.cache/m2/repository}"
 
 if [ ! -f "$MAVEN_HOME/apache-maven-${MAVEN_WRAPPER_VERSION}/bin/mvn" ]; then
     echo "Downloading Maven ${MAVEN_WRAPPER_VERSION}..."
     mkdir -p "$MAVEN_HOME"
-    curl -fsSL "https://downloads.apache.org/maven/maven-3/${MAVEN_WRAPPER_VERSION}/binaries/apache-maven-${MAVEN_WRAPPER_VERSION}-bin.tar.gz" \
+    curl -fsSL "https://archive.apache.org/dist/maven/maven-3/${MAVEN_WRAPPER_VERSION}/binaries/apache-maven-${MAVEN_WRAPPER_VERSION}-bin.tar.gz" \
         | tar xzf - -C "$MAVEN_HOME"
 fi
 
-exec "$MAVEN_HOME/apache-maven-${MAVEN_WRAPPER_VERSION}/bin/mvn" "$@"
+exec "$MAVEN_HOME/apache-maven-${MAVEN_WRAPPER_VERSION}/bin/mvn" -Dmaven.repo.local="$MAVEN_REPO" "$@"

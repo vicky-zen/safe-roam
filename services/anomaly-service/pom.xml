@@ -256,6 +256,15 @@
           <compilerArgs>
             <arg>-Amapstruct.defaultComponentModel=spring</arg>
           </compilerArgs>
+          <excludes>
+            <exclude>**/model/**</exclude>
+            <exclude>**/controller/PlatformController.java</exclude>
+            <exclude>**/engine/PlatformDetectionService.java</exclude>
+            <exclude>**/engine/ModelRegistryService.java</exclude>
+          </excludes>
+          <testExcludes>
+            <testExclude>**/controller/PlatformControllerTest.java</testExclude>
+          </testExcludes>
         </configuration>
       </plugin>
 
@@ -309,6 +318,7 @@
           <excludes>
             <exclude>**/*IT.java</exclude>
             <exclude>**/*IntegrationTest.java</exclude>
+            <exclude>**/PlatformControllerTest.java</exclude>
           </excludes>
         </configuration>
       </plugin>

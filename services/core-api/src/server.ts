@@ -28,15 +28,16 @@ import { AppDataSource } from './config/data-source.js';
 import { createApp } from './app.js';
 import { redisConnection } from './config/redis.js';
 import { initSocket } from './config/socket.js';
+import { logger } from './utils/logger.js';
 
 async function start(): Promise<void> {
   // ── Step 3: Initialize TypeORM DataSource ─────────────────────
-  console.log('[db] Connecting to PostgreSQL via TypeORM...');
+  logger.info('Connecting to PostgreSQL');
   await AppDataSource.initialize();
-  console.log('[db] ✅  DataSource initialized');
+  logger.info('PostgreSQL data source initialized');
   
   if (env.isDev) {
-    console.log('[db]    synchronize:true — tables synced from entities');
+    logger.warn('Development schema synchronization is enabled');
   }
 
   // ── Step 4 & 5: Express app + HTTP server ─────────────────────
@@ -46,17 +47,14 @@ async function start(): Promise<void> {
 
   await new Promise<void>((resolve) => {
     server.listen(env.PORT, () => {
-      console.log('\n[server] ✅  SafeRoam API is running');
-      console.log(`[server]    Environment : ${env.NODE_ENV}`);
-      console.log(`[server]    Base URL    : http://localhost:${env.PORT}/api`);
-      console.log(`[server]    Health      : http://localhost:${env.PORT}/api/health\n`);
+      logger.info({ environment: env.NODE_ENV, port: env.PORT, apiVersion: 'v1' }, 'SafeRoam API is ready');
       resolve();
     });
   });
 
   // ── Step 6: Graceful shutdown ──────────────────────────────────
   async function shutdown(signal: NodeJS.Signals): Promise<void> {
-    console.log(`\n[server] ${signal} received — shutting down gracefully...`);
+    logger.info({ signal }, 'Graceful shutdown started');
     
     if (redisConnection) {
       await redisConnection.quit();
@@ -65,13 +63,13 @@ async function start(): Promise<void> {
     server.close(async () => {
       if (AppDataSource.isInitialized) {
         await AppDataSource.destroy();
-        console.log('[db] DataSource closed.');
+        logger.info('PostgreSQL data source closed');
       }
-      console.log('[server] Closed. Bye.');
+      logger.info('SafeRoam API shutdown complete');
       process.exit(0);
     });
     setTimeout(() => {
-      console.error('[server] Forced shutdown after timeout.');
+      logger.fatal('Forced shutdown after timeout');
       process.exit(1);
     }, 10_000).unref();
   }
@@ -80,12 +78,12 @@ async function start(): Promise<void> {
   process.on('SIGINT',  () => void shutdown('SIGINT'));
 
   process.on('unhandledRejection', (reason: unknown) => {
-    console.error('[server] Unhandled rejection:', reason);
+    logger.error({ reason }, 'Unhandled promise rejection');
   });
 }
 
 start().catch((err: unknown) => {
   const message = err instanceof Error ? err.message : String(err);
-  console.error('[server] ❌  Failed to start:', message);
+  logger.fatal({ error: message }, 'SafeRoam API failed to start');
   process.exit(1);
 });

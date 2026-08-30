@@ -21,6 +21,12 @@ public final class HmacSigner {
      * @return hex-encoded HMAC-SHA256 signature, prefixed with "sha256="
      */
     public static String sign(String secret, String payload) {
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalArgumentException("HMAC secret must not be blank");
+        }
+        if (payload == null) {
+            throw new IllegalArgumentException("HMAC payload must not be null");
+        }
         try {
             Mac mac = Mac.getInstance(ALGORITHM);
             mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), ALGORITHM));

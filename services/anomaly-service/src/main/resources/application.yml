@@ -6,7 +6,7 @@ spring:
   datasource:
     url: ${ANOMALY_DB_URL:jdbc:postgresql://localhost:5432/saferoam}
     username: ${POSTGRES_USER:saferoam}
-    password: ${POSTGRES_PASSWORD:changeme}
+    password: ${POSTGRES_PASSWORD}
     driver-class-name: org.postgresql.Driver
     hikari:
       pool-name: AnomalyPool
@@ -132,9 +132,7 @@ springdoc:
 # ── Application-specific ──────────────────────────────────────
 anomaly:
   security:
-    api-key: ${SERVICE_API_KEY:dev-api-key-change-in-production}
-    jwt-secret: ${JWT_SECRET:changeme-32-chars-minimum-secret}
-    jwt-enabled: ${JWT_ENABLED:false}
+    legacy-api-key-enabled: ${LEGACY_API_KEY_ENABLED:false}
 
   kafka:
     enabled: ${KAFKA_ENABLED:false}
@@ -156,10 +154,6 @@ anomaly:
   webhook:
     retry-delays-seconds: [10, 30, 300]
     delivery-timeout-ms: 5000
-
-  node-api:
-    base-url: ${NODE_API_URL:http://localhost:3000}
-    internal-key: ${NODE_INTERNAL_KEY:internal-key-change-me}
 
 saferoam:
   api:

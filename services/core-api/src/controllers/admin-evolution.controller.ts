@@ -15,6 +15,8 @@ import { Campaign } from '../entities/Campaign.js';
 import { AuditLog } from '../entities/AuditLog.js';
 import { makeHttpError, parsePagination } from '../types/common/index.js';
 import { emitToAdmins } from '../config/socket.js';
+import { logger } from '../utils/logger.js';
+import { decryptPingTelemetry, decryptRouteTelemetry } from '../services/location-encryption.service.js';
 
 // ── Audit Log Utility ──────────────────────────────────────────
 async function logAuditAction(
@@ -38,7 +40,7 @@ async function logAuditAction(
     });
     await auditRepo.save(log);
   } catch (err) {
-    console.error('[audit] Failed to save audit log:', err);
+    logger.error(err, 'Admin evolution audit log persistence failed');
   }
 }
 
@@ -50,8 +52,8 @@ export async function getLiveOperations(_req: any, res: Response, next: NextFunc
     const alertRepo = AppDataSource.getRepository(Alert);
 
     const [activeSessionsRaw, activeSosSessionsRaw, pendingZones, activeAlerts, activeUsersCount] = await Promise.all([
-      sessionRepo.find({ where: { status: 'active' }, relations: ['user', 'pings'] }),
-      sessionRepo.find({ where: { status: 'sos' }, relations: ['user', 'pings'] }),
+      sessionRepo.find({ where: { status: 'active' }, relations: ['user', 'pings', 'route'] }),
+      sessionRepo.find({ where: { status: 'sos' }, relations: ['user', 'pings', 'route'] }),
       AppDataSource.getRepository(UnsafeZone).find({ where: { verificationStatus: 'pending' } }),
       alertRepo.find({ where: { status: 'pending' }, relations: ['user', 'session'] }),
       userRepo.count({ where: { isSuspended: false } })
@@ -61,15 +63,17 @@ export async function getLiveOperations(_req: any, res: Response, next: NextFunc
       const latestPing = s.pings && s.pings.length > 0
         ? s.pings.reduce((latest, current) => current.pingedAt > latest.pingedAt ? current : latest, s.pings[0])
         : null;
+      const latestTelemetry = latestPing ? decryptPingTelemetry(latestPing) : null;
+      const routeTelemetry = s.route ? decryptRouteTelemetry(s.route) : null;
       return {
         id: s.id,
         userId: s.userId,
         name: s.user?.name,
         startedAt: s.startedAt,
-        originLat: s.originLat,
-        originLng: s.originLng,
-        lastLat: latestPing ? latestPing.lat : s.originLat,
-        lastLng: latestPing ? latestPing.lng : s.originLng,
+        originLat: routeTelemetry?.originLat ?? null,
+        originLng: routeTelemetry?.originLng ?? null,
+        lastLat: latestTelemetry?.lat ?? routeTelemetry?.originLat ?? null,
+        lastLng: latestTelemetry?.lng ?? routeTelemetry?.originLng ?? null,
       };
     });
 
@@ -77,6 +81,8 @@ export async function getLiveOperations(_req: any, res: Response, next: NextFunc
       const latestPing = s.pings && s.pings.length > 0
         ? s.pings.reduce((latest, current) => current.pingedAt > latest.pingedAt ? current : latest, s.pings[0])
         : null;
+      const latestTelemetry = latestPing ? decryptPingTelemetry(latestPing) : null;
+      const routeTelemetry = s.route ? decryptRouteTelemetry(s.route) : null;
       return {
         id: s.id,
         userId: s.userId,
@@ -84,8 +90,8 @@ export async function getLiveOperations(_req: any, res: Response, next: NextFunc
         startedAt: s.startedAt,
         sosTriggeredAt: s.sosTriggeredAt,
         sosMessage: s.sosMessage,
-        lastLat: latestPing ? latestPing.lat : s.originLat,
-        lastLng: latestPing ? latestPing.lng : s.originLng,
+        lastLat: latestTelemetry?.lat ?? routeTelemetry?.originLat ?? null,
+        lastLng: latestTelemetry?.lng ?? routeTelemetry?.originLng ?? null,
       };
     });
 

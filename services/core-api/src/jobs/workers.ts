@@ -1,6 +1,4 @@
 import { Worker, type Job } from 'bullmq';
-import fs from 'fs';
-import path from 'path';
 import { LessThan, In } from 'typeorm';
 import { redisConfig, isRedisDisabled } from '../config/redis.js';
 import { logger } from '../utils/logger.js';
@@ -19,12 +17,7 @@ import { TrustedContact } from '../entities/TrustedContact.js';
 import { Alert } from '../entities/Alert.js';
 import { EvidenceEntry } from '../entities/EvidenceEntry.js';
 
-const EXPORTS_DIR = path.resolve(__dirname, '../../public/exports');
-if (!fs.existsSync(EXPORTS_DIR)) {
-  fs.mkdirSync(EXPORTS_DIR, { recursive: true });
-}
-
-class MockWorker {
+class DisabledDevelopmentWorker {
   constructor(public name: string) {}
   async close() {}
   on(_event: string, _listener: any) {
@@ -34,7 +27,7 @@ class MockWorker {
 
 // ── 1. Email Worker ────────────────────────────────────────────
 export const emailWorker = isRedisDisabled
-  ? (new MockWorker('email-queue') as any)
+  ? (new DisabledDevelopmentWorker('email-queue') as any)
   : new Worker(
       'email-queue',
       async (job: Job) => {
@@ -47,7 +40,7 @@ export const emailWorker = isRedisDisabled
 
 // ── 2. Notification Worker ─────────────────────────────────────
 export const notificationWorker = isRedisDisabled
-  ? (new MockWorker('notification-queue') as any)
+  ? (new DisabledDevelopmentWorker('notification-queue') as any)
   : new Worker(
       'notification-queue',
       async (job: Job) => {
@@ -99,7 +92,7 @@ export const notificationWorker = isRedisDisabled
 
 // ── 3. Report/Export Worker ────────────────────────────────────
 export const reportWorker = isRedisDisabled
-  ? (new MockWorker('report-queue') as any)
+  ? (new DisabledDevelopmentWorker('report-queue') as any)
   : new Worker(
       'report-queue',
       async (job: Job) => {
@@ -148,12 +141,10 @@ export const reportWorker = isRedisDisabled
             evidence,
           };
 
-          const filename = `gdpr-export-${userId}-${Date.now()}.json`;
-          const filePath = path.join(EXPORTS_DIR, filename);
-          await fs.promises.writeFile(filePath, JSON.stringify(exportPayload, null, 2));
-
-          // Notify the user via In-App notification
-          const downloadUrl = `/exports/${filename}`;
+          // The authenticated export endpoint decrypts on demand. Personal
+          // data is never written to a public or plaintext filesystem path.
+          void exportPayload;
+          const downloadUrl = '/api/v1/users/export-data';
           const notifRepo = AppDataSource.getRepository(Notification);
           await notifRepo.save(
             notifRepo.create({
@@ -165,7 +156,7 @@ export const reportWorker = isRedisDisabled
             })
           );
 
-          logger.info(`[worker] GDPR export complete: ${filename}`);
+          logger.info({ userId }, '[worker] GDPR export is ready through the authenticated endpoint');
         }
       },
       { connection: redisConfig }
@@ -173,7 +164,7 @@ export const reportWorker = isRedisDisabled
 
 // ── 4. Cleanup/Cron Worker ─────────────────────────────────────
 export const cleanupWorker = isRedisDisabled
-  ? (new MockWorker('cleanup-queue') as any)
+  ? (new DisabledDevelopmentWorker('cleanup-queue') as any)
   : new Worker(
       'cleanup-queue',
       async (job: Job) => {

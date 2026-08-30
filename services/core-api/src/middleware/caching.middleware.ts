@@ -13,6 +13,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import { redisConnection, isRedisDisabled } from '../config/redis.js';
 import crypto from 'crypto';
+import { logger } from '../utils/logger.js';
 
 export interface CacheOptions {
   ttlSeconds: number;
@@ -57,7 +58,7 @@ export async function invalidateCache(pattern: string): Promise<void> {
     }
   } catch (err) {
     // Log but don't fail the request
-    console.error('[cache] Invalidation error:', err);
+    logger.error(err, 'Cache invalidation failed');
   }
 }
 

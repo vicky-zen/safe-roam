@@ -2,35 +2,35 @@ import { Queue } from 'bullmq';
 import { redisConnection, isRedisDisabled } from '../config/redis.js';
 import { logger } from '../utils/logger.js';
 
-// Simple MockQueue class for development without Redis
-class MockQueue {
+// Development-only recorder. Production startup rejects a missing Redis connection.
+class DevelopmentQueue {
   constructor(public name: string) {}
   
   async add(name: string, data: any, _opts?: any): Promise<any> {
-    logger.info(`[mock-queue] Added job '${name}' to '${this.name}' (Redis bypassed):`, data);
-    return { id: `mock-job-${Date.now()}` };
+    logger.debug({ queue: this.name, job: name, data }, 'Recorded development queue job');
+    return { id: `development-job-${Date.now()}` };
   }
 }
 
-// Initialize BullMQ Queues (Real or Mock)
+// Initialize BullMQ queues (or a development-only recorder).
 export const emailQueue = isRedisDisabled
-  ? (new MockQueue('email-queue') as any)
+  ? (new DevelopmentQueue('email-queue') as any)
   : new Queue('email-queue', { connection: redisConnection as any });
 
 export const notificationQueue = isRedisDisabled
-  ? (new MockQueue('notification-queue') as any)
+  ? (new DevelopmentQueue('notification-queue') as any)
   : new Queue('notification-queue', { connection: redisConnection as any });
 
 export const reportQueue = isRedisDisabled
-  ? (new MockQueue('report-queue') as any)
+  ? (new DevelopmentQueue('report-queue') as any)
   : new Queue('report-queue', { connection: redisConnection as any });
 
 export const cleanupQueue = isRedisDisabled
-  ? (new MockQueue('cleanup-queue') as any)
+  ? (new DevelopmentQueue('cleanup-queue') as any)
   : new Queue('cleanup-queue', { connection: redisConnection as any });
 
 export const alertDeliveryQueue = isRedisDisabled
-  ? (new MockQueue('alert-delivery-queue') as any)
+  ? (new DevelopmentQueue('alert-delivery-queue') as any)
   : new Queue('alert-delivery-queue', { connection: redisConnection as any });
 
 export async function queueAlertDeliveryScan(): Promise<void> {
@@ -41,7 +41,7 @@ export async function queueAlertDeliveryScan(): Promise<void> {
   });
 }
 
-logger.info(`[jobs] BullMQ queues initialized (${isRedisDisabled ? 'Mocked/Bypassed' : 'Active'}).`);
+logger.info({ mode: isRedisDisabled ? 'development-recorder' : 'bullmq' }, 'Job queues initialized');
 
 /**
  * Enqueues an email dispatch job

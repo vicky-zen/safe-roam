@@ -26,6 +26,7 @@ import { In } from 'typeorm';
 import type { Response, NextFunction } from 'express';
 import type { TypedRequest } from '../types/common/index.js';
 import { makeHttpError, requireUserId } from '../types/common/index.js';
+import { decryptPingTelemetry, decryptRouteTelemetry } from '../services/location-encryption.service.js';
 import {
   hashPassword,
   validatePasswordStrength,
@@ -674,8 +675,20 @@ export async function exportData(
         profile: user,
         settings,
         contacts,
-        sessions,
-        pings,
+        sessions: sessions.map((session) => ({
+          ...session,
+          route: session.route ? {
+            ...session.route,
+            ...decryptRouteTelemetry(session.route),
+            encryptedEndpoints: undefined,
+          } : null,
+        })),
+        pings: pings.map((ping) => ({
+          id: ping.id,
+          sessionId: ping.sessionId,
+          pingedAt: ping.pingedAt,
+          ...decryptPingTelemetry(ping),
+        })),
         alerts,
         evidence,
       },

@@ -35,23 +35,23 @@ export class Route {
   @Column({ type: 'uuid' })
   userId: string;
 
-  @Column({ type: 'text', nullable: true })
+  @Column({ type: 'text', nullable: true, select: false })
   originAddress: string | null;
 
-  @Column({ type: 'decimal', precision: 10, scale: 8 })
-  originLat: string;
+  @Column({ type: 'decimal', precision: 10, scale: 8, nullable: true, select: false })
+  originLat: string | null;
 
-  @Column({ type: 'decimal', precision: 11, scale: 8 })
-  originLng: string;
+  @Column({ type: 'decimal', precision: 11, scale: 8, nullable: true, select: false })
+  originLng: string | null;
 
-  @Column({ type: 'text', nullable: true })
+  @Column({ type: 'text', nullable: true, select: false })
   destAddress: string | null;
 
-  @Column({ type: 'decimal', precision: 10, scale: 8 })
-  destLat: string;
+  @Column({ type: 'decimal', precision: 10, scale: 8, nullable: true, select: false })
+  destLat: string | null;
 
-  @Column({ type: 'decimal', precision: 11, scale: 8 })
-  destLng: string;
+  @Column({ type: 'decimal', precision: 11, scale: 8, nullable: true, select: false })
+  destLng: string | null;
 
   @Column({ type: 'varchar', length: 20, default: 'car' })
   transportMode: TransportMode;
@@ -63,7 +63,7 @@ export class Route {
   expectedDurationS: number | null;
 
   /** Encoded polyline string (Google Polyline Algorithm) */
-  @Column({ type: 'text', nullable: true })
+  @Column({ type: 'text', nullable: true, select: false })
   routePolyline: string | null;
 
   @Column({ type: 'jsonb', nullable: true })

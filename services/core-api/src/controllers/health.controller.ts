@@ -15,6 +15,7 @@ import { AppDataSource } from '../config/data-source.js';
 import { env } from '../config/env.js';
 import { redisConnection, isRedisDisabled } from '../config/redis.js';
 import { getConnectedCount } from '../config/socket.js';
+import { logger } from '../utils/logger.js';
 
 // In-memory startup tracking
 let startupComplete = false;
@@ -258,5 +259,5 @@ function checkMemory(): {
 
 export function markStartupComplete(): void {
   startupComplete = true;
-  console.log(`[health] Startup complete in ${Date.now() - startTime}ms`);
+  logger.info({ startupMs: Date.now() - startTime }, 'Health subsystem startup complete');
 }

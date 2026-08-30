@@ -80,7 +80,7 @@ fun HelpSupportScreen(
                     )
                     Spacer(modifier = Modifier.height(spacing.Space8))
                     Text(
-                        text = "Need mock emergency assistance or have technical feedback? Speak to our local dispatch team directly.",
+                        text = "Need help with SafeRoam or have technical feedback? Contact the support team directly. For an emergency, use the 112 dial action.",
                         style = MaterialTheme.typography.bodySmall.copy(color = TextMuted)
                     )
                     Spacer(modifier = Modifier.height(spacing.Space16))

@@ -6,7 +6,7 @@ package com.saferoam.anomaly.rules.operator;
  *
  * Implementations are Spring @Components auto-registered in OperatorRegistry.
  */
-public interface ConditionOperator {
+public interface ConditionOperator extends OperatorHelpers {
 
     /**
      * @return the operator token string this implementation handles (e.g., "gt")

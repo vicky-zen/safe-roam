@@ -31,6 +31,7 @@ import { In } from 'typeorm';
 import { LocationPing } from '../entities/LocationPing.js';
 import { Route } from '../entities/Route.js';
 import { UserKnownStop } from '../entities/UserKnownStop.js';
+import { decryptPingTelemetry, decryptRouteTelemetry } from '../services/location-encryption.service.js';
 
 // ── Severity → escalation level ────────────────────────────────
 
@@ -166,15 +167,17 @@ export async function getActiveSessionContexts(_req: unknown, res: Response, nex
     ]);
     res.json(sessions.map((session) => {
       const lastPing = pings.find((ping) => ping.sessionId === session.id) ?? null;
+      const lastTelemetry = lastPing ? decryptPingTelemetry(lastPing) : null;
+      const routeTelemetry = session.route ? decryptRouteTelemetry(session.route) : null;
       const knownStops = stops.filter((stop) => stop.userId === session.userId);
       return {
         sessionId: session.id, userId: session.userId,
-        expectedRoute: session.route ? [[Number(session.route.originLat), Number(session.route.originLng)], [Number(session.route.destLat), Number(session.route.destLng)]] : [],
+        expectedRoute: routeTelemetry ? [[routeTelemetry.originLat, routeTelemetry.originLng], [routeTelemetry.destLat, routeTelemetry.destLng]] : [],
         knownStops: knownStops.map((stop) => [Number(stop.lat), Number(stop.lng)]),
         consecutiveOffRouteCount: Number(session.metadata?.['consecutiveOffRouteCount'] ?? 0),
         expectedEndAt: session.expectedEndAt ? Math.floor(session.expectedEndAt.getTime() / 1_000) : null,
         lastPingAt: session.lastPingAt ? Math.floor(session.lastPingAt.getTime() / 1_000) : null,
-        lastPing: lastPing ? { id: String(lastPing.id), sessionId: session.id, userId: session.userId, lat: Number(lastPing.lat), lng: Number(lastPing.lng), speed: lastPing.speed == null ? null : Number(lastPing.speed), accuracy: lastPing.accuracy == null ? null : Number(lastPing.accuracy), heading: lastPing.heading == null ? null : Number(lastPing.heading), timestamp: Math.floor(lastPing.pingedAt.getTime() / 1_000) } : null,
+        lastPing: lastPing && lastTelemetry ? { id: String(lastPing.id), sessionId: session.id, userId: session.userId, lat: lastTelemetry.lat, lng: lastTelemetry.lng, speed: lastTelemetry.speed, accuracy: lastTelemetry.accuracy, heading: lastTelemetry.heading, timestamp: Math.floor(lastPing.pingedAt.getTime() / 1_000) } : null,
         stationarySince: typeof session.metadata?.['stationarySince'] === 'number' ? session.metadata['stationarySince'] : null,
         isSnoozed: !!session.snoozedUntil && session.snoozedUntil > new Date(), atKnownStop: false,
         clientPlatform: session.metadata?.['clientPlatform'] ?? 'web',

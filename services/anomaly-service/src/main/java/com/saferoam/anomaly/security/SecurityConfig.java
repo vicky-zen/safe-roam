@@ -1,6 +1,5 @@
 package com.saferoam.anomaly.security;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -13,9 +12,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 /**
  * Spring Security configuration for the Anomaly Engine.
  *
- * Auth strategy: API key via X-Service-Key header, validated by ApiKeyAuthFilter.
- * The filter populates the Spring SecurityContext with ROLE_ADMIN (or other roles)
- * when a valid key is present.
+ * Auth strategy: private service requests signed with HMAC-SHA256.
  *
  * Protected routes:
  *  - POST  /api/pings      → ROLE_NODE_SERVICE or ROLE_ADMIN  (T03)
@@ -57,6 +54,8 @@ public class SecurityConfig {
                 // ── Public / infrastructure endpoints ──────────────────────
                 .requestMatchers(
                     "/v1/health",
+                    "/health/**",
+                    "/info",
                     "/actuator/**",
                     "/swagger-ui/**",
                     "/swagger-ui.html",
@@ -86,7 +85,7 @@ public class SecurityConfig {
                     response.setContentType("application/json");
                     response.setStatus(401);
                     response.getWriter().write(
-                        "{\"success\":false,\"status\":401,\"message\":\"API key required. Provide a valid X-Service-Key header.\"}"
+                        "{\"success\":false,\"status\":401,\"message\":\"Valid internal HMAC authentication required.\"}"
                     );
                 })
                 .accessDeniedHandler((request, response, accessDeniedException) -> {

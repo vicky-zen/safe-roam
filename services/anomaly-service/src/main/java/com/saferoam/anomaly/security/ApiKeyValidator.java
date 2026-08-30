@@ -3,6 +3,7 @@ package com.saferoam.anomaly.security;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +21,7 @@ import java.util.Optional;
  */
 @Slf4j
 @Component
+@ConditionalOnProperty(name = "anomaly.security.legacy-api-key-enabled", havingValue = "true")
 public class ApiKeyValidator {
 
     private static final String DEFAULT_KEY = "dev-api-key-change-in-production";

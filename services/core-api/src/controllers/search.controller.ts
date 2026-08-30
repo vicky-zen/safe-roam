@@ -16,6 +16,7 @@ import { TrustedContact } from '../entities/TrustedContact.js';
 import { Notification } from '../entities/Notification.js';
 import { parsePagination } from '../types/common/index.js';
 import { uuidPattern } from '../types/common/index.js';
+import { decryptPingTelemetry } from '../services/location-encryption.service.js';
 import {
   parsePaginationCursor,
   applyCursorPagination,
@@ -233,9 +234,7 @@ export async function searchLocations(req: any, res: Response, next: NextFunctio
       query.andWhere('ping.pingedAt <= :endTime', { endTime });
     }
 
-    const sortField = ['pingedAt', 'speed', 'accuracy'].includes(sort)
-      ? `ping.${sort}`
-      : 'ping.pingedAt';
+    const sortField = 'ping.pingedAt';
     const sortOrder = order === 'ASC' ? 'ASC' : 'DESC';
 
     query.orderBy(sortField, sortOrder);
@@ -248,7 +247,12 @@ export async function searchLocations(req: any, res: Response, next: NextFunctio
     res.json({
       success: true,
       status: 200,
-      data: pings,
+      data: pings.map((ping) => ({
+        id: ping.id,
+        sessionId: ping.sessionId,
+        ...decryptPingTelemetry(ping),
+        pingedAt: ping.pingedAt,
+      })),
       meta: { total, page: p, limit: l, pages: Math.ceil(total / l) },
     });
   } catch (err) { next(err); }

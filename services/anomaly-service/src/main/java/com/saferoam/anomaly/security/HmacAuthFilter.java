@@ -37,7 +37,7 @@ public class HmacAuthFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
-        return path.equals("/health") || path.startsWith("/actuator/") || path.equals("/metrics");
+        return path.equals("/health") || path.startsWith("/health/") || path.equals("/info") || path.startsWith("/actuator/") || path.equals("/metrics");
     }
 
     @Override

@@ -112,7 +112,7 @@ export class OperationsLiveComponent implements OnInit, OnDestroy {
     if (!this.isBrowser) return;
 
     if (!this.map) {
-      this.map = L.map('live-map').setView([38.9072, -77.0369], 13); // Default view over Washington DC (mock coordinates)
+      this.map = L.map('live-map').setView([20.5937, 78.9629], 5);
       L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
         attribution: '&copy; OpenStreetMap &copy; CARTO'
       }).addTo(this.map);

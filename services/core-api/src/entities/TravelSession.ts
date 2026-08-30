@@ -58,9 +58,12 @@ export class TravelSession {
   @Column({ type: 'timestamptz', nullable: true })
   snoozedUntil: Date | null;
 
-  @Index({ unique: true })
-  @Column({ type: 'text', nullable: true, unique: true })
+  @Column({ type: 'text', nullable: true, select: false })
   shareToken: string | null;
+
+  @Index({ unique: true })
+  @Column({ type: 'text', nullable: true, unique: true, select: false })
+  shareTokenHash: string | null;
 
   @Column({ type: 'smallint', default: 0 })
   escalationLevel: number;
@@ -77,10 +80,10 @@ export class TravelSession {
   @Column({ type: 'varchar', length: 20, default: 'car' })
   transportMode: string;
 
-  @Column({ type: 'decimal', precision: 10, scale: 8, nullable: true })
+  @Column({ type: 'decimal', precision: 10, scale: 8, nullable: true, select: false })
   originLat: string | null;
 
-  @Column({ type: 'decimal', precision: 11, scale: 8, nullable: true })
+  @Column({ type: 'decimal', precision: 11, scale: 8, nullable: true, select: false })
   originLng: string | null;
 
   @Index()

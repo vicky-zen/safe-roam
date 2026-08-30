@@ -2,7 +2,7 @@
  * src/services/notification.service.ts
  *
  * Real-time notification services supporting actual Twilio and Nodemailer integration.
- * Fallbacks to console mocks if credentials are not configured.
+ * Provider credentials are mandatory in production; development calls fail closed.
  */
 
 import twilio from 'twilio';

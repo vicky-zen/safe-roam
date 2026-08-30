@@ -2,7 +2,7 @@
   "name": "@saferoam/api",
   "version": "0.1.0",
   "description": "SafeRoam — Express 5 / TypeORM / PostgreSQL API Gateway",
-  "main": "dist/api/src/server.js",
+    "main": "dist/server.js",
   "private": true,
   "files": [
     "dist"
@@ -13,12 +13,14 @@
   "scripts": {
     "dev": "tsx --watch src/server.ts",
     "build": "tsc --project tsconfig.json",
-    "start": "node dist/api/src/server.js",
-    "start:worker": "node dist/api/src/worker.js",
+    "start": "node dist/server.js",
+    "start:worker": "node dist/worker.js",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "typeorm": "typeorm-ts-node-commonjs -d src/config/data-source.ts",
     "migration:run": "typeorm-ts-node-commonjs migration:run -d src/config/data-source.ts",
     "migration:revert": "typeorm-ts-node-commonjs migration:revert -d src/config/data-source.ts",
+    "telemetry:backfill": "tsx src/scripts/backfill-encrypted-telemetry.ts",
     "seed": "tsx src/seed-data/index.ts"
   },
   "dependencies": {

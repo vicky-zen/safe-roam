@@ -11,7 +11,7 @@ services:
       - "5432:5432"
     environment:
       POSTGRES_USER:     ${POSTGRES_USER:-saferoam}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       POSTGRES_DB:       ${POSTGRES_DB:-saferoam}
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -39,6 +39,7 @@ services:
 
   # ── Zookeeper (required by Kafka) ──────────────────────────
   zookeeper:
+    profiles: ["kafka"]
     image: confluentinc/cp-zookeeper:7.6.1
     container_name: saferoam_zookeeper
     restart: unless-stopped
@@ -51,6 +52,7 @@ services:
 
   # ── Kafka ──────────────────────────────────────────────────
   kafka:
+    profiles: ["kafka"]
     image: confluentinc/cp-kafka:7.6.1
     container_name: saferoam_kafka
     restart: unless-stopped
@@ -86,12 +88,11 @@ services:
     environment:
       ANOMALY_DB_URL:         jdbc:postgresql://postgres:5432/${POSTGRES_DB:-saferoam}
       POSTGRES_USER:          ${POSTGRES_USER:-saferoam}
-      POSTGRES_PASSWORD:      ${POSTGRES_PASSWORD:-changeme}
+      POSTGRES_PASSWORD:      ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       REDIS_HOST:             redis
       REDIS_PORT:             6379
-      KAFKA_BROKERS:          kafka:29092
-      SERVICE_API_KEY:        ${SERVICE_API_KEY:-dev-api-key-change-in-production}
-      JWT_SECRET:             ${JWT_SECRET:-changeme-32-chars-minimum-secret}
+      KAFKA_ENABLED:          "false"
+      INTERNAL_HMAC_SECRET:   ${INTERNAL_HMAC_SECRET:?Set INTERNAL_HMAC_SECRET}
       ML_SCORING_ENABLED:     ${ML_SCORING_ENABLED:-false}
       ML_SCORING_URL:         ${ML_SCORING_URL:-http://ml-service:5000}
       NODE_API_URL:           ${NODE_API_URL:-http://api:3000}
@@ -101,10 +102,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      kafka:
-        condition: service_healthy
     healthcheck:
-      test: wget -qO- http://localhost:8081/health/ready || exit 1
+      test: wget -qO- http://localhost:8081/health/readiness || exit 1
       interval: 30s
       timeout: 10s
       start_period: 90s

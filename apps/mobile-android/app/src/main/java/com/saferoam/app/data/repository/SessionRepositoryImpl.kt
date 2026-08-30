@@ -51,7 +51,6 @@ class SessionRepositoryImpl @Inject constructor(
         )
 
         if (com.saferoam.app.BuildConfig.DEBUG) {
-            Log.d("SessionRepository", "StartSession Payload: $request")
         }
         return Result.success(request)
     }
@@ -153,7 +152,6 @@ class SessionRepositoryImpl @Inject constructor(
         if (durationMinutes <= 0) return Result.failure(Exception("Duration must be positive"))
         val request = SnoozeRequest(durationMinutes)
         if (com.saferoam.app.BuildConfig.DEBUG) {
-            Log.d("SessionRepository", "Snooze Payload: $request")
         }
         return Result.success(request)
     }
@@ -187,7 +185,6 @@ class SessionRepositoryImpl @Inject constructor(
             heading = heading
         )
         if (com.saferoam.app.BuildConfig.DEBUG) {
-            Log.d("SessionRepository", "Ping Payload: $request")
         }
         return Result.success(request)
     }
@@ -241,7 +238,6 @@ class SessionRepositoryImpl @Inject constructor(
     private fun buildAndValidateSosRequest(message: String?): Result<SosRequest> {
         val request = SosRequest(message = message?.takeIf { it.isNotBlank() })
         if (com.saferoam.app.BuildConfig.DEBUG) {
-            Log.d("SessionRepository", "SOS Payload: $request")
         }
         return Result.success(request)
     }
