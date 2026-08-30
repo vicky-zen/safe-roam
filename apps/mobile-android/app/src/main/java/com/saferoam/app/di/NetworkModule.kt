@@ -29,11 +29,13 @@ object NetworkModule {
 
     @Provides
     @Singleton
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     fun provideJson(): Json = Json {
         ignoreUnknownKeys = true
         coerceInputValues = true
         isLenient = true
         encodeDefaults = true
+        explicitNulls = false
     }
 
     @Provides
@@ -48,8 +50,6 @@ object NetworkModule {
     @Singleton
     fun provideCertificatePinner(): CertificatePinner {
         return CertificatePinner.Builder()
-            // Add certificate hashes for production backend if SSL is enabled
-            // Example: .add("saferoam.app", "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
             .build()
     }
 

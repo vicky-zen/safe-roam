@@ -143,12 +143,8 @@ class SafetyHardwareManager @Inject constructor(
                             val request = CreateEvidenceRequest(
                                 type = "audio",
                                 title = "Emergency SOS Recording",
-                                fileUrl = uploadResponse.fileUrl,
-                                fileSizeBytes = uploadResponse.fileSizeBytes,
-                                mimeType = uploadResponse.mimeType,
-                                encryptionIv = result.ivBase64,
-                                encryptionKeyId = result.keyId,
-                                sessionId = sessionId ?: "SOS_UNASSOCIATED"
+                                uploadToken = uploadResponse.uploadToken,
+                                sessionId = sessionId
                             )
                             evidenceRepository.createEvidence(request)
                                 .onSuccess {

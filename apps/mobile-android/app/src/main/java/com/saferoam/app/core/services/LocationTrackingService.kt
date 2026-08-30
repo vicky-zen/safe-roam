@@ -5,12 +5,15 @@ import android.content.Context
 import android.content.Intent
 import android.location.Location
 import android.os.Build
+import android.os.BatteryManager
+import android.content.IntentFilter
 import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
 import com.google.android.gms.location.*
 import com.saferoam.app.MainActivity
 import com.saferoam.app.domain.repository.SessionRepository
+import com.saferoam.app.core.datastore.SessionManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
 import timber.log.Timber
@@ -25,12 +28,16 @@ class LocationTrackingService : Service() {
     @Inject
     lateinit var safeZoneDao: com.saferoam.app.data.local.dao.SafeZoneDao
 
+    @Inject
+    lateinit var sessionManager: SessionManager
+
     private lateinit var fusedLocationClient: FusedLocationProviderClient
     private lateinit var locationCallback: LocationCallback
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var activeSessionId: String? = null
     private val zoneStateMap = java.util.concurrent.ConcurrentHashMap<Long, Boolean>()
+    private var lastBatteryWarningLevel = 0
 
     companion object {
         private const val CHANNEL_ID = "saferoam_tracking_channel"
@@ -48,8 +55,7 @@ class LocationTrackingService : Service() {
         locationCallback = object : LocationCallback() {
             override fun onLocationResult(locationResult: LocationResult) {
                 val location = locationResult.lastLocation ?: return
-                Timber.d("New Location: ${location.latitude}, ${location.longitude}")
-                
+                checkBatteryLevel()
                 // Perform local safe zone geofence checks
                 serviceScope.launch {
                     try {
@@ -104,10 +110,16 @@ class LocationTrackingService : Service() {
                 }
             }
             ACTION_STOP -> {
+                activeSessionId = null
                 stopSelf()
             }
+            null -> sessionManager.activeTripId?.let { sessionId ->
+                activeSessionId = sessionId
+                startForegroundService(sessionId)
+                requestLocationUpdates()
+            }
         }
-        return START_NOT_STICKY
+        return if (activeSessionId != null) START_STICKY else START_NOT_STICKY
     }
 
     private fun startForegroundService(sessionId: String) {
@@ -121,7 +133,7 @@ class LocationTrackingService : Service() {
 
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("SafeRoam Active Protection")
-            .setContentText("Passive travel monitoring is active. You are safe.")
+            .setContentText("Journey monitoring is active. Keep location enabled.")
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
@@ -162,6 +174,33 @@ class LocationTrackingService : Service() {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.createNotificationChannel(channel)
         }
+    }
+
+    private fun checkBatteryLevel() {
+        val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return
+        val level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        if (level < 0 || scale <= 0) return
+        val percent = (level * 100) / scale
+        val warningLevel = when {
+            percent <= 8 -> 8
+            percent <= 15 -> 15
+            else -> 0
+        }
+        if (warningLevel == 0) { lastBatteryWarningLevel = 0; return }
+        if (lastBatteryWarningLevel != 0 && warningLevel >= lastBatteryWarningLevel) return
+        lastBatteryWarningLevel = warningLevel
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.notify(
+            NOTIFICATION_ID + warningLevel,
+            NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                .setContentTitle(if (warningLevel == 8) "SafeRoam battery critical" else "SafeRoam battery low")
+                .setContentText("Battery is $percent%. Connect power to keep journey monitoring reliable.")
+                .setPriority(if (warningLevel == 8) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
+                .setAutoCancel(true)
+                .build()
+        )
     }
 
     override fun onBind(intent: Intent?): IBinder? {

@@ -88,9 +88,7 @@ class EvidenceViewModel @Inject constructor(
                         type = "audio",
                         sessionId = sessionId,
                         title = title,
-                        fileUrl = uploadResponse.fileUrl,
-                        fileSizeBytes = uploadResponse.fileSizeBytes,
-                        mimeType = uploadResponse.mimeType
+                        uploadToken = uploadResponse.uploadToken
                     )
                     evidenceRepository.createEvidence(request)
                         .onSuccess {
@@ -120,12 +118,10 @@ class EvidenceViewModel @Inject constructor(
                         return@onSuccess
                     }
                     val request = CreateEvidenceRequest(
-                        type = "image",
+                        type = "photo",
                         sessionId = sessionId,
                         title = title,
-                        fileUrl = uploadResponse.fileUrl,
-                        fileSizeBytes = uploadResponse.fileSizeBytes,
-                        mimeType = uploadResponse.mimeType
+                        uploadToken = uploadResponse.uploadToken
                     )
                     evidenceRepository.createEvidence(request)
                         .onSuccess {
@@ -158,9 +154,7 @@ class EvidenceViewModel @Inject constructor(
                         type = "video",
                         sessionId = sessionId,
                         title = title,
-                        fileUrl = uploadResponse.fileUrl,
-                        fileSizeBytes = uploadResponse.fileSizeBytes,
-                        mimeType = uploadResponse.mimeType
+                        uploadToken = uploadResponse.uploadToken
                     )
                     evidenceRepository.createEvidence(request)
                         .onSuccess {

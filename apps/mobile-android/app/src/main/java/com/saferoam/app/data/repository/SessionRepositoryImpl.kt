@@ -8,7 +8,7 @@ import com.saferoam.app.data.remote.dto.*
 import com.saferoam.app.domain.repository.SessionRepository
 import kotlinx.serialization.json.*
 import okhttp3.ResponseBody
-import android.util.Log
+import timber.log.Timber
 import retrofit2.HttpException
 import android.content.Context
 import android.location.Geocoder
@@ -340,7 +340,7 @@ class SessionRepositoryImpl @Inject constructor(
                 Result.failure(Exception("No local addresses found"))
             }
         } catch (e: Exception) {
-            Log.e("SessionRepository", "Local Geocoder failed", e)
+            Timber.w(e, "Local Android geocoder failed")
             Result.failure(e)
         }
     }

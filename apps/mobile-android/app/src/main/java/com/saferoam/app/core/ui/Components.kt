@@ -46,17 +46,23 @@ import com.google.maps.android.compose.rememberCameraPositionState
 
 @Composable
 fun SafeRoamMap(
-    latitude: Double = 20.5937,
-    longitude: Double = 78.9629,
+    latitude: Double? = null,
+    longitude: Double? = null,
     modifier: Modifier = Modifier.fillMaxSize(),
     showMarker: Boolean = true,
 ) {
-    val point = remember(latitude, longitude) { LatLng(latitude, longitude) }
-    val camera = rememberCameraPositionState {
-        position = CameraPosition.fromLatLngZoom(point, if (latitude == 20.5937 && longitude == 78.9629) 4.5f else 15f)
-    }
-    GoogleMap(modifier = modifier, cameraPositionState = camera) {
-        if (showMarker) Marker(state = MarkerState(position = point), title = "SafeRoam location")
+    if (latitude == null || longitude == null) {
+        Box(modifier = modifier.background(Color(0xFFE5E2DA)), contentAlignment = Alignment.Center) {
+            Text("Location unavailable", color = Color.DarkGray)
+        }
+    } else {
+        val point = remember(latitude, longitude) { LatLng(latitude, longitude) }
+        val camera = rememberCameraPositionState {
+            position = CameraPosition.fromLatLngZoom(point, 15f)
+        }
+        GoogleMap(modifier = modifier, cameraPositionState = camera) {
+            if (showMarker) Marker(state = MarkerState(position = point), title = "SafeRoam location")
+        }
     }
 }
 
@@ -714,7 +720,7 @@ fun PhoneInput(
         label = label,
         modifier = modifier,
         error = error,
-        placeholder = "9876543210",
+        placeholder = "+91 98765 43210",
         keyboardOptions = KeyboardOptions(
             keyboardType = KeyboardType.Phone,
             imeAction = ImeAction.Next

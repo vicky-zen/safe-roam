@@ -106,9 +106,11 @@ export interface DashboardTrendPoint {
 export interface DashboardOverview {
   totalUsers: number;
   activeUsers: number;
+  newUsersToday: number;
+  growthRate: number;
   loginTrends: DashboardTrendPoint[];
   deviceCounts: number;
-  apiUsage: { requestsTotal: number };
+  apiUsage: { requestsTotal: number; errorRatePct: number };
 }
 
 export interface DashboardStats {
@@ -116,6 +118,14 @@ export interface DashboardStats {
   activeSos: number;
   pendingZones: number;
   totalUsers: number;
+  activeAnomalies: number;
+  criticalAlerts: number;
+  openIncidents: number;
+  tripsToday: number;
+  highRiskAreaCount: number;
+  activeJobs: number;
+  queueHealth: string;
+  queueCounts: Record<string, number>;
 }
 
 export interface DashboardAnalytics {

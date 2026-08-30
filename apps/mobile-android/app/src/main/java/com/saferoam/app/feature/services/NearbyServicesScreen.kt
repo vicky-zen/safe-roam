@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -138,13 +139,21 @@ fun NearbyServicesScreen(
             val route = routeGeom
             val selected = selectedService
             
-            val mapCenter = userLocation ?: LatLng(20.5937, 78.9629)
-            val cameraPositionState = rememberCameraPositionState {
-                position = CameraPosition.fromLatLngZoom(mapCenter, if (userLocation == null) 4f else 14f)
-            }
-            
-            LaunchedEffect(routeGeom, selectedService) {
-                val location = userLocation
+            if (userLocation == null && !LocalInspectionMode.current) {
+                Text(
+                    "Allow location access to load nearby emergency services.",
+                    color = TextMuted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.align(Alignment.Center).padding(24.dp)
+                )
+            } else {
+              val mapCenter = userLocation
+              val cameraPositionState = rememberCameraPositionState {
+                  position = CameraPosition.fromLatLngZoom(mapCenter ?: LatLng(0.0, 0.0), 14f)
+              }
+
+              LaunchedEffect(routeGeom, selectedService) {
+                val location = mapCenter
                 if (route != null && selected != null && location != null) {
                     val routePoints = com.saferoam.app.core.utils.PolylineDecoder.decode(route.routePolyline ?: "")
                     if (routePoints.isNotEmpty()) {
@@ -155,13 +164,13 @@ fun NearbyServicesScreen(
                 } else if (location != null) {
                     cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(location, 14f))
                 }
-            }
+              }
 
-            if (LocalInspectionMode.current) {
+              if (LocalInspectionMode.current) {
                 Box(modifier = Modifier.fillMaxSize().background(Color(0xFFE5E2DA)), contentAlignment = Alignment.Center) {
                     com.saferoam.app.core.ui.SafeRoamMap()
                 }
-            } else {
+              } else {
                 GoogleMap(
                     modifier = Modifier.fillMaxSize(),
                     cameraPositionState = cameraPositionState,
@@ -197,6 +206,7 @@ fun NearbyServicesScreen(
                         }
                     }
                 }
+              }
             }
         }
 

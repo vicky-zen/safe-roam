@@ -7,7 +7,7 @@
  *   - RS256 asymmetric signing.  Private key signs; public key verifies.
  *     The private key NEVER leaves the server process.
  *   - Access tokens are SHORT-LIVED (default 15 min).
- *   - The `is_duress` claim must be present in every token — React reads
+ *   - The `is_duress` claim must be present in every token — server code reads
  *     it on mount to decide whether to fire a silent background alert.
  *   - Tokens carry only the minimum claims needed (sub, email, name,
  *     is_duress, iat, exp).  No sensitive PII beyond email.

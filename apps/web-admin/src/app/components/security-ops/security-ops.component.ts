@@ -20,7 +20,7 @@ export class SecurityOpsComponent implements OnInit {
   events = signal<any[]>([]);
   threats = signal<any[]>([]);
 
-  hasBlocked = (item: any) => item.status === 'blocked';
+  isInvestigating = (item: any) => item.status === 'under_investigation';
 
   ngOnInit(): void {
     this.loadSecurityData();
@@ -51,24 +51,26 @@ export class SecurityOpsComponent implements OnInit {
     });
   }
 
-  blockIp(ipAddress: string): void {
-    this.messageService.add({ 
-      severity: 'info', 
-      summary: 'Action Taken', 
-      detail: `IP Address ${ipAddress} has been blacklisted on the Edge Gateway.` 
+  investigate(item: any): void {
+    this.adminService.patchFraudCase(item.id, {
+      status: 'under_investigation',
+      resolutionNote: 'Escalated from Security Operations for investigation.'
+    }).subscribe({
+      next: () => {
+        this.messageService.add({ severity: 'info', summary: 'Investigation opened', detail: 'The fraud case and audit trail were updated.' });
+        this.loadSecurityData();
+      },
+      error: () => this.messageService.add({ severity: 'error', summary: 'Action failed', detail: 'The investigation state was not changed.' })
     });
-    
-    // Simulate updating client-side list to reflect blocked state
-    this.threats.update(arr => arr.map(t => t.ipAddress === ipAddress ? { ...t, status: 'blocked' } : t));
   }
 
-  unblockIp(ipAddress: string): void {
-    this.messageService.add({ 
-      severity: 'success', 
-      summary: 'Action Taken', 
-      detail: `IP Address ${ipAddress} has been restored to edge routing whitelist.` 
+  reopen(item: any): void {
+    this.adminService.patchFraudCase(item.id, { status: 'open' }).subscribe({
+      next: () => {
+        this.messageService.add({ severity: 'success', summary: 'Case reopened', detail: 'The fraud case returned to the review queue.' });
+        this.loadSecurityData();
+      },
+      error: () => this.messageService.add({ severity: 'error', summary: 'Action failed', detail: 'The case state was not changed.' })
     });
-
-    this.threats.update(arr => arr.map(t => t.ipAddress === ipAddress ? { ...t, status: 'active' } : t));
   }
 }

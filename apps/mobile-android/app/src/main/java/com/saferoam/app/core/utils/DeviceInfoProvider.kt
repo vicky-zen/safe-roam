@@ -10,6 +10,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 import javax.inject.Singleton
+import timber.log.Timber
 
 @Singleton
 class DeviceInfoProvider @Inject constructor(
@@ -25,8 +26,8 @@ class DeviceInfoProvider @Inject constructor(
         return try {
             FirebaseMessaging.getInstance().token.await()
         } catch (e: Exception) {
-            android.util.Log.e("DeviceInfoProvider", "Failed to fetch FCM token", e)
-            "" // Fallback for devices without Play Services
+            Timber.w(e, "FCM token is unavailable")
+            null
         }
     }
 
@@ -47,6 +48,9 @@ class DeviceInfoProvider @Inject constructor(
     }
 
     fun getLocale(): String {
-        return java.util.Locale.getDefault().toLanguageTag()
+        val locale = java.util.Locale.getDefault()
+        val language = locale.language.ifBlank { "en" }.lowercase()
+        val country = locale.country.ifBlank { "IN" }.uppercase()
+        return "$language-$country"
     }
 }

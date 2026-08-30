@@ -76,10 +76,13 @@ fun EmergencyAlertScreen(
                 .border(1.dp, Border, RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center
         ) {
-            com.saferoam.app.core.ui.SafeRoamMap(
-                latitude = detailsState?.route?.originLat?.toDoubleOrNull() ?: 20.5937,
-                longitude = detailsState?.route?.originLng?.toDoubleOrNull() ?: 78.9629,
-            )
+            val latitude = detailsState?.route?.originLat?.toDoubleOrNull()
+            val longitude = detailsState?.route?.originLng?.toDoubleOrNull()
+            if (latitude != null && longitude != null) {
+                com.saferoam.app.core.ui.SafeRoamMap(latitude = latitude, longitude = longitude)
+            } else {
+                Text("Emergency location is not available yet.", color = TextMuted, textAlign = TextAlign.Center)
+            }
         }
 
         Spacer(modifier = Modifier.height(20.dp))

@@ -23,6 +23,8 @@ import { RefreshToken } from '../entities/RefreshToken.js';
 import { AuditLog } from '../entities/AuditLog.js';
 import { Role } from '../entities/Role.js';
 import { Permission } from '../entities/Permission.js';
+import { Incident } from '../entities/Incident.js';
+import { AlertQueue } from '../entities/AlertQueue.js';
 import { signAccessToken, ACCESS_TOKEN_TTL_SECONDS } from '../utils/jwt.js';
 import { setAdminAccessCookie, clearAdminAccessCookie } from '../services/token.service.js';
 import { makeHttpError, parsePagination } from '../types/common/index.js';
@@ -261,17 +263,43 @@ export async function resetPasswordAdmin(req: any, res: Response, next: NextFunc
 // 3. GET /api/admin/dashboard/stats
 export async function getDashboardStats(_req: any, res: Response, next: NextFunction): Promise<void> {
   try {
-    const [activeSessions, activeSos, pendingZones, totalUsers] = await Promise.all([
+    const dayStart = new Date();
+    dayStart.setHours(0, 0, 0, 0);
+    const [activeSessions, activeSos, pendingZones, totalUsers, activeAnomalies, criticalAlerts, openIncidents, tripsToday, highRiskAreaCount, queueRows] = await Promise.all([
       AppDataSource.getRepository(TravelSession).countBy({ status: 'active' }),
       AppDataSource.getRepository(TravelSession).countBy({ status: 'sos' }),
       AppDataSource.getRepository(UnsafeZone).countBy({ verificationStatus: 'pending' }),
       AppDataSource.getRepository(User).count(),
+      AppDataSource.getRepository(Alert).createQueryBuilder('alert')
+        .where('alert.status = :status AND alert.alertType <> :sos', { status: 'active', sos: 'sos' }).getCount(),
+      AppDataSource.getRepository(Alert).createQueryBuilder('alert')
+        .where('alert.status = :status AND alert.severity = :severity', { status: 'active', severity: 'critical' }).getCount(),
+      AppDataSource.getRepository(Incident).createQueryBuilder('incident')
+        .where('incident.status IN (:...statuses)', { statuses: ['open', 'investigating'] }).getCount(),
+      AppDataSource.getRepository(TravelSession).createQueryBuilder('session')
+        .where('session.createdAt >= :dayStart', { dayStart }).getCount(),
+      AppDataSource.getRepository(UnsafeZone).createQueryBuilder('zone')
+        .where('zone.isActive = true AND zone.verificationStatus = :status AND zone.category IN (:...categories)', {
+          status: 'verified', categories: ['assault', 'harassment', 'isolated_area'],
+        }).getCount(),
+      AppDataSource.getRepository(AlertQueue).createQueryBuilder('queue')
+        .select('queue.status', 'status').addSelect('COUNT(queue.id)', 'count')
+        .where('queue.status IN (:...statuses)', { statuses: ['pending', 'processing', 'retrying', 'dead_letter'] })
+        .groupBy('queue.status').getRawMany<{ status: string; count: string }>(),
     ]);
+
+    const queueCounts = Object.fromEntries(queueRows.map(row => [row.status, Number(row.count)]));
+    const activeJobs = (queueCounts['processing'] ?? 0) + (queueCounts['pending'] ?? 0) + (queueCounts['retrying'] ?? 0);
+    const queueHealth = (queueCounts['dead_letter'] ?? 0) > 0 ? 'Attention required' : 'Healthy';
 
     res.json({
       success: true,
       status: 200,
-      data: { activeSessions, activeSos, pendingZones, totalUsers },
+      data: {
+        activeSessions, activeSos, pendingZones, totalUsers, activeAnomalies,
+        criticalAlerts, openIncidents, tripsToday, highRiskAreaCount,
+        activeJobs, queueHealth, queueCounts,
+      },
     });
   } catch (err) { next(err); }
 }
@@ -1057,12 +1085,16 @@ export async function getDashboard(_req: any, res: Response, next: NextFunction)
     const now = new Date();
     const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
     const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const todayStart = new Date(now); todayStart.setHours(0, 0, 0, 0);
+    const yesterdayStart = new Date(todayStart.getTime() - 24 * 60 * 60 * 1000);
 
     // 1. Total & Active Users
-    const totalUsers = await userRepo.count();
-    const activeUsers = await userRepo.createQueryBuilder('user')
-      .where('user.lastActiveAt >= :oneDayAgo', { oneDayAgo })
-      .getCount();
+    const [totalUsers, activeUsers, newUsersToday, newUsersYesterday] = await Promise.all([
+      userRepo.count(),
+      userRepo.createQueryBuilder('user').where('user.lastActiveAt >= :oneDayAgo', { oneDayAgo }).getCount(),
+      userRepo.createQueryBuilder('user').where('user.createdAt >= :todayStart', { todayStart }).getCount(),
+      userRepo.createQueryBuilder('user').where('user.createdAt >= :yesterdayStart AND user.createdAt < :todayStart', { yesterdayStart, todayStart }).getCount(),
+    ]);
 
     // 2. Login Trends (user signups in last 7 days)
     const signupTrends = await userRepo.createQueryBuilder('user')
@@ -1079,7 +1111,7 @@ export async function getDashboard(_req: any, res: Response, next: NextFunction)
       .getCount();
 
     // 4. API Usage (retrieve from Prometheus metrics registry if possible)
-    let apiUsage = { requestsTotal: 0 };
+    let apiUsage = { requestsTotal: 0, errorRatePct: 0 };
     try {
       const metric = client.register.getSingleMetric('http_request_duration_seconds');
       if (metric) {
@@ -1089,6 +1121,10 @@ export async function getDashboard(_req: any, res: Response, next: NextFunction)
           .filter((v: any) => v.metricName === 'http_request_duration_seconds_count')
           .reduce((sum: number, v: any) => sum + v.value, 0);
         apiUsage.requestsTotal = total;
+        const failed = value.values
+          .filter((v: any) => v.metricName === 'http_request_duration_seconds_count' && Number(v.labels?.code ?? 0) >= 500)
+          .reduce((sum: number, v: any) => sum + v.value, 0);
+        apiUsage.errorRatePct = total > 0 ? Number(((failed / total) * 100).toFixed(2)) : 0;
       }
     } catch (metricsErr) {
       // Fallback
@@ -1100,6 +1136,10 @@ export async function getDashboard(_req: any, res: Response, next: NextFunction)
       data: {
         totalUsers,
         activeUsers,
+        newUsersToday,
+        growthRate: newUsersYesterday > 0
+          ? Number((((newUsersToday - newUsersYesterday) / newUsersYesterday) * 100).toFixed(1))
+          : (newUsersToday > 0 ? 100 : 0),
         loginTrends: signupTrends.map(t => ({
           date: t.date,
           count: parseInt(t.count, 10),

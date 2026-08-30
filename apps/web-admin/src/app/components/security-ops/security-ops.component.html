@@ -3,12 +3,12 @@
   <!-- Highlights Dashboard Row -->
   <div class="sec-pillars">
     <div class="stat-pill danger-highlight">
-      <span class="label">Identified Threat IPs</span>
+      <span class="label">Open Threat Cases</span>
       <span class="value red-txt">{{ threats().length }} detected</span>
     </div>
     <div class="stat-pill">
-      <span class="label">Perimeter Block Rate</span>
-      <span class="value">{{ threats() ? threats().filter(hasBlocked).length : 0 }} active blocks</span>
+      <span class="label">Active Investigations</span>
+      <span class="value">{{ threats() ? threats().filter(isInvestigating).length : 0 }} in progress</span>
     </div>
     <div class="stat-pill">
       <span class="label">Audit Trail Events</span>
@@ -36,7 +36,7 @@
               <strong>{{ ev.eventType }}</strong>
               <p class="event-desc">{{ ev.description }}</p>
               <div class="event-meta">
-                <span>IP: <code>{{ ev.ipAddress }}</code></span>
+                <span *ngIf="ev.ipAddress">IP: <code>{{ ev.ipAddress }}</code></span>
                 <span *ngIf="ev.userAgent">Client: {{ ev.userAgent | slice:0:30 }}...</span>
               </div>
             </div>
@@ -52,40 +52,40 @@
     <!-- Right Column: Threat Intelligence Blacklist -->
     <div class="sec-col-6">
       <div class="sec-card">
-        <h3 class="card-title">Edge Threat Intel & Firewall Rules</h3>
+        <h3 class="card-title">Threat and Fraud Investigations</h3>
 
         <div class="table-scroll-container">
           <p-table [value]="threats()" [loading]="isLoading()" responsiveLayout="scroll" class="sr-table">
             <ng-template pTemplate="header">
               <tr>
-                <th>IP Source</th>
+                <th>Source Evidence</th>
                 <th>Threat Context</th>
                 <th>Attempt Count</th>
                 <th>Status</th>
-                <th>Perimeter Actions</th>
+                <th>Case Actions</th>
               </tr>
             </ng-template>
             <ng-template pTemplate="body" let-item>
               <tr>
                 <td>
-                  <code>{{ item.ipAddress }}</code>
-                  <span class="country-text">{{ item.country }}</span>
+                  <code>{{ item.ipAddress || 'Not recorded' }}</code>
+                  <span class="country-text" *ngIf="item.country">{{ item.country }}</span>
                 </td>
                 <td>
                   <span class="threat-reason">{{ item.reason }}</span>
                 </td>
-                <td>{{ item.attemptCount }}</td>
+                <td>{{ item.attemptCount ?? 'Not recorded' }}</td>
                 <td>
-                  <span class="sr-badge" [class.warning]="item.status === 'active'" [class.gray]="item.status === 'blocked'">
+                  <span class="sr-badge" [class.warning]="item.status === 'open'" [class.gray]="item.status === 'under_investigation'">
                     {{ item.status | uppercase }}
                   </span>
                 </td>
                 <td>
-                  <button *ngIf="item.status !== 'blocked'" (click)="blockIp(item.ipAddress)" class="sr-btn danger-btn small">
-                    <i class="pi pi-ban"></i> Null-Route
+                  <button *ngIf="item.status !== 'under_investigation'" (click)="investigate(item)" class="sr-btn danger-btn small">
+                    <i class="pi pi-search"></i> Investigate
                   </button>
-                  <button *ngIf="item.status === 'blocked'" (click)="unblockIp(item.ipAddress)" class="sr-btn secondary small">
-                    <i class="pi pi-refresh"></i> Whitelist
+                  <button *ngIf="item.status === 'under_investigation'" (click)="reopen(item)" class="sr-btn secondary small">
+                    <i class="pi pi-refresh"></i> Reopen
                   </button>
                 </td>
               </tr>

@@ -70,35 +70,28 @@ export class DashboardComponent implements OnInit, AfterViewInit {
   errorMessage = signal<string | null>(null);
 
   // Executive dashboard states
-  dateRange = signal<'24h' | '7d' | '30d' | 'custom'>('7d');
   stats = signal<ExecutiveStats>({
     totalUsers: 0,
     activeUsers: 0,
     newUsersToday: 0,
-    growthRate: 12.5,
+    growthRate: 0,
     activeSos: 0,
     activeAnomalies: 0,
     openIncidents: 0,
     criticalAlerts: 0,
     apiTraffic: 0,
-    errorRatePct: 0.12,
-    queueHealth: 'Healthy',
-    activeJobs: 2,
-    tripsToday: 42,
-    highRiskAreaCount: 3,
-    deviceActivityPct: 98.4,
-    engagementScore: 84
+    errorRatePct: 0,
+    queueHealth: 'Unknown',
+    activeJobs: 0,
+    tripsToday: 0,
+    highRiskAreaCount: 0,
+    deviceActivityPct: 0,
+    engagementScore: 0
   });
 
   recentAlerts = signal<Alert[]>([]);
   pendingZones = signal<UnsafeZone[]>([]);
-  recentActivities = signal<any[]>([
-    { text: 'Citizen Alice Vance triggered Distress SOS', type: 'sos', time: '2 mins ago', icon: 'pi pi-bell' },
-    { text: 'Brute-force login block on IP 192.168.1.144', type: 'security', time: '12 mins ago', icon: 'pi pi-lock' },
-    { text: 'Geofence moderation request approved for Downtown Area', type: 'geofence', time: '1 hr ago', icon: 'pi pi-check-circle' },
-    { text: 'Temporary Access Elevation granted to Operator Bob', type: 'governance', time: '4 hrs ago', icon: 'pi pi-key' },
-    { text: 'Feature Flag "mfa-validation" enabled for 25% of users', type: 'flags', time: '6 hrs ago', icon: 'pi pi-sliders-h' }
-  ]);
+  recentActivities = signal<Array<{ text: string; type: string; time: string; icon: string }>>([]);
 
   // Dialog states
   isResolveDialogOpen = signal(false);
@@ -133,10 +126,13 @@ export class DashboardComponent implements OnInit, AfterViewInit {
           const data = res.data;
           this.stats.update(s => ({
             ...s,
-            totalUsers: data.totalUsers || 120,
-            activeUsers: data.activeUsers || 45,
-            deviceActivityPct: data.deviceCounts ? Math.min(100, Math.round((data.deviceCounts / (data.totalUsers || 1)) * 100)) : 98.4,
-            apiTraffic: data.apiUsage?.requestsTotal || 2400
+            totalUsers: data.totalUsers ?? 0,
+            activeUsers: data.activeUsers ?? 0,
+            newUsersToday: data.newUsersToday ?? 0,
+            growthRate: data.growthRate ?? 0,
+            deviceActivityPct: data.totalUsers > 0 ? Math.min(100, Math.round(((data.deviceCounts ?? 0) / data.totalUsers) * 100)) : 0,
+            apiTraffic: data.apiUsage?.requestsTotal ?? 0,
+            errorRatePct: data.apiUsage?.errorRatePct ?? 0
           }));
 
           // Render/update trends chart if canvas is ready
@@ -152,9 +148,13 @@ export class DashboardComponent implements OnInit, AfterViewInit {
           this.stats.update(s => ({
             ...s,
             activeSos: res.data.activeSos,
-            criticalAlerts: res.data.activeSos,
-            activeAnomalies: res.data.activeSos,
-            openIncidents: res.data.activeSos
+            criticalAlerts: res.data.criticalAlerts,
+            activeAnomalies: res.data.activeAnomalies,
+            openIncidents: res.data.openIncidents,
+            tripsToday: res.data.tripsToday,
+            highRiskAreaCount: res.data.highRiskAreaCount,
+            activeJobs: res.data.activeJobs,
+            queueHealth: res.data.queueHealth
           }));
         }
       }
@@ -177,6 +177,19 @@ export class DashboardComponent implements OnInit, AfterViewInit {
       },
       error: () => this.isLoading.set(false)
     });
+
+    this.adminService.getAuditLogs({ page: 1, limit: 5 }).subscribe({
+      next: (res) => {
+        const rows = Array.isArray(res.data) ? res.data : [];
+        this.recentActivities.set(rows.map((row: any) => ({
+          text: `${row.admin?.name ?? 'System'} · ${String(row.action).replace(/[._]/g, ' ')}${row.actionTarget ? ` · ${row.actionTarget}` : ''}`,
+          type: String(row.action).includes('security') || String(row.action).includes('login') ? 'security' : 'governance',
+          time: new Date(row.createdAt).toLocaleString(),
+          icon: String(row.action).includes('security') ? 'pi pi-lock' : 'pi pi-history'
+        })));
+      },
+      error: () => this.recentActivities.set([])
+    });
   }
 
   renderChart(trends: any[]): void {
@@ -194,10 +207,10 @@ export class DashboardComponent implements OnInit, AfterViewInit {
     this.trendsChart = new Chart(ctx, {
       type: 'line',
       data: {
-        labels: labels.length ? labels : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+        labels,
         datasets: [{
           label: 'New Signups',
-          data: data.length ? data : [2, 5, 8, 3, 7, 9, 4],
+          data,
           borderColor: '#818CF8',
           backgroundColor: 'rgba(129, 140, 248, 0.05)',
           fill: true,
@@ -227,33 +240,15 @@ export class DashboardComponent implements OnInit, AfterViewInit {
     });
   }
 
-  changeRange(range: '24h' | '7d' | '30d' | 'custom'): void {
-    this.dateRange.set(range);
-    if (range === 'custom') {
-      this.messageService.add({
-        severity: 'info',
-        summary: 'Custom Range',
-        detail: 'Showing custom date range selector modal.'
-      });
-    }
-    // In production, trigger API reload with filter params
-    this.loadData();
-  }
-
-  exportReport(type: 'pdf' | 'excel'): void {
-    this.messageService.add({
-      severity: 'info',
-      summary: 'Export Started',
-      detail: `Generating executive ${type.toUpperCase()} report...`
-    });
-
-    setTimeout(() => {
-      this.messageService.add({
-        severity: 'success',
-        summary: 'Success',
-        detail: `Report downloaded successfully.`
-      });
-    }, 1500);
+  exportReport(): void {
+    const rows = Object.entries(this.stats()).map(([metric, value]) => `${metric},${JSON.stringify(value)}`);
+    const blob = new Blob([`metric,value\n${rows.join('\n')}\n`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `saferoam-dashboard-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
   }
 
   resolveAlert(id: string): void {

@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -116,7 +117,7 @@ fun StartJourneyScreen(
 
     val cameraPositionState = rememberCameraPositionState {
         position = CameraPosition.fromLatLngZoom(
-            currentLocation ?: LatLng(12.9716, 77.5946), 14f
+            currentLocation ?: LatLng(0.0, 0.0), 14f
         )
     }
 
@@ -332,6 +333,13 @@ fun StartJourneyScreen(
                         ) {
                             com.saferoam.app.core.ui.SafeRoamMap()
                         }
+                    } else if (currentLocation == null) {
+                        Text(
+                            "Waiting for precise device location. Check location permission and GPS.",
+                            color = TextMuted,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.align(Alignment.Center).padding(24.dp)
+                        )
                     } else {
                         GoogleMap(
                             modifier = Modifier.fillMaxSize(),

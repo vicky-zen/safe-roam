@@ -249,7 +249,7 @@ export const swaggerDocument = {
     },
     '/auth/login': {
       post: {
-        summary: 'Authenticate and obtain tokens',
+        summary: 'Authenticate and establish secure cookies',
         tags: ['Authentication'],
         security: [],
         requestBody: {
@@ -262,10 +262,10 @@ export const swaggerDocument = {
         },
         responses: {
           '200': {
-            description: 'Successful login (JWT in response; HTTP-Only refresh token cookie set)',
+            description: 'Successful login. Access and refresh credentials are set only as Secure HttpOnly cookies.',
             headers: {
               'Set-Cookie': {
-                schema: { type: 'string', example: 'refreshToken=xyz; Path=/api/auth; HttpOnly; SameSite=Strict; Secure' },
+                schema: { type: 'string', example: 'srf_at=redacted; Path=/; HttpOnly; SameSite=Strict; Secure' },
               },
             },
             content: {
@@ -280,19 +280,19 @@ export const swaggerDocument = {
     },
     '/auth/refresh': {
       post: {
-        summary: 'Exchange HTTP-Only refresh cookie for a new access token',
+        summary: 'Rotate secure access and refresh cookies',
         tags: ['Authentication'],
         security: [],
         responses: {
           '200': {
-            description: 'Token refreshed successfully',
+            description: 'Cookies rotated successfully; no JWT value is returned.',
             content: {
               'application/json': {
                 schema: {
                   type: 'object',
                   properties: {
                     success: { type: 'boolean', example: true },
-                    accessToken: { type: 'string' },
+                    data: { $ref: '#/components/schemas/LoginResponse' },
                   },
                 },
               },

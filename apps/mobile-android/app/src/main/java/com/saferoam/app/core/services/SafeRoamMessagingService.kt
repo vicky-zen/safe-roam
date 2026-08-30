@@ -11,28 +11,24 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.saferoam.app.MainActivity
 import com.saferoam.app.R
-import dagger.hilt.android.AndroidEntryPoint
-import timber.log.Timber
-import com.saferoam.app.core.datastore.SessionManager
-import com.saferoam.app.data.remote.SafeRoamApi
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
-import javax.inject.Inject
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import com.saferoam.app.core.work.FcmTokenSyncWorker
 
-@AndroidEntryPoint
 class SafeRoamMessagingService : FirebaseMessagingService() {
-    @Inject lateinit var api: SafeRoamApi
-    @Inject lateinit var sessionManager: SessionManager
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        if (sessionManager.userId != null) scope.launch {
-            runCatching { api.updateFcmToken(mapOf("fcmToken" to token)) }
-                .onFailure { Timber.e(it, "FCM token synchronization failed") }
-        }
+        val request = OneTimeWorkRequestBuilder<FcmTokenSyncWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(this).enqueueUniqueWork(
+            FcmTokenSyncWorker.WORK_NAME,
+            ExistingWorkPolicy.REPLACE,
+            request
+        )
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
@@ -44,28 +40,17 @@ class SafeRoamMessagingService : FirebaseMessagingService() {
         }
 
         // 2. Process notification payload
-        message.notification?.let {
-            Timber.d("Message Notification Body: ${it.body}")
+        if (message.data.isEmpty()) message.notification?.let {
             showNotification(it.title ?: "SafeRoam Alert", it.body ?: "")
         }
     }
 
     private fun handleDataPayload(data: Map<String, String>) {
         val type = data["type"]
-        when (type) {
-            "sos_alert" -> {
-                // Handle critical SOS alert
-                val title = data["title"] ?: "Emergency SOS!"
-                val body = data["body"] ?: "A contact has triggered an SOS alert."
-                showNotification(title, body, true)
-            }
-            "journey_update" -> {
-                // Handle journey updates
-            }
-            else -> {
-                Timber.w("Unknown FCM data type: $type")
-            }
-        }
+        val title = data["title"] ?: return
+        val body = data["body"] ?: return
+        val critical = type in setOf("sos_alert", "duress_alert", "missed_checkin", "critical_alert")
+        showNotification(title, body, critical)
     }
 
     private fun showNotification(title: String, message: String, isCritical: Boolean = false) {

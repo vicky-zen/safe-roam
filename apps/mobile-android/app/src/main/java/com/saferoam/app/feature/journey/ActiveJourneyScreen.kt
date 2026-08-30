@@ -50,6 +50,7 @@ import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.core.content.ContextCompat
 import kotlin.math.sqrt
 
 @Composable
@@ -66,6 +67,11 @@ fun ActiveJourneyScreen(
     // 1. Fetch details on start
     LaunchedEffect(sessionId) {
         viewModel.loadJourneyDetails(sessionId)
+        val trackingIntent = Intent(context, LocationTrackingService::class.java).apply {
+            action = LocationTrackingService.ACTION_START
+            putExtra(LocationTrackingService.EXTRA_SESSION_ID, sessionId)
+        }
+        ContextCompat.startForegroundService(context, trackingIntent)
     }
 
     // 2. Shake-to-SOS Detection
@@ -73,9 +79,8 @@ fun ActiveJourneyScreen(
         val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
         val accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         
-        var lastUpdate: Long = 0
-        var shakeCount = 0
-        var lastShakeTime: Long = 0
+        val spikeTimes = ArrayDeque<Long>()
+        var lastSpikeTime = 0L
 
         val sensorListener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent?) {
@@ -85,14 +90,15 @@ fun ActiveJourneyScreen(
                 val y = event.values[1]
                 val z = event.values[2]
 
-                val gForce = sqrt(x * x + y * y + z * z) - SensorManager.GRAVITY_EARTH
-                if (gForce > 15.0f) { // Shake detection threshold
+                val magnitude = sqrt(x * x + y * y + z * z)
+                if (magnitude > 25.0f) {
                     val now = System.currentTimeMillis()
-                    if (now - lastShakeTime > 500) {
-                        shakeCount++
-                        lastShakeTime = now
-                        if (shakeCount >= 3) {
-                            shakeCount = 0
+                    if (now - lastSpikeTime >= 250) {
+                        lastSpikeTime = now
+                        while (spikeTimes.isNotEmpty() && now - spikeTimes.first() > 1_500) spikeTimes.removeFirst()
+                        spikeTimes.addLast(now)
+                        if (spikeTimes.size >= 3) {
+                            spikeTimes.clear()
                             Toast.makeText(context, "Shake detected! Triggering SOS...", Toast.LENGTH_SHORT).show()
                             viewModel.triggerSos(sessionId)
                         }
@@ -187,20 +193,26 @@ fun ActiveJourneyContent(
                 .border(1.dp, Border, RoundedCornerShape(16.dp))
                 .clip(RoundedCornerShape(16.dp))
         ) {
-            val originLat = session.route?.originLat?.toDoubleOrNull() ?: 12.9716
-            val originLng = session.route?.originLng?.toDoubleOrNull() ?: 77.5946
-            val destLat = session.route?.destLat?.toDoubleOrNull() ?: 12.9250
-            val destLng = session.route?.destLng?.toDoubleOrNull() ?: 77.5896
-            
-            val cameraPositionState = rememberCameraPositionState {
-                position = CameraPosition.fromLatLngZoom(LatLng(originLat, originLng), 14f)
-            }
-            
-            if (LocalInspectionMode.current) {
+            val originLat = session.route?.originLat?.toDoubleOrNull()
+            val originLng = session.route?.originLng?.toDoubleOrNull()
+            val destLat = session.route?.destLat?.toDoubleOrNull()
+            val destLng = session.route?.destLng?.toDoubleOrNull()
+
+            if (originLat == null || originLng == null || destLat == null || destLng == null) {
+                Text(
+                    text = "Journey coordinates are unavailable. Monitoring remains active.",
+                    color = TextMuted,
+                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                    textAlign = TextAlign.Center
+                )
+            } else if (LocalInspectionMode.current) {
                 Box(modifier = Modifier.fillMaxSize().background(Color(0xFFE5E2DA)), contentAlignment = Alignment.Center) {
                     com.saferoam.app.core.ui.SafeRoamMap()
                 }
             } else {
+                val cameraPositionState = rememberCameraPositionState {
+                    position = CameraPosition.fromLatLngZoom(LatLng(originLat, originLng), 14f)
+                }
                 GoogleMap(
                     modifier = Modifier.fillMaxSize(),
                     cameraPositionState = cameraPositionState,

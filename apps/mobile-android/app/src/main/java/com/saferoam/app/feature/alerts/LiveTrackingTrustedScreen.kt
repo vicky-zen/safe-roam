@@ -94,10 +94,13 @@ fun LiveTrackingTrustedScreen(
                         .border(1.dp, Border, RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    com.saferoam.app.core.ui.SafeRoamMap(
-                        latitude = emergency.lastLat?.toDoubleOrNull() ?: 20.5937,
-                        longitude = emergency.lastLng?.toDoubleOrNull() ?: 78.9629,
-                    )
+                    val latitude = emergency.lastLat?.toDoubleOrNull()
+                    val longitude = emergency.lastLng?.toDoubleOrNull()
+                    if (latitude != null && longitude != null) {
+                        com.saferoam.app.core.ui.SafeRoamMap(latitude = latitude, longitude = longitude)
+                    } else {
+                        Text("Waiting for the traveller's first location ping.", color = TextMuted, textAlign = TextAlign.Center)
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))

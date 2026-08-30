@@ -2,6 +2,8 @@ package com.saferoam.app.feature.zones
 
 import com.saferoam.app.core.ui.AppLayout
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saferoam.app.core.ui.CustomTextField
 import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.location.LocationServices
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.Circle
@@ -39,6 +42,7 @@ import com.saferoam.app.core.ui.PrimaryButton
 import com.saferoam.app.core.ui.SafeToolbar
 import com.saferoam.app.data.local.entity.SafeZone
 import com.saferoam.app.theme.*
+import androidx.core.content.ContextCompat
 
 @Composable
 fun SafeZonesScreen(
@@ -50,11 +54,27 @@ fun SafeZonesScreen(
 
     var zoneName by remember { mutableStateOf("") }
     var zoneRadius by remember { mutableStateOf(200.0) } // Default 200m
-    var selectedLat by remember { mutableStateOf(12.9716) }
-    var selectedLng by remember { mutableStateOf(77.5946) }
+    var selectedLat by remember { mutableStateOf<Double?>(null) }
+    var selectedLng by remember { mutableStateOf<Double?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.fetchLocalSafeZones()
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            LocationServices.getFusedLocationProviderClient(context).lastLocation.addOnSuccessListener { location ->
+                if (location != null && selectedLat == null && selectedLng == null) {
+                    selectedLat = location.latitude
+                    selectedLng = location.longitude
+                }
+            }
+        }
+    }
+    LaunchedEffect(safeZones) {
+        if (selectedLat == null || selectedLng == null) {
+            safeZones.firstOrNull()?.let { zone ->
+                selectedLat = zone.latitude
+                selectedLng = zone.longitude
+            }
+        }
     }
 
     Column(
@@ -76,18 +96,25 @@ fun SafeZonesScreen(
                 .border(1.dp, Border, RoundedCornerShape(16.dp))
                 .clip(RoundedCornerShape(16.dp))
         ) {
+            val selectedPoint = if (selectedLat != null && selectedLng != null) LatLng(selectedLat!!, selectedLng!!) else null
             val cameraPositionState = rememberCameraPositionState {
-                position = CameraPosition.fromLatLngZoom(LatLng(selectedLat, selectedLng), 14f)
+                position = CameraPosition.fromLatLngZoom(selectedPoint ?: LatLng(0.0, 0.0), 14f)
             }
             
-            LaunchedEffect(selectedLat, selectedLng) {
-                cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(LatLng(selectedLat, selectedLng), 14.5f))
+            LaunchedEffect(selectedPoint) {
+                selectedPoint?.let { cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(it, 14.5f)) }
             }
 
             if (LocalInspectionMode.current) {
                 Box(modifier = Modifier.fillMaxSize().background(Color(0xFFE5E2DA)), contentAlignment = Alignment.Center) {
                     com.saferoam.app.core.ui.SafeRoamMap()
                 }
+            } else if (selectedPoint == null && safeZones.isEmpty()) {
+                Text(
+                    "Current location is unavailable. Enable precise location, or select an existing safe place.",
+                    color = TextMuted,
+                    modifier = Modifier.align(Alignment.Center).padding(24.dp)
+                )
             } else {
                 GoogleMap(
                     modifier = Modifier.fillMaxSize(),
@@ -95,18 +122,10 @@ fun SafeZonesScreen(
                     uiSettings = MapUiSettings(zoomControlsEnabled = false)
                 ) {
                     // Draw selected location pin
-                    Marker(
-                        state = MarkerState(position = LatLng(selectedLat, selectedLng)),
-                        title = "Selected Location",
-                        snippet = "Radius: ${zoneRadius.toInt()}m"
-                    )
-                    Circle(
-                        center = LatLng(selectedLat, selectedLng),
-                        radius = zoneRadius,
-                        strokeColor = Color.Green,
-                        strokeWidth = 2f,
-                        fillColor = Color.Green.copy(alpha = 0.2f)
-                    )
+                    selectedPoint?.let { point ->
+                        Marker(state = MarkerState(position = point), title = "Selected Location", snippet = "Radius: ${zoneRadius.toInt()}m")
+                        Circle(center = point, radius = zoneRadius, strokeColor = Color.Green, strokeWidth = 2f, fillColor = Color.Green.copy(alpha = 0.2f))
+                    }
 
                     // Draw other already saved zones
                     safeZones.forEach { zone ->
@@ -194,14 +213,14 @@ fun SafeZonesScreen(
                     PrimaryButton(
                         text = "SAVE LOCATION",
                         onClick = {
-                            if (zoneName.isNotBlank()) {
-                                // Default offset coords near center for diversity or use selected
-                                viewModel.addSafeZone(zoneName, selectedLat, selectedLng, zoneRadius)
+                            val lat = selectedLat
+                            val lng = selectedLng
+                            if (zoneName.isNotBlank() && lat != null && lng != null) {
+                                viewModel.addSafeZone(zoneName, lat, lng, zoneRadius)
                                 Toast.makeText(context, "Safe zone saved!", Toast.LENGTH_SHORT).show()
                                 zoneName = ""
-                                // slightly offset next pin for demo variety
-                                selectedLat += 0.003
-                                selectedLng += 0.003
+                            } else if (lat == null || lng == null) {
+                                Toast.makeText(context, "Wait for a precise location before saving", Toast.LENGTH_SHORT).show()
                             } else {
                                 Toast.makeText(context, "Please enter a location name", Toast.LENGTH_SHORT).show()
                             }

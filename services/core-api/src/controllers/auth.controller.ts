@@ -294,37 +294,37 @@ export async function refresh(
       return;
     }
 
-    const tokenRepo = AppDataSource.getRepository(RefreshToken);
-    const userRepo  = AppDataSource.getRepository(User);
+    const hash = sha256(rawToken);
+    const { user, newRaw, isDuress } = await AppDataSource.transaction(async manager => {
+      const tokenRepo = manager.getRepository(RefreshToken);
+      const storedToken = await tokenRepo.findOne({
+        where: { tokenHash: hash, isRevoked: false },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!storedToken || storedToken.expiresAt < new Date()) {
+        throw makeHttpError(401, 'Refresh token is invalid or has expired.');
+      }
 
-    const hash        = sha256(rawToken);
-    const storedToken = await tokenRepo.findOne({ where: { tokenHash: hash, isRevoked: false } });
+      storedToken.isRevoked = true;
+      storedToken.revokedAt = new Date();
+      storedToken.revokedReason = 'rotated';
+      await tokenRepo.save(storedToken);
 
-    if (!storedToken || storedToken.expiresAt < new Date()) {
-      next(makeHttpError(401, 'Refresh token is invalid or has expired.'));
-      return;
-    }
-
-    // Rotate — revoke old before issuing new
-    await tokenRepo.update(
-      { id: storedToken.id },
-      { isRevoked: true, revokedAt: new Date(), revokedReason: 'rotated' }
-    );
-
-    const user = await userRepo.findOneByOrFail({ id: storedToken.userId });
-
-    const { raw: newRaw, hash: newHash } = generateRawRefreshToken();
-    await tokenRepo.save(tokenRepo.create({
-      userId:    user.id,
-      tokenHash: newHash,
-      isDuress: storedToken.isDuress,
-      deviceInfo: req.headers['user-agent'] ?? null,
-      ipAddress:  req.ip ?? null,
-      expiresAt:  new Date(Date.now() + REFRESH_TTL_MS),
-    }));
+      const user = await manager.getRepository(User).findOneByOrFail({ id: storedToken.userId });
+      const { raw: newRaw, hash: newHash } = generateRawRefreshToken();
+      await tokenRepo.save(tokenRepo.create({
+        userId: user.id,
+        tokenHash: newHash,
+        isDuress: storedToken.isDuress,
+        deviceInfo: req.headers['user-agent'] ?? null,
+        ipAddress: req.ip ?? null,
+        expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
+      }));
+      return { user, newRaw, isDuress: storedToken.isDuress };
+    });
 
     const accessToken = signAccessToken({
-      sub: user.id, email: user.email, name: user.name, is_duress: storedToken.isDuress,
+      sub: user.id, email: user.email, name: user.name, is_duress: isDuress,
     });
 
     setAccessCookie(res, accessToken);

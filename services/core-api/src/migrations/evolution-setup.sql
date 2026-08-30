@@ -131,19 +131,3 @@ CREATE TABLE IF NOT EXISTS campaigns (
 );
 
 CREATE INDEX IF NOT EXISTS idx_campaigns_status ON campaigns(status);
-
--- 8. Seed Sample Data
--- Seeding Feature Flags
-INSERT INTO feature_flags (key, description, "isEnabled", "percentageRollout", "targetedCountries")
-VALUES 
-  ('mfa_requirement', 'Require TOTP 2FA for all user accounts', true, 100, '["US", "CA", "GB"]'),
-  ('advanced_safety_ml', 'Enable ML-based route deviation scoring', false, 25, '["US"]'),
-  ('shake_sos_v2', 'Enable improved accelerometer-based SOS trigger', true, 50, '["IN", "US"]')
-ON CONFLICT (key) DO NOTHING;
-
--- Seeding Automation Rules
-INSERT INTO automation_rules (name, "triggerType", conditions, actions, "isActive")
-VALUES 
-  ('Critical Anomaly Automation', 'anomaly_critical', '{"severity": "critical"}', '[{"type": "create_incident", "severity": "P1"}, {"type": "send_sms", "message": "Critical SOS anomaly triggered"}]', true),
-  ('High Risk User Shield', 'failed_login_limit', '{"attempts": 5}', '[{"type": "suspend_user", "reason": "Brute force safety block"}, {"type": "notify_security"}]', true)
-ON CONFLICT DO NOTHING;

@@ -40,7 +40,7 @@ class LoginUseCaseTest {
     fun `when valid credentials, return success`() = runBlocking {
         val email = "test@example.com"
         val password = "Password123"
-        val mockData = LoginResponseData("token", 3600, UserProfile("1", email, "Test User"))
+        val mockData = LoginResponseData(3600, UserProfile("1", email, "Test User"))
         
         `when`(authRepository.login(email, password)).thenReturn(Result.success(mockData))
         

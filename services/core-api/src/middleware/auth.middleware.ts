@@ -42,7 +42,7 @@ export async function authMiddleware(
   next: NextFunction
 ): Promise<void> {
   try {
-    // ── 1. Extract Bearer token ──────────────────────────────────
+    // ── 1. Read the HttpOnly access cookie ───────────────────────
     const token = req.cookies?.[ACCESS_COOKIE_NAME] as string | undefined;
     if (!token?.trim()) {
       next(httpError(401, 'Authentication cookie is missing or expired.'));

@@ -126,21 +126,13 @@ data class CreateEvidenceRequest(
     @kotlinx.serialization.SerialName("type")
     val type: String, // text, photo, audio, video
     @kotlinx.serialization.SerialName("sessionId")
-    val sessionId: String,
+    val sessionId: String? = null,
     @kotlinx.serialization.SerialName("title")
     val title: String? = null,
     @kotlinx.serialization.SerialName("content")
     val content: String? = null,
-    @kotlinx.serialization.SerialName("fileUrl")
-    val fileUrl: String? = null,
-    @kotlinx.serialization.SerialName("fileSizeBytes")
-    val fileSizeBytes: Long? = null,
-    @kotlinx.serialization.SerialName("mimeType")
-    val mimeType: String? = null,
-    @kotlinx.serialization.SerialName("encryptionIv")
-    val encryptionIv: String? = null,
-    @kotlinx.serialization.SerialName("encryptionKeyId")
-    val encryptionKeyId: String? = null
+    @kotlinx.serialization.SerialName("uploadToken")
+    val uploadToken: String? = null
 )
 
 @Serializable
@@ -207,8 +199,10 @@ data class ExportEvidencePdfResponse(
 
 @Serializable
 data class EvidenceUploadResponse(
-    @kotlinx.serialization.SerialName("fileUrl")
-    val fileUrl: String,
+    @kotlinx.serialization.SerialName("uploadToken")
+    val uploadToken: String,
+    @kotlinx.serialization.SerialName("expiresAt")
+    val expiresAt: String,
     @kotlinx.serialization.SerialName("fileSizeBytes")
     val fileSizeBytes: Long,
     @kotlinx.serialization.SerialName("mimeType")

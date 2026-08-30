@@ -66,8 +66,6 @@ fun PermissionOnboardingScreen(
             AppPermission.Location,
             AppPermission.Contacts,
             AppPermission.Notifications,
-            AppPermission.SMS,
-            AppPermission.Phone,
             AppPermission.Camera,
             AppPermission.Microphone
         )
@@ -97,13 +95,11 @@ fun PermissionOnboardingScreen(
     val locationGranted = permissionStates[AppPermission.Location.id]?.isGranted == true
     val contactsGranted = permissionStates[AppPermission.Contacts.id]?.isGranted == true
     val notificationsGranted = permissionStates[AppPermission.Notifications.id]?.isGranted == true
-    val smsGranted = permissionStates[AppPermission.SMS.id]?.isGranted == true
-    val phoneGranted = permissionStates[AppPermission.Phone.id]?.isGranted == true
     val cameraGranted = permissionStates[AppPermission.Camera.id]?.isGranted == true
     val microphoneGranted = permissionStates[AppPermission.Microphone.id]?.isGranted == true
 
     val allConfigured = locationGranted && contactsGranted && notificationsGranted &&
-        smsGranted && phoneGranted && cameraGranted && microphoneGranted &&
+        cameraGranted && microphoneGranted &&
         (!biometricAvailable || biometricEnabled)
 
     fun launchBiometricPrompt() {
@@ -250,41 +246,7 @@ fun PermissionOnboardingScreen(
 
                 HorizontalDivider(color = Border)
 
-                // 4. SMS
-                PermissionSetupItem(
-                    icon = Icons.Default.Comment,
-                    title = "SMS Backup Alerts",
-                    description = "Enables emergency coordinates sending even when network data is offline.",
-                    isGranted = smsGranted,
-                    statusText = if (smsGranted) "AUTHORIZED" else "REQUIRED",
-                    onAction = {
-                        permissionViewModel.checkAndRequestPermission(AppPermission.SMS, activity, bypassRationale = true) { }
-                    },
-                    onInfoClick = {
-                        permissionViewModel.showRationaleDialog(AppPermission.SMS)
-                    }
-                )
-
-                HorizontalDivider(color = Border)
-
-                // 5. Phone
-                PermissionSetupItem(
-                    icon = Icons.Default.Phone,
-                    title = "Emergency Dialing",
-                    description = "Allows calling responders directly and triggers reassuring simulated calls.",
-                    isGranted = phoneGranted,
-                    statusText = if (phoneGranted) "AUTHORIZED" else "REQUIRED",
-                    onAction = {
-                        permissionViewModel.checkAndRequestPermission(AppPermission.Phone, activity, bypassRationale = true) { }
-                    },
-                    onInfoClick = {
-                        permissionViewModel.showRationaleDialog(AppPermission.Phone)
-                    }
-                )
-
-                HorizontalDivider(color = Border)
-
-                // 6. Camera
+                // 4. Camera
                 PermissionSetupItem(
                     icon = Icons.Default.CameraAlt,
                     title = "Camera Access",
@@ -301,7 +263,7 @@ fun PermissionOnboardingScreen(
 
                 HorizontalDivider(color = Border)
 
-                // 7. Microphone
+                // 5. Microphone
                 PermissionSetupItem(
                     icon = Icons.Default.Mic,
                     title = "Microphone Access",
@@ -318,7 +280,7 @@ fun PermissionOnboardingScreen(
 
                 HorizontalDivider(color = Border)
 
-                // 8. Biometrics
+                // 6. Biometrics
                 PermissionSetupItem(
                     icon = Icons.Default.Fingerprint,
                     title = "Biometric Security Lock",

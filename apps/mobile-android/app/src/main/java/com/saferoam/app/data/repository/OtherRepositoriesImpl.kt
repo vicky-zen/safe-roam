@@ -11,7 +11,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 // ── UTILITY CLASS FOR API WRAPPERS ────────────────────────────
-import android.util.Log
 abstract class BaseRepository(private val json: Json) {
     protected suspend fun <T> safeApiCall(call: suspend () -> T): Result<T> {
         return try {

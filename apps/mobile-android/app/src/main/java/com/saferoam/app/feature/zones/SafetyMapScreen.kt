@@ -91,25 +91,35 @@ fun SafetyMapScreen(
                 .border(1.dp, Border, RoundedCornerShape(16.dp))
                 .clip(RoundedCornerShape(16.dp))
         ) {
-            val cameraPositionState = rememberCameraPositionState {
-                position = CameraPosition.fromLatLngZoom(LatLng(12.9716, 77.5946), 13f)
-            }
             val zones = (uiState as? ZonesUiState.Success)?.zones ?: emptyList()
+            val mappedZones = zones.mapNotNull { zone ->
+                val lat = zone.lat.toDoubleOrNull()
+                val lng = zone.lng.toDoubleOrNull()
+                if (lat == null || lng == null) null else Triple(zone, lat, lng)
+            }
 
             if (LocalInspectionMode.current) {
                 Box(modifier = Modifier.fillMaxSize().background(Color(0xFFE5E2DA)), contentAlignment = Alignment.Center) {
                     com.saferoam.app.core.ui.SafeRoamMap()
                 }
+            } else if (mappedZones.isEmpty()) {
+                Text(
+                    text = if (uiState is ZonesUiState.Error) "Hazard map unavailable. ${(uiState as ZonesUiState.Error).message}" else "No mapped hazard coordinates are available.",
+                    color = TextMuted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.align(Alignment.Center).padding(24.dp)
+                )
             } else {
+                val cameraPositionState = rememberCameraPositionState {
+                    position = CameraPosition.fromLatLngZoom(LatLng(mappedZones.first().second, mappedZones.first().third), 13f)
+                }
                 GoogleMap(
                     modifier = Modifier.fillMaxSize(),
                     cameraPositionState = cameraPositionState,
                     uiSettings = MapUiSettings(zoomControlsEnabled = false)
                 ) {
                     // Add markers for all reported unsafe zones
-                    zones.forEach { zone ->
-                        val latVal = zone.lat.toDoubleOrNull() ?: 12.9716
-                        val lngVal = zone.lng.toDoubleOrNull() ?: 77.5946
+                    mappedZones.forEach { (zone, latVal, lngVal) ->
                         
                         Marker(
                             state = MarkerState(position = LatLng(latVal, lngVal)),
@@ -141,7 +151,7 @@ fun SafetyMapScreen(
         when (val state = uiState) {
             is ZonesUiState.Loading -> LoadingView()
             is ZonesUiState.Error -> {
-                ZonesList(zones = emptyList())
+                Text(text = state.message, color = SafeRed, textAlign = TextAlign.Center)
             }
             is ZonesUiState.Success -> {
                 if (state.zones.isEmpty()) {

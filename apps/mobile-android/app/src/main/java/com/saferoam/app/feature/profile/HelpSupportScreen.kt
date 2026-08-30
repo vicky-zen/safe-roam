@@ -1,6 +1,7 @@
 package com.saferoam.app.feature.profile
 
-import android.widget.Toast
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,7 +37,7 @@ fun HelpSupportScreen(
     val faqs = listOf(
         "How does passive monitoring work?" to "Once you start a journey, SafeRoam runs in the background and sends secure location pings to our servers. If our Spring Boot anomaly detection engine detects a route deviation, unexpected stop, or silent loss of signal, we automatically initiate the escalation alert waterfall to your contacts.",
         "What is the Coercion Duress feature?" to "If you are forced by an attacker to unlock your phone and prove that the app is inactive, type your pre-configured duress password during login. SafeRoam will log in normally, looking completely quiet, while silently sending an FCM notification with your coordinates to all contacts.",
-        "Will this drain my battery?" to "SafeRoam is designed for efficiency. If your battery level drops to low thresholds, we automatically throttle the background location ping frequency (e.g. from 30s to 90s) to conserve power while sending battery state warnings to your priority contacts.",
+        "Will this drain my battery?" to "Active journeys use high-accuracy location and can increase battery use. SafeRoam warns you locally at 15% and 8%; connect power to keep 30-second monitoring reliable.",
         "How are emergency contacts notified?" to "Alert notifications are pushed using a multi-channel pipeline including FCM Push, Twilio SMS fallback, and email alerts. If Level 1 contacts do not acknowledge the warning within 4 minutes, the system autonomously escalates up the prioritised ranks."
     )
 
@@ -85,13 +86,13 @@ fun HelpSupportScreen(
                     )
                     Spacer(modifier = Modifier.height(spacing.Space16))
                     Button(
-                        onClick = { Toast.makeText(context, "Simulating Emergency Call Dispatch...", Toast.LENGTH_LONG).show() },
+                        onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))) },
                         colors = ButtonDefaults.buttonColors(containerColor = SafeRed),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(imageVector = Icons.Default.Call, contentDescription = null, tint = TextPrimary)
                         Spacer(modifier = Modifier.width(spacing.Space8))
-                        Text("SIMULATE EMERGENCY DISPATCH", color = TextPrimary, fontWeight = FontWeight.Bold)
+                        Text("DIAL 112", color = TextPrimary, fontWeight = FontWeight.Bold)
                     }
                 }
             }

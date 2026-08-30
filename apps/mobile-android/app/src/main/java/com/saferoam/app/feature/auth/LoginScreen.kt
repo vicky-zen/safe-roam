@@ -158,7 +158,7 @@ fun LoginScreen(
                         phoneError = null
                     },
                     label = "MOBILE NUMBER",
-                    placeholder = "+1 (555) 000-0000",
+                    placeholder = "+91 98765 43210",
                     error = phoneError,
                     leadingIcon = {
                         Icon(

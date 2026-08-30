@@ -94,7 +94,7 @@ fun JourneyDetailsScreen(
             ) {
                 val cameraPositionState = rememberCameraPositionState {
                     position = CameraPosition.fromLatLngZoom(
-                        uiState.routePoints.firstOrNull() ?: LatLng(40.7580, -73.9855), 14f
+                        uiState.routePoints.firstOrNull() ?: LatLng(0.0, 0.0), 14f
                     )
                 }
 
@@ -104,6 +104,10 @@ fun JourneyDetailsScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         com.saferoam.app.core.ui.SafeRoamMap()
+                    }
+                } else if (uiState.routePoints.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize().background(Color(0xFFE5E2DA)), contentAlignment = Alignment.Center) {
+                        Text("No route coordinates were recorded for this journey.", color = Color.DarkGray)
                     }
                 } else {
                     GoogleMap(

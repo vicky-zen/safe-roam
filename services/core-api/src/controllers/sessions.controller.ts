@@ -549,6 +549,30 @@ export async function getActiveSession(
   } catch (err) { next(err); }
 }
 
+// Re-issue a tracking token for an owned active journey. The raw token is
+// returned once; only its hash is retained, invalidating any previous link.
+export async function createSessionTrackingToken(
+  req: TypedRequest<SessionIdParams, SuccessResponse<{ shareToken: string }>, Record<never, never>, EmptyQuery>,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const userId = requireUserId(req);
+    const session = await requireOwnedSession(req.params.id, userId);
+    if (session.status !== 'active' && session.status !== 'sos') {
+      next(makeHttpError(409, 'Tracking links are available only for an active journey.'));
+      return;
+    }
+
+    const shareToken = crypto.randomBytes(32).toString('hex');
+    session.shareToken = null;
+    session.shareTokenHash = hashOpaqueToken(shareToken);
+    await AppDataSource.getRepository(TravelSession).save(session);
+
+    res.json({ success: true, status: 200, data: { shareToken } });
+  } catch (err) { next(err); }
+}
+
 // ══════════════════════════════════════════════════════════════
 // GET /api/sessions/active/emergency
 // ══════════════════════════════════════════════════════════════

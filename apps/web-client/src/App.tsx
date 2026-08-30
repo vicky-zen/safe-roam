@@ -68,6 +68,7 @@ function AuthenticatedApp() {
   const [pendingSos, setPendingSos] = useState<number | null>(null); const [fakeCall, setFakeCall] = useState(false);
   const [shareToken, setShareToken] = useState<string | null>(null);
   const worker = useRef<Worker | null>(null); const spikes = useRef<number[]>([]);
+  const shakeListener = useRef<((event: DeviceMotionEvent) => void) | null>(null);
 
   const loadSession = useCallback(async () => {
     try { setActive(await api<Session | null>('/sessions/active')); } catch (reason) { if (!(reason instanceof ApiError && reason.status === 401)) setError(message(reason)); }
@@ -138,13 +139,17 @@ function AuthenticatedApp() {
   }
   function scheduleShakeSos() { if (pendingSos) return; const timeout = window.setTimeout(() => { setPendingSos(null); void triggerSos('shake'); }, 2_000); setPendingSos(timeout); }
   async function enableShake() {
+    if (shakeListener.current) { setNotice('Shake SOS is already armed.'); return; }
     const Motion = DeviceMotionEvent as typeof DeviceMotionEvent & { requestPermission?: () => Promise<'granted' | 'denied'> };
     if (Motion.requestPermission && await Motion.requestPermission() !== 'granted') { setNotice('Motion permission was not granted.'); return; }
-    addEventListener('devicemotion', (event) => {
+    const listener = (event: DeviceMotionEvent) => {
       const a = event.accelerationIncludingGravity; const magnitude = Math.hypot(a?.x ?? 0, a?.y ?? 0, a?.z ?? 0);
       if (magnitude > 25) { const now = Date.now(); spikes.current = [...spikes.current.filter((time) => now - time <= 1_500), now]; if (spikes.current.length >= 3) { spikes.current = []; scheduleShakeSos(); } }
-    }); setNotice('Shake SOS armed: three strong movements in 1.5 seconds.');
+    };
+    shakeListener.current = listener; addEventListener('devicemotion', listener);
+    setNotice('Shake SOS armed: three strong movements in 1.5 seconds.');
   }
+  useEffect(() => () => { if (shakeListener.current) removeEventListener('devicemotion', shakeListener.current); }, []);
 
   if (booting) return <div className="splash"><div className="mark">SR</div><p>Opening your secure space…</p></div>;
   if (!user) return <Auth onReady={() => void bootstrap()} />;
@@ -161,7 +166,7 @@ function AuthenticatedApp() {
       {view === 'checkins' && <Checkins />}
       {view === 'zones' && <UnsafeZones setNotice={setNotice} />}
       {view === 'alerts' && <Alerts />}
-      {view === 'tools' && <Tools active={active} shareToken={shareToken} enableShake={enableShake} setFakeCall={setFakeCall} setNotice={setNotice} />}
+      {view === 'tools' && <Tools active={active} shareToken={shareToken} setShareToken={setShareToken} enableShake={enableShake} setFakeCall={setFakeCall} setNotice={setNotice} />}
       {view === 'settings' && <Settings user={user} setNotice={setNotice} onLogout={async () => { const { disablePushNotifications } = await import('./lib/push'); await disablePushNotifications().catch(() => undefined); await logout(); setUser(null); }} />}
     </main>
     {fakeCall && <div className="call-screen"><p>Incoming call</p><h2>Home</h2><div><button className="decline" onClick={() => setFakeCall(false)}>✕</button><button className="accept" onClick={() => setFakeCall(false)}>●</button></div></div>}
@@ -276,9 +281,11 @@ function UnsafeZones({ setNotice }: { setNotice: (value: string) => void }) {
   </form></div>;
 }
 
-function Alerts() { const resource = useResource<Alert[]>('/alerts', []); return <section className="list">{resource.loading ? <p>Loading alerts…</p> : resource.data.length ? resource.data.map((alert) => <article key={alert.id}><span className={`tag ${alert.severity}`}>{alert.severity}</span><h3>{alert.alertType.replace(/_/g, ' ')}</h3><p>{new Date(alert.createdAt).toLocaleString()} · {alert.status}</p></article>) : <Empty title="All clear" detail="No safety alerts have been recorded." />}</section>; }
-function Tools({ active, shareToken, enableShake, setFakeCall, setNotice }: { active: Session | null; shareToken: string | null; enableShake: () => Promise<void>; setFakeCall: (v: boolean) => void; setNotice: (v: string) => void }) {
+function Alerts() { const resource = useResource<Alert[]>('/alerts', []); return <section className="list">{resource.loading ? <p>Loading alerts…</p> : resource.error ? <p className="error" role="alert">{resource.error}</p> : resource.data.length ? resource.data.map((alert) => <article key={alert.id}><span className={`tag ${alert.severity}`}>{alert.severity}</span><h3>{alert.alertType.replace(/_/g, ' ')}</h3><p>{new Date(alert.createdAt).toLocaleString()} · {alert.status}</p></article>) : <Empty title="All clear" detail="No safety alerts have been recorded." />}</section>; }
+function Tools({ active, shareToken, setShareToken, enableShake, setFakeCall, setNotice }: { active: Session | null; shareToken: string | null; setShareToken: (token: string) => void; enableShake: () => Promise<void>; setFakeCall: (v: boolean) => void; setNotice: (v: string) => void }) {
   const [evidence, setEvidence] = useState(''); const [callDelay, setCallDelay] = useState(10);
+  const [evidenceBusy, setEvidenceBusy] = useState(false); const [recording, setRecording] = useState(false);
+  const recorderRef = useRef<MediaRecorder | null>(null); const recordingStreamRef = useRef<MediaStream | null>(null); const recordingLimitRef = useRef<number | null>(null);
   const evidenceEntries = useResource<Evidence[]>('/evidence', []);
   async function saveEvidence() { if (!evidence.trim()) return; await api('/evidence', { method: 'POST', body: JSON.stringify({ type: 'text', title: 'Safety note', content: evidence, sessionId: active?.sessionId ?? null }) }); setEvidence(''); await evidenceEntries.reload(); setNotice('Encrypted evidence note saved.'); }
   async function exportEvidence() {
@@ -295,9 +302,55 @@ function Tools({ active, shareToken, enableShake, setFakeCall, setNotice }: { ac
     }
     pdf.save(`saferoam-evidence-${new Date().toISOString().slice(0, 10)}.pdf`);
   }
+  async function persistMedia(file: File, type: 'photo' | 'audio', title: string) {
+    setEvidenceBusy(true);
+    try {
+      const form = new FormData(); form.append('file', file);
+      const uploaded = await api<{ uploadToken: string; expiresAt: string; fileSizeBytes: number; mimeType: string }>('/evidence/upload', { method: 'POST', body: form });
+      await api('/evidence', { method: 'POST', body: JSON.stringify({ type, title, sessionId: active?.sessionId ?? null, uploadToken: uploaded.uploadToken }) });
+      await evidenceEntries.reload(); setNotice(`Encrypted ${type} evidence saved.`);
+    } catch (reason) { setNotice(message(reason)); } finally { setEvidenceBusy(false); }
+  }
+  async function addPhoto(file: File | undefined) { if (file) await persistMedia(file, 'photo', 'Safety photo'); }
+  async function startAudio() {
+    if (!navigator.mediaDevices?.getUserMedia || !('MediaRecorder' in window)) { setNotice('Audio recording is not supported in this browser.'); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true }); recordingStreamRef.current = stream;
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '';
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined); const chunks: BlobPart[] = [];
+      recorder.ondataavailable = (event) => { if (event.data.size > 0) chunks.push(event.data); };
+      recorder.onstop = () => {
+        recordingStreamRef.current?.getTracks().forEach((track) => track.stop()); recordingStreamRef.current = null; setRecording(false);
+        if (recordingLimitRef.current) clearTimeout(recordingLimitRef.current); recordingLimitRef.current = null;
+        if (chunks.length > 0) { const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }); void persistMedia(new File([blob], `saferoam-audio-${Date.now()}.${blob.type.includes('mp4') ? 'm4a' : 'webm'}`, { type: blob.type }), 'audio', 'Foreground audio evidence'); }
+      };
+      recorderRef.current = recorder; recorder.start(1_000); setRecording(true);
+      recordingLimitRef.current = window.setTimeout(() => recorder.state === 'recording' && recorder.stop(), 120_000);
+      setNotice('Audio evidence recording started. It stops if this page leaves the foreground and is limited to two minutes.');
+    } catch (reason) { setNotice(message(reason)); }
+  }
+  function stopAudio() { if (recorderRef.current?.state === 'recording') recorderRef.current.stop(); }
+  useEffect(() => {
+    const stopWhenHidden = () => { if (document.hidden) stopAudio(); };
+    document.addEventListener('visibilitychange', stopWhenHidden);
+    return () => { document.removeEventListener('visibilitychange', stopWhenHidden); stopAudio(); recordingStreamRef.current?.getTracks().forEach((track) => track.stop()); };
+  }, []);
   function scheduleCall() { setNotice(`Fake call scheduled in ${callDelay} seconds.`); setTimeout(() => setFakeCall(true), callDelay * 1_000); }
-  const shareUrl = shareToken ? `${location.origin}/track/${shareToken}` : location.origin;
-  return <div className="tool-grid"><article><span className="tool-icon">≈</span><h3>Shake SOS</h3><p>Three acceleration spikes over 25 m/s² within 1.5 seconds. A two-second cancellation window prevents mistakes.</p><button onClick={() => void enableShake()}>Enable from this gesture</button></article><article><span className="tool-icon">☎</span><h3>Fake call</h3><p>Create a discreet reason to step away. This stays on your device.</p><select value={callDelay} onChange={(e) => setCallDelay(Number(e.target.value))}><option value={5}>In 5 seconds</option><option value={10}>In 10 seconds</option><option value={30}>In 30 seconds</option></select><button onClick={scheduleCall}>Schedule fake call</button></article><article className="wide"><span className="tool-icon">□</span><h3>Private evidence note</h3><p>Text is encrypted with AES-256-GCM before durable storage.</p><textarea value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder="Record dates, details, vehicle information, or anything you may need later." /><div className="row"><button onClick={() => void saveEvidence()}>Save encrypted note</button><button onClick={() => void exportEvidence()}>Export PDF on this device</button></div></article><article><span className="tool-icon">↗</span><h3>Share journey</h3><p>{shareToken ? 'This one-session link expires as soon as the journey ends.' : 'Start a journey to create a live one-session link.'}</p><button disabled={!shareToken} onClick={() => void navigator.share?.({ title: 'SafeRoam journey', text: 'Follow my active SafeRoam journey.', url: shareUrl })}>Open Web Share</button></article></div>;
+  async function shareJourney() {
+    if (!active) return;
+    try {
+      let token = shareToken;
+      if (!token) {
+        const created = await api<{ shareToken: string }>(`/sessions/${active.sessionId}/tracking-token`, { method: 'POST' });
+        token = created.shareToken; setShareToken(token);
+      }
+      const shareUrl = `${location.origin}/track/${token}`;
+      if (navigator.share) await navigator.share({ title: 'SafeRoam journey', text: 'Follow my active SafeRoam journey.', url: shareUrl });
+      else if (navigator.clipboard) { await navigator.clipboard.writeText(shareUrl); setNotice('Journey link copied.'); }
+      else setNotice(`Journey link: ${shareUrl}`);
+    } catch (reason) { if ((reason as DOMException)?.name !== 'AbortError') setNotice(message(reason)); }
+  }
+  return <div className="tool-grid"><article><span className="tool-icon">≈</span><h3>Shake SOS</h3><p>Three acceleration spikes over 25 m/s² within 1.5 seconds. A two-second cancellation window prevents mistakes.</p><button onClick={() => void enableShake()}>Enable from this gesture</button></article><article><span className="tool-icon">☎</span><h3>Fake call</h3><p>Create a discreet reason to step away. This stays on your device.</p><select value={callDelay} onChange={(e) => setCallDelay(Number(e.target.value))}><option value={5}>In 5 seconds</option><option value={10}>In 10 seconds</option><option value={30}>In 30 seconds</option></select><button onClick={scheduleCall}>Schedule fake call</button></article><article className="wide"><span className="tool-icon">□</span><h3>Private evidence</h3><p>Text and media are encrypted with AES-256-GCM before durable storage.</p><textarea value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder="Record dates, details, vehicle information, or anything you may need later." /><div className="row"><button disabled={evidenceBusy} onClick={() => void saveEvidence()}>Save encrypted note</button><label className="button-file">Add photo<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={evidenceBusy} onChange={(event) => { void addPhoto(event.target.files?.[0]); event.target.value = ''; }} /></label><button disabled={evidenceBusy} onClick={recording ? stopAudio : () => void startAudio()}>{recording ? 'Stop audio recording' : 'Record foreground audio'}</button><button onClick={() => void exportEvidence()}>Export PDF on this device</button></div></article><article><span className="tool-icon">↗</span><h3>Share journey</h3><p>{active ? 'This one-session link expires as soon as the journey ends.' : 'Start a journey to create a live one-session link.'}</p><button disabled={!active} onClick={() => void shareJourney()}>{typeof navigator.share === 'function' ? 'Open Web Share' : 'Copy journey link'}</button></article></div>;
 }
 
 function PublicTracking({ token }: { token: string }) {

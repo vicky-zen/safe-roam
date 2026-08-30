@@ -1,6 +1,5 @@
 package com.saferoam.app.data.repository
 
-import android.util.Log
 import com.saferoam.app.core.datastore.SessionManager
 import com.saferoam.app.core.utils.DeviceInfoProvider
 import com.saferoam.app.data.remote.SafeRoamApi
@@ -29,7 +28,7 @@ class AuthRepositoryImpl @Inject constructor(
         termsAccepted: Boolean,
         privacyAccepted: Boolean
     ): Result<RegisterRequest> {
-        val fcmToken = deviceInfo.getFcmToken() ?: return Result.failure(Exception("Missing mandatory field: fcm_token"))
+        val fcmToken = deviceInfo.getFcmToken()
         val deviceId = deviceInfo.getDeviceId()
         val platform = deviceInfo.getPlatform()
         val appVersion = deviceInfo.getAppVersion()
@@ -87,7 +86,7 @@ class AuthRepositoryImpl @Inject constructor(
     }
 
     private suspend fun buildAndValidateLoginRequest(email: String, password: String): Result<LoginRequest> {
-        val fcmToken = deviceInfo.getFcmToken() ?: return Result.failure(Exception("Missing mandatory field: fcm_token"))
+        val fcmToken = deviceInfo.getFcmToken()
         val deviceId = deviceInfo.getDeviceId()
         val platform = deviceInfo.getPlatform()
         val appVersion = deviceInfo.getAppVersion()

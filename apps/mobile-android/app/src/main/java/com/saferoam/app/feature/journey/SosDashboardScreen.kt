@@ -2,7 +2,11 @@ package com.saferoam.app.feature.journey
 
 import com.saferoam.app.core.ui.AppLayout
 
+import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.VibrationEffect
@@ -34,6 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saferoam.app.core.ui.PrimaryButton
 import com.saferoam.app.theme.*
+import androidx.core.content.ContextCompat
+import com.google.android.gms.location.LocationServices
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.delay
 import timber.log.Timber
 
@@ -45,33 +52,44 @@ fun SosDashboardScreen(
 ) {
     var activeSessionId by remember { mutableStateOf(sessionId) }
     var isInitializingSession by remember { mutableStateOf(sessionId == null) }
+    var initializationError by remember { mutableStateOf<String?>(null) }
     var countdown by remember { mutableStateOf(5) }
     var isSosActive by remember { mutableStateOf(false) }
     val currentSession by viewModel.currentSessionDetails.collectAsState()
     val context = LocalContext.current
 
     LaunchedEffect(Unit) {
-        if (activeSessionId == null) {
-            viewModel.startJourney(
-                originLat = 12.9716,
-                originLng = 77.5946,
-                originAddress = "Quick SOS Start",
-                destLat = 12.9716,
-                destLng = 77.5946,
-                destAddress = "Emergency Station",
-                transportMode = "walk",
-                onStarted = { newId ->
-                    activeSessionId = newId
-                    isInitializingSession = false
-                }
-            )
+        activeSessionId?.let { viewModel.loadJourneyDetails(it); isInitializingSession = false; return@LaunchedEffect }
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            initializationError = "Precise location permission is required to start an SOS outside an active journey."
+            isInitializingSession = false
+            return@LaunchedEffect
         }
+        val location = runCatching { LocationServices.getFusedLocationProviderClient(context).lastLocation.await() }.getOrNull()
+        if (location == null) {
+            initializationError = "A current device location could not be obtained. Turn on GPS and retry, or dial 112."
+            isInitializingSession = false
+            return@LaunchedEffect
+        }
+        viewModel.startJourney(
+            originLat = location.latitude,
+            originLng = location.longitude,
+            originAddress = "Current SOS location",
+            destLat = location.latitude,
+            destLng = location.longitude,
+            destAddress = "Current SOS location",
+            transportMode = "walk",
+            onStarted = { newId ->
+                activeSessionId = newId
+                viewModel.loadJourneyDetails(newId)
+                isInitializingSession = false
+            }
+        )
     }
 
-    // Coordinates fallback
-    val lat = currentSession?.route?.originLat ?: "12.9716"
-    val lng = currentSession?.route?.originLng ?: "77.5946"
-    val coordinates = "Lat: $lat, Lng: $lng"
+    val lat = currentSession?.route?.originLat
+    val lng = currentSession?.route?.originLng
+    val coordinates = if (lat != null && lng != null) "Lat: $lat, Lng: $lng" else "awaiting first location ping"
 
     // Countdown Timer
     LaunchedEffect(key1 = isSosActive, key2 = activeSessionId) {
@@ -178,7 +196,17 @@ fun SosDashboardScreen(
         )
     }
 
-    if (isInitializingSession || activeSessionId == null) {
+    if (initializationError != null) {
+        Box(modifier = Modifier.fillMaxSize().background(Background), contentAlignment = Alignment.Center) {
+            Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(initializationError!!, color = SafeRed, textAlign = TextAlign.Center)
+                Button(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))) }, colors = ButtonDefaults.buttonColors(containerColor = SafeRed)) {
+                    Text("DIAL 112")
+                }
+                TextButton(onClick = onNavigateBack) { Text("Go back") }
+            }
+        }
+    } else if (isInitializingSession || activeSessionId == null) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -370,9 +398,9 @@ fun SosDashboardScreen(
                                         letterSpacing = 1.sp
                                     )
                                 )
-                                TimelineLog(time = "Just Now", log = "Live GPS coordinates broadcast link generated")
-                                TimelineLog(time = "Just Now", log = "Silent distress SMS sent to priority contacts")
-                                TimelineLog(time = "Countdown Start", log = "Emergency session initialized successfully")
+                                TimelineLog(time = "Now", log = "Encrypted journey location is available to the alert pipeline")
+                                TimelineLog(time = "Now", log = "Contact deliveries are queued durably; status is recorded server-side")
+                                TimelineLog(time = "Countdown Start", log = "SOS escalation requested")
                             }
                         }
                     }

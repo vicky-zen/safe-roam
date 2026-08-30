@@ -44,7 +44,7 @@ class AuthViewModelTest {
     @Test
     fun testLoginSuccess() = runTest(testDispatcher) {
         val testUser = UserProfile("1", "test@test.com", "Tester")
-        mockRepository.loginResult = Result.success(LoginResponseData("accessToken", 3600, testUser))
+        mockRepository.loginResult = Result.success(LoginResponseData(3600, testUser))
 
         viewModel = AuthViewModel(mockRepository, loginUseCase, registerUseCase, fakeSessionManager)
         
@@ -78,18 +78,16 @@ class AuthViewModelTest {
 
     // ── FAKE SESSION MANAGER ──────────────────────────────────────
     private class FakeSessionManager : SessionManager {
-        override var accessToken: String? = null
-        override var refreshToken: String? = null
         override var userId: String? = null
         override var userName: String? = null
         override var userEmail: String? = null
         override var onboardingComplete: Boolean = false
         override var duressEnabled: Boolean = false
         override var activeTripId: String? = null
+        override var batteryOptimization: Boolean = false
+        override var smsFallbackEnabled: Boolean = true
 
         override fun clearSession() {
-            accessToken = null
-            refreshToken = null
             userId = null
             userName = null
             userEmail = null

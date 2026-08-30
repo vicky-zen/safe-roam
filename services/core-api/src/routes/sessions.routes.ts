@@ -31,6 +31,7 @@ import {
   statusPublicTracking,
   exchangePublicTrackingGrant,
   batchPingSession,
+  createSessionTrackingToken,
 } from '../controllers/sessions.controller.js';
 
 const router: IRouter = Router();
@@ -52,6 +53,7 @@ router.get('/:id/details',        getSessionDetails);
 router.get('/:id/summary',        getSessionSummary);
 router.delete('/:id',             deleteSession);
 router.post('/:id/snooze',        snoozeSession);
+router.post('/:id/tracking-token', createSessionTrackingToken);
 router.post('/:id/ping',          pingSession);
 router.post('/:id/pings/batch',   batchPingSession);
 router.post('/:id/end',           endSession);

@@ -127,25 +127,20 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch {
                 try {
                     val fusedLocationClient = com.google.android.gms.location.LocationServices.getFusedLocationProviderClient(this@MainActivity)
-                    var currentLat = 0.0
-                    var currentLng = 0.0
-                    try {
-                        val loc = fusedLocationClient.lastLocation.await()
-                        if (loc != null) {
-                            currentLat = loc.latitude
-                            currentLng = loc.longitude
-                        }
-                    } catch (e: Exception) {
-                        Timber.w(e, "Could not fetch last location for hardware SOS")
+                    val loc = runCatching { fusedLocationClient.lastLocation.await() }.getOrNull()
+                    if (loc == null) {
+                        Timber.w("Could not fetch a location for hardware SOS")
+                        runOnUiThread { startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:112"))) }
+                        return@launch
                     }
 
                     val result = sessionRepository.startSession(
-                        originLat = currentLat,
-                        originLng = currentLng,
-                        originAddress = "Hardware SOS Trigger",
-                        destLat = currentLat,
-                        destLng = currentLng,
-                        destAddress = "Emergency Signal",
+                        originLat = loc.latitude,
+                        originLng = loc.longitude,
+                        originAddress = "Current SOS location",
+                        destLat = loc.latitude,
+                        destLng = loc.longitude,
+                        destAddress = "Current SOS location",
                         transportMode = "walk"
                     )
                     result.onSuccess { session ->
@@ -539,20 +534,29 @@ fun AppNavigation(
                 navArgument("originAddress") { type = NavType.StringType },
                 navArgument("destAddress") { type = NavType.StringType },
                 navArgument("transportMode") { type = NavType.StringType },
-                navArgument("originLat") { type = NavType.StringType; defaultValue = "12.9716" },
-                navArgument("originLng") { type = NavType.StringType; defaultValue = "77.5946" },
-                navArgument("destLat") { type = NavType.StringType; defaultValue = "12.9250" },
-                navArgument("destLng") { type = NavType.StringType; defaultValue = "77.5896" }
+                navArgument("originLat") { type = NavType.StringType },
+                navArgument("originLng") { type = NavType.StringType },
+                navArgument("destLat") { type = NavType.StringType },
+                navArgument("destLng") { type = NavType.StringType }
             )
         ) { backStackEntry ->
             val viewModel = hiltViewModel<JourneyViewModel>()
             val originAddress = backStackEntry.arguments?.getString("originAddress") ?: "Current Location"
             val destAddress = backStackEntry.arguments?.getString("destAddress") ?: "Destination"
             val transportMode = backStackEntry.arguments?.getString("transportMode") ?: "walking"
-            val originLat = backStackEntry.arguments?.getString("originLat")?.toDoubleOrNull() ?: 12.9716
-            val originLng = backStackEntry.arguments?.getString("originLng")?.toDoubleOrNull() ?: 77.5946
-            val destLat = backStackEntry.arguments?.getString("destLat")?.toDoubleOrNull() ?: 12.9250
-            val destLng = backStackEntry.arguments?.getString("destLng")?.toDoubleOrNull() ?: 77.5896
+            val originLat = backStackEntry.arguments?.getString("originLat")?.toDoubleOrNull()
+            val originLng = backStackEntry.arguments?.getString("originLng")?.toDoubleOrNull()
+            val destLat = backStackEntry.arguments?.getString("destLat")?.toDoubleOrNull()
+            val destLng = backStackEntry.arguments?.getString("destLng")?.toDoubleOrNull()
+            if (originLat == null || originLng == null || destLat == null || destLng == null) {
+                androidx.compose.foundation.layout.Box(
+                    modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+                    contentAlignment = androidx.compose.ui.Alignment.Center
+                ) {
+                    androidx.compose.material3.Text("Journey coordinates are invalid. Return and select the route again.")
+                }
+                return@composable
+            }
 
             androidx.compose.runtime.LaunchedEffect(originLat, originLng, destLat, destLng) {
                 viewModel.fetchRouteDetails(originLat, originLng, destLat, destLng)
@@ -569,8 +573,8 @@ fun AppNavigation(
                 originLocation = com.google.android.gms.maps.model.LatLng(originLat, originLng),
                 destinationLocation = com.google.android.gms.maps.model.LatLng(destLat, destLng),
                 polylinePoints = polylinePoints,
-                estimatedTime = "${((routeGeo?.expectedDurationS ?: 900) / 60)} min",
-                distance = "${String.format(java.util.Locale.US, "%.1f", (routeGeo?.distanceMeters ?: 1200) / 1000.0)} km"
+                estimatedTime = routeGeo?.expectedDurationS?.let { "${it / 60} min" } ?: "Calculating…",
+                distance = routeGeo?.distanceMeters?.let { "${String.format(java.util.Locale.US, "%.1f", it / 1000.0)} km" } ?: "Calculating…"
             )
 
             JourneyRoutePreviewScreen(
@@ -920,8 +924,17 @@ fun AppNavigation(
                 navArgument("lng") { type = NavType.StringType }
             )
         ) { backStackEntry ->
-            val lat = backStackEntry.arguments?.getString("lat")?.toDoubleOrNull() ?: 0.0
-            val lng = backStackEntry.arguments?.getString("lng")?.toDoubleOrNull() ?: 0.0
+            val lat = backStackEntry.arguments?.getString("lat")?.toDoubleOrNull()
+            val lng = backStackEntry.arguments?.getString("lng")?.toDoubleOrNull()
+            if (lat == null || lng == null) {
+                androidx.compose.foundation.layout.Box(
+                    modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+                    contentAlignment = androidx.compose.ui.Alignment.Center
+                ) {
+                    androidx.compose.material3.Text("Incident coordinates are invalid. Return to the safety map and try again.")
+                }
+                return@composable
+            }
             val zonesViewModel = hiltViewModel<ZonesViewModel>()
             ReportIncidentScreen(
                 viewModel = zonesViewModel,

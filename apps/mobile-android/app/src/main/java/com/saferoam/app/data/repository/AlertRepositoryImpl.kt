@@ -1,7 +1,6 @@
 package com.saferoam.app.data.repository
 
 import com.saferoam.app.data.remote.SafeRoamApi
-import android.util.Log
 import com.saferoam.app.data.remote.dto.*
 import com.saferoam.app.domain.repository.AlertRepository
 import javax.inject.Inject

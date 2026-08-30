@@ -56,7 +56,7 @@ fun LiveTrackingTrustedScreen(
     val context = LocalContext.current
     val cameraPositionState = rememberCameraPositionState {
         position = CameraPosition.fromLatLngZoom(
-            uiState.currentLocation ?: LatLng(40.7580, -73.9855), 14f
+            uiState.currentLocation ?: LatLng(0.0, 0.0), 14f
         )
     }
 
@@ -68,6 +68,10 @@ fun LiveTrackingTrustedScreen(
                 contentAlignment = Alignment.Center
             ) {
                 com.saferoam.app.core.ui.SafeRoamMap()
+            }
+        } else if (uiState.currentLocation == null) {
+            Box(modifier = Modifier.fillMaxSize().background(Color(0xFFE5E2DA)), contentAlignment = Alignment.Center) {
+                Text("Waiting for the traveller's first location ping.", color = Color.DarkGray)
             }
         } else {
             GoogleMap(

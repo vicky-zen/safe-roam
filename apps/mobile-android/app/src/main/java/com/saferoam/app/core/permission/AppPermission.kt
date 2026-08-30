@@ -65,18 +65,18 @@ sealed class AppPermission(
 
     object SMS : AppPermission(
         id = "SMS",
-        title = "SMS Backup Alerts",
-        description = "Sends offline distress coordinates via standard SMS text messaging.",
-        benefit = "Enables emergency alerts to reach your contacts even when mobile network data is completely offline.",
-        privacyExplanation = "We only send automated SMS alerts to your pre-authorized trusted contacts when SOS is explicitly triggered."
+        title = "Server-side SMS Alerts",
+        description = "Trusted-contact SMS is delivered by SafeRoam's server and requires no SMS permission on this device.",
+        benefit = "Contact delivery attempts remain durable and auditable without exposing your messages to the app.",
+        privacyExplanation = "SafeRoam never reads or sends SMS through your phone."
     )
 
     object Phone : AppPermission(
         id = "PHONE",
         title = "Emergency Dialing",
-        description = "Allows dialing local dispatch and emergency support lines directly.",
-        benefit = "Allows you to bridge directly to local emergency responders or simulate incoming reassurance calls.",
-        privacyExplanation = "The application only places calls when you explicitly tap call buttons or initiate fake calls."
+        description = "Opens the system dialer for a person-initiated emergency handoff.",
+        benefit = "You can review and place a 112 call yourself; SafeRoam never calls unattended.",
+        privacyExplanation = "No phone permission is requested. Fake calls are an on-device interface and do not place a real call."
     )
 
     object Biometric : AppPermission(

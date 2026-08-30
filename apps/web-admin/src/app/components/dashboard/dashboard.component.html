@@ -26,43 +26,9 @@
 
     <div class="stats-container">
 
-      @if (!isLoading()) {
-        <!-- System Status Bar -->
-        <div class="status-overview-row">
-          <div class="status-indicator-group">
-            <span class="status-label">Network Status:</span>
-            <div class="status-item">
-              <span class="sr-status-dot sr-status-dot--live"></span>
-              <span>API Gateway</span>
-            </div>
-            <div class="status-item">
-              <span class="sr-status-dot sr-status-dot--live"></span>
-              <span>Workers</span>
-            </div>
-            <div class="status-item">
-              <span class="sr-status-dot sr-status-dot--live"></span>
-              <span>Citadel DB</span>
-            </div>
-            <div class="status-item">
-              <span class="sr-status-dot sr-status-dot--live"></span>
-              <span>Triage Queue</span>
-            </div>
-          </div>
-        </div>
-      }
-
       <div class="date-picker-wrap">
-        <button [class.active]="dateRange() === '24h'" (click)="changeRange('24h')" type="button">24h</button>
-        <button [class.active]="dateRange() === '7d'" (click)="changeRange('7d')" type="button">7d</button>
-        <button [class.active]="dateRange() === '30d'" (click)="changeRange('30d')" type="button">30d</button>
-        <button [class.active]="dateRange() === 'custom'" (click)="changeRange('custom')" type="button">Custom</button>
-
-        <div class="filter-divider"></div>
-
-        <button class="export-btn" (click)="exportReport('pdf')" type="button" aria-label="Export PDF report">
-          <i class="pi pi-download"></i> PDF
-        </button>
-        <button class="export-btn" (click)="exportReport('excel')" type="button" aria-label="Export CSV report">
+        <span class="status-label">Live totals and seven-day registration trend</span>
+        <button class="export-btn" (click)="exportReport()" type="button" aria-label="Export CSV report">
           <i class="pi pi-file-excel"></i> CSV
         </button>
       </div>
@@ -125,23 +91,8 @@
       </div>
       <div class="pillar-value">{{ stats().totalUsers }}</div>
 
-      <div class="pillar-sparkline">
-        <svg class="sparkline-svg" viewBox="0 0 100 30" preserveAspectRatio="none">
-          <defs>
-            <linearGradient id="blue-gradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="var(--color-info)" />
-              <stop offset="100%" stop-color="transparent" />
-            </linearGradient>
-          </defs>
-          <path d="M 0 25 Q 15 20, 30 15 T 60 10 T 90 20 T 100 5" fill="none" stroke="var(--color-info)"
-            stroke-width="1.5" />
-          <path d="M 0 25 Q 15 20, 30 15 T 60 10 T 90 20 T 100 5 L 100 30 L 0 30 Z" fill="url(#blue-gradient)"
-            opacity="0.12" />
-        </svg>
-      </div>
-
       <div class="pillar-sub">
-        <span class="growth-label positive"><i class="pi pi-arrow-up-right"></i> {{ stats().growthRate }}%</span>
+        <span class="growth-label" [class.positive]="stats().growthRate >= 0" [class.negative]="stats().growthRate < 0">{{ stats().growthRate }}% vs yesterday</span>
         <span class="sub-text">Active: <strong>{{ stats().activeUsers }}</strong></span>
       </div>
     </div>
@@ -153,21 +104,6 @@
         <i class="pi pi-bell pillar-icon red"></i>
       </div>
       <div class="pillar-value" [class.red-txt]="stats().activeSos > 0">{{ stats().activeSos }}</div>
-
-      <div class="pillar-sparkline">
-        <svg class="sparkline-svg" viewBox="0 0 100 30" preserveAspectRatio="none">
-          <defs>
-            <linearGradient id="red-gradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="var(--color-danger)" />
-              <stop offset="100%" stop-color="transparent" />
-            </linearGradient>
-          </defs>
-          <path d="M 0 10 Q 15 15, 30 5 T 60 25 T 90 12 T 100 20" fill="none" stroke="var(--color-danger)"
-            stroke-width="1.5" />
-          <path d="M 0 10 Q 15 15, 30 5 T 60 25 T 90 12 T 100 20 L 100 30 L 0 30 Z" fill="url(#red-gradient)"
-            opacity="0.12" />
-        </svg>
-      </div>
 
       <div class="pillar-sub">
         <span class="sub-text">Open Incidents: <strong>{{ stats().openIncidents }}</strong></span>
@@ -182,21 +118,6 @@
       </div>
       <div class="pillar-value">{{ stats().apiTraffic | number }}</div>
 
-      <div class="pillar-sparkline">
-        <svg class="sparkline-svg" viewBox="0 0 100 30" preserveAspectRatio="none">
-          <defs>
-            <linearGradient id="green-gradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="var(--color-success)" />
-              <stop offset="100%" stop-color="transparent" />
-            </linearGradient>
-          </defs>
-          <path d="M 0 20 Q 20 10, 40 25 T 80 5 T 100 15" fill="none" stroke="var(--color-success)"
-            stroke-width="1.5" />
-          <path d="M 0 20 Q 20 10, 40 25 T 80 5 T 100 15 L 100 30 L 0 30 Z" fill="url(#green-gradient)"
-            opacity="0.12" />
-        </svg>
-      </div>
-
       <div class="pillar-sub">
         <span class="growth-label negative">{{ stats().errorRatePct }}% err</span>
         <span class="sub-text">Status: <strong>{{ stats().queueHealth }}</strong></span>
@@ -210,19 +131,6 @@
         <i class="pi pi-map pillar-icon orange"></i>
       </div>
       <div class="pillar-value">{{ stats().tripsToday }}</div>
-
-      <div class="pillar-sparkline">
-        <svg class="sparkline-svg" viewBox="0 0 100 30" preserveAspectRatio="none">
-          <defs>
-            <linearGradient id="orange-gradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="var(--color-risk-high)" />
-              <stop offset="100%" stop-color="transparent" />
-            </linearGradient>
-          </defs>
-          <path d="M 0 15 Q 25 25, 50 10 T 100 5" fill="none" stroke="var(--color-risk-high)" stroke-width="1.5" />
-          <path d="M 0 15 Q 25 25, 50 10 T 100 5 L 100 30 L 0 30 Z" fill="url(#orange-gradient)" opacity="0.12" />
-        </svg>
-      </div>
 
       <div class="pillar-sub">
         <span class="sub-text">High Risk Zones: <strong>{{ stats().highRiskAreaCount }}</strong></span>
@@ -254,7 +162,7 @@
       <div class="dashboard-card">
         <div class="card-header-row">
           <h3 class="card-title">Live Activity Log</h3>
-          <span class="sr-badge sr-badge-success sr-badge-dot">Live</span>
+          <span class="sr-badge sr-badge-success">Audited</span>
         </div>
         <div class="activity-log-list">
           @for (act of recentActivities(); track act.text) {
@@ -267,6 +175,9 @@
               <span class="activity-time">{{ act.time }}</span>
             </div>
           </div>
+          }
+          @if (recentActivities().length === 0) {
+            <div class="sr-empty-state"><p>No recent audited operator activity.</p></div>
           }
         </div>
       </div>

@@ -27,6 +27,7 @@ const ALLOWED_MIME_TYPES: Record<string, { ext: string; magicBytes: number[] }> 
   'audio/webm': { ext: '.webm', magicBytes: [0x1A, 0x45, 0xDF, 0xA3] },
   'audio/ogg': { ext: '.ogg', magicBytes: [0x4F, 0x67, 0x67, 0x53] },
   'audio/aac': { ext: '.aac', magicBytes: [0xFF, 0xF1] },
+  'audio/mp4': { ext: '.m4a', magicBytes: [0x66, 0x74, 0x79, 0x70] },
   // Video
   'video/mp4': { ext: '.mp4', magicBytes: [0x00, 0x00, 0x00] },
   'video/webm': { ext: '.webm', magicBytes: [0x1A, 0x45, 0xDF, 0xA3] },
@@ -56,7 +57,10 @@ const memoryStorage = multer.memoryStorage();
 /**
  * Validate magic bytes at the start of file buffer
  */
-function validateMagicBytes(buffer: Buffer, expectedBytes: number[]): boolean {
+function validateMagicBytes(buffer: Buffer, expectedBytes: number[], mimeType: string): boolean {
+  if (mimeType === 'audio/mp4' || mimeType === 'video/mp4' || mimeType === 'video/quicktime') {
+    return buffer.length >= 12 && buffer.subarray(4, 8).toString('ascii') === 'ftyp';
+  }
   if (buffer.length < expectedBytes.length) {
     return false;
   }
@@ -114,7 +118,7 @@ export async function processAndSaveFile(
 
   // Validate magic bytes
   const buffer = file.buffer;
-  if (!validateMagicBytes(buffer, mimeConfig.magicBytes)) {
+  if (!validateMagicBytes(buffer, mimeConfig.magicBytes, file.mimetype)) {
     throw new Error('File content does not match declared MIME type');
   }
 

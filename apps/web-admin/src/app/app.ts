@@ -237,7 +237,7 @@ export class App {
     },
     {
       icon: 'pi pi-download',
-      title: 'Download Global Telemetry Audit Dump',
+      title: 'Download Recent Audit Records',
       category: 'System',
       shortcut: 'D D',
       action: () => this.onExportCsv()
@@ -252,17 +252,17 @@ export class App {
   ]);
 
   onExportCsv(): void {
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify({ 
-      export: "saferoam_system_telemetry", 
-      timestamp: new Date().toISOString(),
-      version: "1.2.0"
-    }, null, 2));
-    const downloadAnchor = document.createElement('a');
-    downloadAnchor.setAttribute("href", dataStr);
-    downloadAnchor.setAttribute("download", `saferoam_system_export_${Date.now()}.json`);
-    document.body.appendChild(downloadAnchor);
-    downloadAnchor.click();
-    downloadAnchor.remove();
+    this.adminService.getAuditLogs({ page: 1, limit: 100 }).subscribe({
+      next: (response) => {
+        const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), records: response.data ?? [] }, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const downloadAnchor = document.createElement('a');
+        downloadAnchor.href = url;
+        downloadAnchor.download = `saferoam-audit-${new Date().toISOString().slice(0, 10)}.json`;
+        downloadAnchor.click();
+        URL.revokeObjectURL(url);
+      }
+    });
   }
 
   filteredCommands = computed(() => {

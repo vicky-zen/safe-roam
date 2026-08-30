@@ -836,7 +836,7 @@ export async function getSecurityEvents(_req: any, res: Response, next: NextFunc
         timestamp: e.createdAt,
         eventType,
         description,
-        ipAddress: e.ipAddress || '127.0.0.1',
+        ipAddress: e.ipAddress ?? null,
         userAgent: e.userAgent || 'System/Cron'
       };
     });
@@ -850,7 +850,7 @@ export async function getSecurityThreats(_req: any, res: Response, next: NextFun
   try {
     const fraudRepo = AppDataSource.getRepository(FraudCase);
     const threats = await fraudRepo.find({
-      where: { status: 'open' },
+      where: { status: In(['open', 'under_investigation']) },
       relations: ['user'],
       take: 20
     });
@@ -860,11 +860,11 @@ export async function getSecurityThreats(_req: any, res: Response, next: NextFun
       status: 200,
       data: threats.map(t => ({
         id: t.id,
-        ipAddress: t.evidence?.ip || '198.51.100.42',
-        country: t.evidence?.location || 'France',
+        ipAddress: typeof t.evidence?.ip === 'string' ? t.evidence.ip : null,
+        country: typeof t.evidence?.location === 'string' ? t.evidence.location : null,
         reason: t.reason === 'impossible_travel' ? 'Impossible Travel' : t.reason === 'suspicious_login' ? 'Suspicious Login' : t.reason,
-        attemptCount: t.evidence?.attempts || 1,
-        status: t.status === 'open' ? 'active' : t.status,
+        attemptCount: typeof t.evidence?.attempts === 'number' ? t.evidence.attempts : null,
+        status: t.status,
         detectedAt: t.createdAt,
         evidence: t.evidence,
         userEmail: t.user?.email,

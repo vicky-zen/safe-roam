@@ -33,13 +33,13 @@ data class RegisterRequest(
     @kotlinx.serialization.SerialName("phone")
     val phone: String,
     @kotlinx.serialization.SerialName("termsAccepted")
-    val termsAccepted: Boolean = true,
+    val termsAccepted: Boolean,
     @kotlinx.serialization.SerialName("privacyAccepted")
-    val privacyAccepted: Boolean = true,
+    val privacyAccepted: Boolean,
     @kotlinx.serialization.SerialName("deviceId")
     val deviceId: String,
     @kotlinx.serialization.SerialName("fcmToken")
-    val fcmToken: String,
+    val fcmToken: String? = null,
     @kotlinx.serialization.SerialName("platform")
     val platform: String,
     @kotlinx.serialization.SerialName("appVersion")
@@ -71,7 +71,7 @@ data class LoginRequest(
     @kotlinx.serialization.SerialName("deviceId")
     val deviceId: String,
     @kotlinx.serialization.SerialName("fcmToken")
-    val fcmToken: String,
+    val fcmToken: String? = null,
     @kotlinx.serialization.SerialName("platform")
     val platform: String,
     @kotlinx.serialization.SerialName("appVersion")
