@@ -85,7 +85,7 @@ const updateProfileSchema = Joi.object<UpdateProfileRequest>({
 }).min(1).options({ allowUnknown: false });
 
 const updateFcmSchema = Joi.object<UpdateFcmTokenRequest>({
-  fcmToken: Joi.string().min(10).max(500).required(),
+  fcmToken: Joi.string().min(10).max(500).allow(null).required(),
 }).options({ allowUnknown: false });
 
 const notificationSchema = Joi.object<UpdateNotificationSettingsRequest>({
@@ -526,8 +526,8 @@ export async function listSessions(
       select: { id: true, deviceInfo: true, ipAddress: true, createdAt: true, expiresAt: true },
     });
 
-    // Extract current token from Authorization header (Bearer token is access token, not refresh)
-    // We identify "current" by matching deviceInfo against the incoming request
+    // Credentials remain in HttpOnly cookies. Identify the current device without
+    // exposing either the access or refresh credential to application state.
     const currentDeviceInfo = req.headers['user-agent'] ?? null;
 
     const data: ActiveSessionResponse[] = tokens

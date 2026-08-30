@@ -4,7 +4,7 @@
  * Trusted contacts routes — ALL endpoints require a valid JWT.
  *
  * Middleware stack per route:
- *   authMiddleware   — verifies Bearer JWT, attaches req.user
+ *   authMiddleware   — verifies the RS256 access cookie and attaches req.user
  *   validateCreate   — Joi validation (POST): priorityLevel 1–5, phone/email format
  *   validateUpdate   — Joi validation (PUT):  priorityLevel 1–5, at least one field
  *

@@ -17,7 +17,8 @@ export async function persistDeliveryAttempts(
   alert: Alert,
   contacts: TrustedContact[],
   critical: boolean,
-  message: string
+  message: string,
+  phase = 'alert',
 ): Promise<AlertQueue[]> {
   const repo = manager.getRepository(AlertQueue);
   const grantRepo = manager.getRepository(ContactResponseGrant);
@@ -36,11 +37,11 @@ export async function persistDeliveryAttempts(
     }));
     let fcmKey: string | null = null;
     if (contact.fcmToken) {
-      fcmKey = `${alert.id}:${contact.id}:fcm`;
+      fcmKey = `${alert.id}:${contact.id}:${phase}:fcm`;
       rows.push(repo.create({ alertId: alert.id, contactId: contact.id, channel: 'fcm', status: 'pending', attempts: 0, maxAttempts: 5, idempotencyKey: fcmKey, nextAttemptAt: new Date(), payload: { token: contact.fcmToken, title: 'SafeRoam safety alert', message, encryptedResponseToken } }));
     }
     if (contact.contactPhone) {
-      rows.push(repo.create({ alertId: alert.id, contactId: contact.id, channel: 'sms', status: critical || !fcmKey ? 'pending' : 'cancelled', attempts: 0, maxAttempts: 5, idempotencyKey: `${alert.id}:${contact.id}:sms`, nextAttemptAt: new Date(), payload: { to: contact.contactPhone, message, standbyFor: fcmKey, encryptedResponseToken } }));
+      rows.push(repo.create({ alertId: alert.id, contactId: contact.id, channel: 'sms', status: critical || !fcmKey ? 'pending' : 'cancelled', attempts: 0, maxAttempts: 5, idempotencyKey: `${alert.id}:${contact.id}:${phase}:sms`, nextAttemptAt: new Date(), payload: { to: contact.contactPhone, message, standbyFor: fcmKey, encryptedResponseToken } }));
     }
   }
   return repo.save(rows, { chunk: 100 });
@@ -76,7 +77,7 @@ async function dispatch(row: AlertQueue): Promise<boolean> {
 export async function processAlertQueueBatch(workerId = `worker-${randomUUID()}`): Promise<number> {
   const rows = await claimBatch(workerId);
   const repo = AppDataSource.getRepository(AlertQueue);
-  for (const row of rows) {
+  await Promise.all(rows.map(async (row) => {
     try {
       const delivered = await dispatch(row);
       if (!delivered) throw new Error('Provider rejected delivery.');
@@ -93,6 +94,6 @@ export async function processAlertQueueBatch(workerId = `worker-${randomUUID()}`
       }
       logger.warn({ deliveryId: row.id, attempts }, 'Alert delivery attempt failed');
     }
-  }
+  }));
   return rows.length;
 }

@@ -89,7 +89,6 @@ export class OperationsLiveComponent implements OnInit, OnDestroy {
     this.socket = io(window.location.origin || 'http://localhost:3000');
 
     this.socket.on('connect', () => {
-      console.log('[ws] Admin connected to live ops stream');
       this.socket?.emit('join_admin_feed');
     });
 

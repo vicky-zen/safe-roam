@@ -20,3 +20,7 @@ anomaly:
   cache:
     entity-context-ttl-seconds: 60
     dedup-default-cooldown-seconds: 5
+
+saferoam:
+  api:
+    internal-hmac-secret: test-only-hmac-secret-at-least-32-bytes

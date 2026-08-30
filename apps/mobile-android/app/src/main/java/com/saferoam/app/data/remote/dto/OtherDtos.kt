@@ -251,8 +251,8 @@ data class EmergencyServiceDto(
     @kotlinx.serialization.SerialName("lng")
     val lng: Double,
     @kotlinx.serialization.SerialName("phone")
-    val phone: String,
+    val phone: String? = null,
     @kotlinx.serialization.SerialName("address")
-    val address: String
+    val address: String? = null
 )
 

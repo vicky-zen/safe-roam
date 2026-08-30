@@ -14,8 +14,8 @@ export class ContactResponseGrant {
   alertId: string;
 
   @Index()
-  @Column({ type: 'uuid' })
-  sessionId: string;
+  @Column({ type: 'uuid', nullable: true })
+  sessionId: string | null;
 
   @Index()
   @Column({ type: 'uuid' })

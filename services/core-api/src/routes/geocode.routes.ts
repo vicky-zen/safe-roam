@@ -20,7 +20,6 @@ router.use(authMiddleware);
 
 router.get('/search',  validateSearchQuery, searchAddress);
 router.get('/reverse', validateReverseQuery, reverseGeocode);
-router.get('/nearby',  getNearbyServices);
+router.get('/nearby', validateReverseQuery, getNearbyServices);
 
 export default router;
-

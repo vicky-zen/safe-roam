@@ -54,7 +54,7 @@ const nearbyQuerySchema = Joi.object<ZoneNearbyQuery>({
     .messages({ 'string.pattern.base': 'lng must be a valid decimal number string.' }),
   radius: Joi.string().optional().pattern(/^\d+$/)
     .messages({ 'string.pattern.base': 'radius must be a positive integer string.' }),
-}).options({ allowUnknown: true });
+}).options({ allowUnknown: false });
 
 // ── Joi middleware validators ──────────────────────────────────
 

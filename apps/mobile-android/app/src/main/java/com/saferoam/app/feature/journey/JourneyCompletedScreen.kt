@@ -151,7 +151,6 @@ fun JourneyCompletedScreen(
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     
-                    // Mock Static Map Placeholder
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -159,17 +158,7 @@ fun JourneyCompletedScreen(
                             .clip(RoundedCornerShape(16.dp))
                             .background(Color(0xFFE5E2DA))
                     ) {
-                        // Drawing a fake squiggly line for aesthetic representation
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                             // Route View Badge
-                             Surface(
-                                 modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
-                                 shape = RoundedCornerShape(8.dp),
-                                 color = Color.White.copy(alpha = 0.8f)
-                             ) {
-                                 Text("Route View", modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.DarkGray)
-                             }
-                        }
+                        com.saferoam.app.core.ui.SafeRoamMap(showMarker = false)
                     }
 
                     Spacer(modifier = Modifier.height(24.dp))
@@ -329,7 +318,7 @@ fun JourneyCompletedScreen(
 @Preview(showBackground = true)
 @Composable
 fun JourneyCompletedScreenPreview_User() {
-    val mockState = JourneyCompletedUiState(
+    val sampleState = JourneyCompletedUiState(
         origin = "124 Maple Street",
         destination = "789 River Walk",
         duration = "42 min",
@@ -339,7 +328,7 @@ fun JourneyCompletedScreenPreview_User() {
     )
     MaterialTheme {
         JourneyCompletedScreen(
-            uiState = mockState,
+            uiState = sampleState,
             onBackClick = {},
             onShareClick = {},
             onViewHistoryClick = {},
@@ -351,7 +340,7 @@ fun JourneyCompletedScreenPreview_User() {
 @Preview(showBackground = true)
 @Composable
 fun JourneyCompletedScreenPreview_Contact() {
-    val mockState = JourneyCompletedUiState(
+    val sampleState = JourneyCompletedUiState(
         origin = "124 Main Street, Studio 4",
         destination = "890 West End Ave",
         duration = "24 mins",
@@ -362,7 +351,7 @@ fun JourneyCompletedScreenPreview_Contact() {
     )
     MaterialTheme {
         JourneyCompletedScreen(
-            uiState = mockState,
+            uiState = sampleState,
             onBackClick = {},
             onShareClick = {},
             onViewHistoryClick = {},

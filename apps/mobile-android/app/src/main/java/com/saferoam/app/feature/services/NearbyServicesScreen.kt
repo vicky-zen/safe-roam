@@ -55,8 +55,8 @@ data class EmergencyService(
     val type: String, // police, hospital, pharmacy, help_center
     val lat: Double,
     val lng: Double,
-    val phone: String,
-    val address: String
+    val phone: String?,
+    val address: String?
 )
 
 @Composable
@@ -67,6 +67,9 @@ fun NearbyServicesScreen(
     val context = LocalContext.current
     var selectedService by remember { mutableStateOf<EmergencyService?>(null) }
     val routeGeom by journeyViewModel.routeGeometry.collectAsState()
+    val nearbyServiceDtos by journeyViewModel.nearbyServices.collectAsState()
+    val nearbyServicesLoading by journeyViewModel.isNearbyServicesLoading.collectAsState()
+    val nearbyServicesError by journeyViewModel.nearbyServicesError.collectAsState()
 
     val fusedLocationClient = remember { LocationServices.getFusedLocationProviderClient(context) }
     var userLocation by remember { mutableStateOf<LatLng?>(null) }
@@ -85,24 +88,21 @@ fun NearbyServicesScreen(
         }
     }
 
-    val userLat = userLocation?.latitude ?: 12.9716
-    val userLng = userLocation?.longitude ?: 77.5946
+    LaunchedEffect(userLocation) {
+        userLocation?.let { journeyViewModel.loadNearbyServices(it.latitude, it.longitude) }
+    }
 
-    // Dynamically generated nearby services relative to current device position
-    val services = listOf(
-        EmergencyService("Central Police Station", "police", userLat + 0.003, userLng + 0.002, "100", "Nearest Precinct HQ"),
-        EmergencyService("City Emergency Response Unit", "police", userLat - 0.004, userLng - 0.003, "112", "Emergency Services Unit"),
-        EmergencyService("General Hospital & Trauma Center", "hospital", userLat + 0.005, userLng - 0.004, "108", "24/7 Emergency Care"),
-        EmergencyService("Urgent Care Medical Center", "hospital", userLat - 0.002, userLng + 0.006, "108", "Medical Center"),
-        EmergencyService("24/7 Community Pharmacy", "pharmacy", userLat + 0.001, userLng + 0.001, "102", "Main Street Care"),
-        EmergencyService("Women & Traveler Helpline Cell", "help_center", userLat - 0.001, userLng - 0.002, "1091", "Safety Support Bureau")
-    )
+    val services = remember(nearbyServiceDtos) {
+        nearbyServiceDtos.map {
+            EmergencyService(it.name, it.type, it.lat, it.lng, it.phone, it.address)
+        }
+    }
 
-    // Calculate distance and sort services dynamically
-    val servicesWithDistance = remember(userLocation) {
+    val servicesWithDistance = remember(userLocation, services) {
+        val location = userLocation ?: return@remember emptyList()
         services.map { service ->
             val results = FloatArray(1)
-            android.location.Location.distanceBetween(userLat, userLng, service.lat, service.lng, results)
+            android.location.Location.distanceBetween(location.latitude, location.longitude, service.lat, service.lng, results)
             service to results[0]
         }.sortedBy { it.second }
     }
@@ -110,8 +110,9 @@ fun NearbyServicesScreen(
     // Trigger ORS routing when a service is selected
     LaunchedEffect(selectedService) {
         val service = selectedService
-        if (service != null) {
-            journeyViewModel.fetchRouteDetails(userLat, userLng, service.lat, service.lng)
+        val location = userLocation
+        if (service != null && location != null) {
+            journeyViewModel.fetchRouteDetails(location.latitude, location.longitude, service.lat, service.lng)
         }
     }
 
@@ -137,26 +138,28 @@ fun NearbyServicesScreen(
             val route = routeGeom
             val selected = selectedService
             
+            val mapCenter = userLocation ?: LatLng(20.5937, 78.9629)
             val cameraPositionState = rememberCameraPositionState {
-                position = CameraPosition.fromLatLngZoom(LatLng(userLat, userLng), 14f)
+                position = CameraPosition.fromLatLngZoom(mapCenter, if (userLocation == null) 4f else 14f)
             }
             
             LaunchedEffect(routeGeom, selectedService) {
-                if (route != null && selected != null) {
+                val location = userLocation
+                if (route != null && selected != null && location != null) {
                     val routePoints = com.saferoam.app.core.utils.PolylineDecoder.decode(route.routePolyline ?: "")
                     if (routePoints.isNotEmpty()) {
-                        cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(LatLng((userLat + selected.lat) / 2, (userLng + selected.lng) / 2), 13.5f))
+                        cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(LatLng((location.latitude + selected.lat) / 2, (location.longitude + selected.lng) / 2), 13.5f))
                     }
                 } else if (selected != null) {
                     cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(LatLng(selected.lat, selected.lng), 15f))
-                } else {
-                    cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(LatLng(userLat, userLng), 14f))
+                } else if (location != null) {
+                    cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(location, 14f))
                 }
             }
 
             if (LocalInspectionMode.current) {
                 Box(modifier = Modifier.fillMaxSize().background(Color(0xFFE5E2DA)), contentAlignment = Alignment.Center) {
-                    Text("Map Preview Placeholder", color = Color.Gray, fontWeight = FontWeight.Bold)
+                    com.saferoam.app.core.ui.SafeRoamMap()
                 }
             } else {
                 GoogleMap(
@@ -165,11 +168,13 @@ fun NearbyServicesScreen(
                     uiSettings = MapUiSettings(zoomControlsEnabled = false)
                 ) {
                     // Draw user marker
-                    Marker(
-                        state = MarkerState(position = LatLng(userLat, userLng)),
-                        title = "My Location",
-                        snippet = "Currently Protected"
-                    )
+                    userLocation?.let { location ->
+                        Marker(
+                            state = MarkerState(position = location),
+                            title = "My Location",
+                            snippet = "Current device location"
+                        )
+                    }
                     
                     // Draw all emergency services
                     services.forEach { service ->
@@ -208,6 +213,59 @@ fun NearbyServicesScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxSize()
         ) {
+            item {
+                Button(
+                    onClick = {
+                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112")))
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = SafeRed),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.Call, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Dial emergency services (112)", fontWeight = FontWeight.Bold)
+                }
+            }
+
+            if (userLocation == null) {
+                item {
+                    Text(
+                        "Location permission and a current device location are required to find verified nearby facilities.",
+                        color = TextMuted,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            } else if (nearbyServicesLoading) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(20.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp), color = SafeRed)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text("Finding verified nearby services…", color = TextMuted)
+                    }
+                }
+            } else if (nearbyServicesError != null) {
+                item {
+                    Text(
+                        nearbyServicesError ?: "Nearby services are unavailable.",
+                        color = SafeAmber,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            } else if (servicesWithDistance.isEmpty()) {
+                item {
+                    Text(
+                        "No verified nearby facilities were returned. You can still dial 112 above.",
+                        color = TextMuted,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
             items(servicesWithDistance) { (service, distance) ->
                 val isSelected = selectedService == service
                 Card(
@@ -271,7 +329,7 @@ fun NearbyServicesScreen(
                                         )
                                     }
                                     Text(
-                                        text = service.address,
+                                        text = service.address ?: "Address unavailable",
                                         color = TextMuted,
                                         fontSize = 11.sp
                                     )
@@ -288,9 +346,11 @@ fun NearbyServicesScreen(
                             // Dial Phone Button
                             Button(
                                 onClick = {
-                                    val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${service.phone}"))
-                                    context.startActivity(dialIntent)
+                                    service.phone?.takeIf { it.isNotBlank() }?.let { phone ->
+                                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
+                                    }
                                 },
+                                enabled = !service.phone.isNullOrBlank(),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(38.dp),
@@ -299,7 +359,7 @@ fun NearbyServicesScreen(
                             ) {
                                 Icon(Icons.Default.Call, contentDescription = "Call", tint = Color.White, modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Call Department", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(if (service.phone.isNullOrBlank()) "No phone listed" else "Call Department", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
 
                             // Navigate Route Button

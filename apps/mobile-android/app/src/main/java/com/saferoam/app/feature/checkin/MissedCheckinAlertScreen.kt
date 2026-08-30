@@ -1,11 +1,8 @@
 package com.saferoam.app.feature.checkin
 
-import com.saferoam.app.core.ui.AppLayout
-
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -28,7 +25,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saferoam.app.core.ui.PrimaryButton
-import com.saferoam.app.core.ui.SafeToolbar
 import com.saferoam.app.theme.*
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -224,7 +220,6 @@ fun MissedCheckinAlertScreen(
                                 style = MaterialTheme.typography.labelSmall.copy(color = TextMuted)
                             )
                             Spacer(modifier = Modifier.height(6.dp))
-                            // Mock Location/Address Card
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -240,7 +235,7 @@ fun MissedCheckinAlertScreen(
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
-                                    text = "Koramangala 4th Block, Bengaluru, Karnataka 560034",
+                                    text = "Location is available only when this check-in is linked to an active monitored journey.",
                                     style = MaterialTheme.typography.bodyMedium.copy(color = Color.White)
                                 )
                             }
@@ -254,7 +249,7 @@ fun MissedCheckinAlertScreen(
                 if (!acknowledged) {
                     Button(
                         onClick = {
-                            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:9988776655"))
+                            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))
                             context.startActivity(intent)
                         },
                         modifier = Modifier
@@ -265,35 +260,18 @@ fun MissedCheckinAlertScreen(
                     ) {
                         Icon(imageVector = Icons.Default.Call, contentDescription = null, tint = Color.White)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = "CALL USER", color = Color.White, fontWeight = FontWeight.Bold)
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Button(
-                        onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:12.971598,77.594562?q=12.971598,77.594562(Last+Known+Location)"))
-                            context.startActivity(intent)
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = CardBg),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, Border)
-                    ) {
-                        Icon(imageVector = Icons.Default.LocationOn, contentDescription = null, tint = SafeRed)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = "VIEW LIVE LOCATION", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(text = "DIAL 112", color = Color.White, fontWeight = FontWeight.Bold)
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
 
                     PrimaryButton(
-                        text = "I'VE CONTACTED THEM",
+                        text = "I'M SAFE — CLOSE ALERT",
                         onClick = {
-                            acknowledged = true
-                            Toast.makeText(context, "Acknowledgment submitted.", Toast.LENGTH_SHORT).show()
+                            viewModel.cancelCheckin(checkin.id) {
+                                acknowledged = true
+                                Toast.makeText(context, "Safety status updated.", Toast.LENGTH_SHORT).show()
+                            }
                         }
                     )
                 } else {

@@ -29,7 +29,7 @@ export interface UpdateProfileRequest {
 }
 
 export interface UpdateFcmTokenRequest {
-  readonly fcmToken: string;
+  readonly fcmToken: string | null;
 }
 
 // ── Notification settings ───────────────────────────────────────

@@ -103,6 +103,9 @@ export class TravelSession {
   @Column({ type: 'jsonb', nullable: true })
   metadata: Record<string, unknown> | null;
 
+  @Column({ type: 'boolean', default: false })
+  knownStopLearned: boolean;
+
   // ── Relations ────────────────────────────────────────────────
 
   @OneToMany('LocationPing', (p: LocationPing) => p.session)

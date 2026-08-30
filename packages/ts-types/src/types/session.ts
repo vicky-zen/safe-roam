@@ -54,6 +54,22 @@ export interface PingResponse {
   readonly pingedAt:  ISODateString;
 }
 
+export interface BatchedPingItem {
+  readonly idempotencyKey: string;
+  readonly capturedAt: ISODateString;
+  readonly ping: PingRequest;
+}
+
+export interface BatchedPingRequest {
+  readonly batchId: string;
+  readonly pings: readonly BatchedPingItem[];
+}
+
+export interface BatchedPingResponse {
+  readonly batchId: string;
+  readonly accepted: readonly PingResponse[];
+}
+
 // ── End ───────────────────────────────────────────────────────
 
 export interface EndSessionResponse {

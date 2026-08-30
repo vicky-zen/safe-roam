@@ -208,7 +208,7 @@ fun IncomingFakeCallScreen(
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(16.dp))
-                // Decorative audio wave simulation
+                // Decorative audio wave animation
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically

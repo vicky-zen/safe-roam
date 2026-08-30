@@ -64,6 +64,10 @@ export class LocationPing {
   @Column({ type: 'jsonb', nullable: true })
   encryptedLocation: EncryptedLocationEnvelope | null;
 
+  @Index({ unique: true })
+  @Column({ type: 'text', nullable: true, unique: true })
+  idempotencyKey: string | null;
+
   @Index()
   @CreateDateColumn({ type: 'timestamptz', name: 'pinged_at' })
   pingedAt: Date;

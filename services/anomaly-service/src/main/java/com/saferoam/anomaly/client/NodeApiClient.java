@@ -8,13 +8,19 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.time.Instant;
+import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
 
 @Service
 public class NodeApiClient {
+
+    private static final Logger log = LoggerFactory.getLogger(NodeApiClient.class);
 
     @Value("${saferoam.api.url}")
     private String apiUrl;
@@ -49,22 +55,18 @@ public class NodeApiClient {
             HttpEntity<String> entity = new HttpEntity<>(jsonBody, headers);
             
             restTemplate.postForEntity(url, entity, String.class);
-            System.out.println("Triggered anomaly: " + request.getAlertType());
+            log.info("Triggered anomaly callback for type {}", request.getAlertType());
         } catch (Exception e) {
-            e.printStackTrace();
+            throw new IllegalStateException("Node anomaly callback failed", e);
         }
     }
 
     private String calculateHmacSha256(String data, String key) throws Exception {
         Mac mac = Mac.getInstance("HmacSHA256");
-        SecretKeySpec secretKeySpec = new SecretKeySpec(key.getBytes(), "HmacSHA256");
+        SecretKeySpec secretKeySpec = new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
         mac.init(secretKeySpec);
-        byte[] hmacBytes = mac.doFinal(data.getBytes());
-        StringBuilder sb = new StringBuilder();
-        for (byte b : hmacBytes) {
-            sb.append(String.format("%02x", b));
-        }
-        return sb.toString();
+        byte[] hmacBytes = mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
+        return HexFormat.of().formatHex(hmacBytes);
     }
 
     public java.util.List<com.saferoam.anomaly.dto.SessionContext> fetchActiveSessions() {
@@ -87,9 +89,9 @@ public class NodeApiClient {
             if (response.getBody() != null) {
                 return java.util.Arrays.asList(response.getBody());
             }
+            return java.util.Collections.emptyList();
         } catch (Exception e) {
-            e.printStackTrace();
+            throw new IllegalStateException("Fetching active sessions from Node failed", e);
         }
-        return java.util.Collections.emptyList();
     }
 }

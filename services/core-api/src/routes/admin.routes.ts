@@ -51,6 +51,7 @@ import {
   logoutAdmin,
   getAdminSession,
   resetPasswordAdmin,
+  getAnomalyCircuitState,
 } from '../controllers/admin.controller.js';
 
 const router: IRouter = Router();
@@ -88,6 +89,7 @@ router.use(adminLimiter);
 
 // Health check
 router.get('/health', getAdminHealth);
+router.get('/operations/anomaly-circuit', getAnomalyCircuitState);
 
 // Dashboard
 router.get('/dashboard', getDashboard);

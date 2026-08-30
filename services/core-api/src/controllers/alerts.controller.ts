@@ -5,6 +5,7 @@
  */
 
 import type { Response, NextFunction } from 'express';
+import Joi from 'joi';
 import { AppDataSource } from '../config/data-source.js';
 import { Alert } from '../entities/Alert.js';
 import { TravelSession } from '../entities/TravelSession.js';
@@ -14,7 +15,7 @@ import { LocationPing } from '../entities/LocationPing.js';
 import { ContactResponseGrant } from '../entities/ContactResponseGrant.js';
 import { AlertQueue } from '../entities/AlertQueue.js';
 import { hashOpaqueToken } from '../utils/tokens.js';
-import { decryptPingTelemetry } from '../services/location-encryption.service.js';
+import { decryptAlertLocation, decryptPingTelemetry } from '../services/location-encryption.service.js';
 import type { TypedRequest } from '../types/common/index.js';
 import { makeHttpError, requireUserId, parsePagination, assertValidUUID } from '../types/common/index.js';
 import type {
@@ -33,7 +34,9 @@ import type {
   AlertType,
   AlertSeverity,
   AlertStatus,
+  ManualEmergencyHandoff,
 } from '@saferoam/shared';
+import { Notification } from '../entities/Notification.js';
 
 
 const alertRepo = () => AppDataSource.getRepository(Alert);
@@ -87,7 +90,9 @@ export async function listAlerts(
       .take(take)
       .getManyAndCount();
 
-    const data: AlertResponse[] = alerts.map(a => ({
+    const data: AlertResponse[] = alerts.map(a => {
+      const location = decryptAlertLocation(a);
+      return ({
       id: a.id,
       sessionId: a.sessionId,
       alertType: a.alertType as AlertType,
@@ -97,13 +102,14 @@ export async function listAlerts(
       isRead: a.isRead,
       readAt: a.readAt?.toISOString() ?? null,
       sosMessage: a.sosMessage,
-      lastLat: a.lastLat,
-      lastLng: a.lastLng,
+      lastLat: location ? String(location.lat) : null,
+      lastLng: location ? String(location.lng) : null,
       resolvedAt: a.resolvedAt?.toISOString() ?? null,
       resolutionNote: a.resolutionNote,
       anomalyTriggeredAt: a.anomalyTriggeredAt.toISOString(),
       createdAt: a.createdAt.toISOString(),
-    }));
+      });
+    });
 
     const pages = Math.ceil(total / take);
 
@@ -140,6 +146,7 @@ export async function getAlertDetails(
       return;
     }
 
+    const alertLocation = decryptAlertLocation(alert);
     res.json({
       success: true,
       status: 200,
@@ -153,8 +160,8 @@ export async function getAlertDetails(
         isRead: alert.isRead,
         readAt: alert.readAt?.toISOString() ?? null,
         sosMessage: alert.sosMessage,
-        lastLat: alert.lastLat,
-        lastLng: alert.lastLng,
+        lastLat: alertLocation ? String(alertLocation.lat) : null,
+        lastLng: alertLocation ? String(alertLocation.lng) : null,
         resolvedAt: alert.resolvedAt?.toISOString() ?? null,
         resolutionNote: alert.resolutionNote,
         anomalyTriggeredAt: alert.anomalyTriggeredAt.toISOString(),
@@ -246,49 +253,48 @@ export async function getEmergencyByToken(
     const { token } = req.params;
 
     const grant = await requireContactGrant(token);
-    const session = await AppDataSource.getRepository(TravelSession).findOne({
-      where: [
-        { id: grant.sessionId, status: 'active' },
-        { id: grant.sessionId, status: 'sos' },
-      ],
-      relations: ['user'],
-    });
-
-    if (!session) {
-      next(makeHttpError(404, 'Invalid tracking or emergency token.'));
-      return;
-    }
-
-    // Find the latest active emergency alert
-    const alert = await alertRepo().findOne({
-      where: { sessionId: session.id },
-      order: { createdAt: 'DESC' },
-    });
+    const alert = await alertRepo().findOne({ where: { id: grant.alertId }, relations: ['user'] });
 
     if (!alert) {
-      next(makeHttpError(404, 'No emergency alert found for this session.'));
+      next(makeHttpError(404, 'No safety alert found for this token.'));
       return;
     }
 
-    const lastPing = await AppDataSource.getRepository(LocationPing).findOne({
-      where: { sessionId: session.id },
-      order: { pingedAt: 'DESC' },
-    });
+    const session = grant.sessionId
+      ? await AppDataSource.getRepository(TravelSession).findOne({
+          where: [
+            { id: grant.sessionId, status: 'active' },
+            { id: grant.sessionId, status: 'sos' },
+          ],
+        })
+      : null;
+    if (grant.sessionId && !session) {
+      next(makeHttpError(404, 'This journey is no longer active.'));
+      return;
+    }
+
+    const lastPing = session
+      ? await AppDataSource.getRepository(LocationPing).findOne({
+          where: { sessionId: session.id },
+          order: { pingedAt: 'DESC' },
+        })
+      : null;
     const lastTelemetry = lastPing ? decryptPingTelemetry(lastPing) : null;
+    const alertLocation = decryptAlertLocation(alert);
 
     res.json({
       success: true,
       status: 200,
       data: {
         alertId: alert.id,
-        userName: session.user.name,
+        userName: alert.user.name,
         alertType: alert.alertType as AlertType,
         severity: alert.severity as AlertSeverity,
         triggeredAt: alert.anomalyTriggeredAt.toISOString(),
-        lastLat: lastTelemetry == null ? (alert.lastLat ?? null) : String(lastTelemetry.lat),
-        lastLng: lastTelemetry == null ? (alert.lastLng ?? null) : String(lastTelemetry.lng),
-        escalationLevel: session.escalationLevel,
-        sessionId: session.id,
+        lastLat: lastTelemetry == null ? (alertLocation ? String(alertLocation.lat) : null) : String(lastTelemetry.lat),
+        lastLng: lastTelemetry == null ? (alertLocation ? String(alertLocation.lng) : null) : String(lastTelemetry.lng),
+        escalationLevel: session?.escalationLevel ?? 0,
+        sessionId: session?.id ?? null,
         shareToken: token,
       },
     });
@@ -308,34 +314,32 @@ export async function acknowledgeEmergencyByToken(
     const { outcome } = req.body;
 
     const grant = await requireContactGrant(token);
-    const session = await AppDataSource.getRepository(TravelSession).findOne({
-      where: [
-        { id: grant.sessionId, status: 'active' },
-        { id: grant.sessionId, status: 'sos' },
-      ],
-    });
+    const alert = await alertRepo().findOne({ where: { id: grant.alertId } });
 
-    if (!session) {
-      next(makeHttpError(404, 'Invalid tracking or emergency token.'));
+    if (!alert) {
+      next(makeHttpError(404, 'No safety alert found.'));
       return;
     }
 
-    const alert = await alertRepo().findOne({
-      where: { sessionId: session.id },
-      order: { createdAt: 'DESC' },
-    });
-
-    if (!alert) {
-      next(makeHttpError(404, 'No emergency alert found.'));
+    const session = grant.sessionId
+      ? await AppDataSource.getRepository(TravelSession).findOne({
+          where: [
+            { id: grant.sessionId, status: 'active' },
+            { id: grant.sessionId, status: 'sos' },
+          ],
+        })
+      : null;
+    if (grant.sessionId && !session) {
+      next(makeHttpError(404, 'This journey is no longer active.'));
       return;
     }
 
     const now = new Date();
 
     // Get default first priority contact
-    const contact = await AppDataSource.getRepository(TrustedContact).findOneBy({ id: grant.contactId, userId: session.userId });
+    const contact = await AppDataSource.getRepository(TrustedContact).findOneBy({ id: grant.contactId, userId: alert.userId });
 
-    if (contact) {
+    if (contact && session) {
       const logRepo = AppDataSource.getRepository(EscalationLog);
       await logRepo.save(logRepo.create({
         alertId: alert.id,
@@ -367,7 +371,9 @@ export async function acknowledgeEmergencyByToken(
         .andWhere('status IN (:...states)', { states: ['pending', 'retrying', 'processing'] })
         .execute();
       await manager.getRepository(Alert).update({ id: alert.id }, {
-        status: 'resolved',
+        status: outcome === 'called_emergency' ? 'manual_handoff_confirmed' : 'resolved',
+        escalationState: outcome === 'called_emergency' ? 'manual_handoff_confirmed' : 'acknowledged',
+        nextEscalationAt: null,
         resolvedAt: now,
         resolutionNote: `Trusted contact ${grant.contactId} responded: ${outcome}`,
       });
@@ -381,5 +387,47 @@ export async function acknowledgeEmergencyByToken(
         recordedAt: now.toISOString(),
       },
     });
+  } catch (err) { next(err); }
+}
+
+const manualHandoffSchema = Joi.object({
+  action: Joi.string().valid('request', 'confirm').required(),
+}).options({ allowUnknown: false });
+
+export async function updateManualEmergencyHandoff(
+  req: TypedRequest<UUIDParams, SuccessResponse<ManualEmergencyHandoff>, { action: 'request' | 'confirm' }, EmptyQuery>,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const { error, value } = manualHandoffSchema.validate(req.body, { abortEarly: false });
+    if (error) { next(error); return; }
+    const userId = requireUserId(req);
+    const alert = await alertRepo().findOneBy({ id: req.params.id, userId });
+    if (!alert) { next(makeHttpError(404, 'Alert not found.')); return; }
+    const now = new Date();
+    const confirmed = value.action === 'confirm';
+    alert.status = confirmed ? 'manual_handoff_confirmed' : 'manual_handoff_requested';
+    alert.escalationState = alert.status;
+    alert.nextEscalationAt = null;
+    if (confirmed) {
+      alert.resolvedAt = now;
+      alert.resolutionNote = 'A person confirmed the manual emergency-services handoff.';
+    }
+    await alertRepo().save(alert);
+    await AppDataSource.getRepository(Notification).save(AppDataSource.getRepository(Notification).create({
+      userId,
+      type: 'IN_APP',
+      title: confirmed ? 'Manual 112 handoff confirmed' : 'Manual 112 handoff requested',
+      message: confirmed ? 'A person confirmed that emergency services were contacted.' : 'SafeRoam has not called 112. A person must decide whether to use the dial action.',
+      metadata: { alertId: alert.id, emergencyNumber: '112', state: alert.status },
+    }));
+    res.json({ success: true, status: 200, data: {
+      alertId: alert.id,
+      state: alert.status,
+      emergencyNumber: '112',
+      requestedAt: (alert.escalationStartedAt ?? alert.createdAt).toISOString(),
+      ...(confirmed ? { confirmedAt: now.toISOString() } : {}),
+    } });
   } catch (err) { next(err); }
 }

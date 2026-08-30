@@ -3,11 +3,13 @@ package com.saferoam.anomaly.config;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 @Component
+@ConditionalOnProperty(name = "anomaly.security.legacy-api-key-enabled", havingValue = "true")
 public class ApiKeyInterceptor implements HandlerInterceptor {
 
     @Value("${saferoam.platform.api-key}")

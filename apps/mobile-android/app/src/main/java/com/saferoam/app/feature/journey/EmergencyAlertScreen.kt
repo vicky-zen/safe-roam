@@ -62,13 +62,12 @@ fun EmergencyAlertScreen(
             Icon(imageVector = Icons.Default.Warning, contentDescription = null, tint = SafeRed, modifier = Modifier.size(32.dp))
             Column {
                 Text(text = "LIVE DISTRESS SIGNAL ACTIVE", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, color = SafeRed))
-                Text(text = "Priya triggered an emergency alarm.", style = MaterialTheme.typography.bodySmall.copy(color = Color.White))
+                Text(text = "The traveller triggered an emergency alarm.", style = MaterialTheme.typography.bodySmall.copy(color = Color.White))
             }
         }
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // Map View Live Location Placeholder
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -77,12 +76,10 @@ fun EmergencyAlertScreen(
                 .border(1.dp, Border, RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(imageVector = Icons.Default.Map, contentDescription = null, tint = SafeRed, modifier = Modifier.size(48.dp))
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(text = "Priya's Live Location Feed", style = MaterialTheme.typography.bodyMedium.copy(color = Color.White, fontWeight = FontWeight.Bold))
-                Text(text = "Last updated: 5s ago", style = MaterialTheme.typography.labelSmall.copy(color = TextMuted))
-            }
+            com.saferoam.app.core.ui.SafeRoamMap(
+                latitude = detailsState?.route?.originLat?.toDoubleOrNull() ?: 20.5937,
+                longitude = detailsState?.route?.originLng?.toDoubleOrNull() ?: 78.9629,
+            )
         }
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -101,8 +98,8 @@ fun EmergencyAlertScreen(
                 Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(imageVector = Icons.Default.BatteryAlert, contentDescription = null, tint = SafeAmber)
                     Column {
-                        Text(text = "BATTERY", style = MaterialTheme.typography.labelSmall.copy(color = TextMuted))
-                        Text(text = "14% Low", style = MaterialTheme.typography.bodyLarge.copy(color = Color.White, fontWeight = FontWeight.Bold))
+                        Text(text = "STATUS", style = MaterialTheme.typography.labelSmall.copy(color = TextMuted))
+                        Text(text = detailsState?.status?.uppercase() ?: "LOADING", style = MaterialTheme.typography.bodyLarge.copy(color = Color.White, fontWeight = FontWeight.Bold))
                     }
                 }
             }
@@ -116,8 +113,8 @@ fun EmergencyAlertScreen(
                 Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(imageVector = Icons.Default.Speed, contentDescription = null, tint = SafeBlue)
                     Column {
-                        Text(text = "SPEED", style = MaterialTheme.typography.labelSmall.copy(color = TextMuted))
-                        Text(text = "4 km/h", style = MaterialTheme.typography.bodyLarge.copy(color = Color.White, fontWeight = FontWeight.Bold))
+                        Text(text = "LAST PING", style = MaterialTheme.typography.labelSmall.copy(color = TextMuted))
+                        Text(text = detailsState?.lastPingAt?.take(16) ?: "Pending", style = MaterialTheme.typography.bodyLarge.copy(color = Color.White, fontWeight = FontWeight.Bold))
                     }
                 }
             }

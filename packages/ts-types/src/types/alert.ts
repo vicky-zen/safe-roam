@@ -16,7 +16,14 @@ export type AlertType =
   | 'checkin_missed';
 
 export type AlertSeverity = 'soft' | 'medium' | 'high' | 'critical';
-export type AlertStatus   = 'pending' | 'escalating' | 'resolved' | 'false_positive' | 'emergency_services_called';
+export type AlertStatus =
+  | 'pending'
+  | 'escalating'
+  | 'resolved'
+  | 'false_positive'
+  | 'manual_handoff_requested'
+  | 'manual_handoff_confirmed'
+  | 'emergency_services_called';
 
 // ── Internal anomaly ingest (Java → Node.js) ─────────────────────
 
@@ -46,7 +53,7 @@ export interface AnomalyResponse {
 
 export interface AlertResponse {
   readonly id:                 UUID;
-  readonly sessionId:          UUID;
+  readonly sessionId:          UUID | null;
   readonly alertType:          AlertType;
   readonly severity:           AlertSeverity;
   readonly severityScore:      number;
@@ -108,7 +115,7 @@ export interface EmergencyAlertResponse {
   readonly lastLat:        string | null;
   readonly lastLng:        string | null;
   readonly escalationLevel: number;
-  readonly sessionId:      UUID;
+  readonly sessionId:      UUID | null;
   readonly shareToken:     string | null;
 }
 

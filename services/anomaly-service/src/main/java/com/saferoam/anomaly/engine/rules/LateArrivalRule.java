@@ -5,6 +5,7 @@ import com.saferoam.anomaly.engine.AnomalyResult;
 import com.saferoam.anomaly.engine.SessionRule;
 import org.springframework.stereotype.Component;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 
@@ -13,6 +14,15 @@ public class LateArrivalRule implements SessionRule {
 
     // Threshold: 10 minutes past expected arrival
     private static final long LATE_THRESHOLD_SECONDS = 600;
+    private final Clock clock;
+
+    public LateArrivalRule() {
+        this(Clock.systemUTC());
+    }
+
+    LateArrivalRule(Clock clock) {
+        this.clock = clock;
+    }
 
     @Override
     public Optional<AnomalyResult> evaluate(SessionContext context, String sessionId, String userId) {
@@ -20,7 +30,7 @@ public class LateArrivalRule implements SessionRule {
             return Optional.empty();
         }
 
-        long now = Instant.now().getEpochSecond();
+        long now = Instant.now(clock).getEpochSecond();
         long expectedEnd = context.getExpectedEndAt();
 
         if ((now - expectedEnd) >= LATE_THRESHOLD_SECONDS) {

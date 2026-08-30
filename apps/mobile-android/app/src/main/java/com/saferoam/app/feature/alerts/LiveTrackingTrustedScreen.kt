@@ -86,7 +86,6 @@ fun LiveTrackingTrustedScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Map canvas placeholder
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -95,12 +94,10 @@ fun LiveTrackingTrustedScreen(
                         .border(1.dp, Border, RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(imageVector = Icons.Default.Map, contentDescription = null, tint = SafeRed, modifier = Modifier.size(48.dp))
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(text = "${emergency.userName}'s Real-Time Route", style = MaterialTheme.typography.bodyMedium.copy(color = Color.White, fontWeight = FontWeight.Bold))
-                        Text(text = "Latitude: ${emergency.lastLat ?: "N/A"}, Longitude: ${emergency.lastLng ?: "N/A"}", style = MaterialTheme.typography.bodySmall.copy(color = TextMuted))
-                    }
+                    com.saferoam.app.core.ui.SafeRoamMap(
+                        latitude = emergency.lastLat?.toDoubleOrNull() ?: 20.5937,
+                        longitude = emergency.lastLng?.toDoubleOrNull() ?: 78.9629,
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))

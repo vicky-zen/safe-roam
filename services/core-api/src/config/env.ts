@@ -129,7 +129,7 @@ function getEnv(): EnvConfig {
     RATE_LIMIT_WINDOW_MS: parseInt(process.env['RATE_LIMIT_WINDOW_MS'] ?? '900000', 10),
     RATE_LIMIT_MAX: parseInt(process.env['RATE_LIMIT_MAX'] ?? '100', 10),
     INTERNAL_HMAC_SECRET: process.env['INTERNAL_HMAC_SECRET'] ?? '',
-    ANOMALY_SERVICE_URL: process.env['ANOMALY_SERVICE_URL'] ?? 'http://localhost:8080',
+    ANOMALY_SERVICE_URL: process.env['ANOMALY_SERVICE_URL'] ?? 'http://localhost:8081',
     DATA_ENCRYPTION_KEY: decodeEncryptionKey(process.env['DATA_ENCRYPTION_KEY_BASE64'] as string),
     DATA_ENCRYPTION_KEY_ID: process.env['DATA_ENCRYPTION_KEY_ID'] ?? 'v1',
     REDIS_URL: process.env['REDIS_URL'],

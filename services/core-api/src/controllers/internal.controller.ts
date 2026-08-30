@@ -25,13 +25,13 @@ import { TravelSession }  from '../entities/TravelSession.js';
 import { anomalySchema }  from '../validators/internal.validator.js';
 import type { AlertType, AlertSeverity as EntityAlertSeverity } from '../entities/Alert.js';
 import { TrustedContact } from '../entities/TrustedContact.js';
-import { persistDeliveryAttempts } from '../services/alert-queue.service.js';
 import { queueAlertDeliveryScan } from '../jobs/queues.js';
 import { In } from 'typeorm';
 import { LocationPing } from '../entities/LocationPing.js';
 import { Route } from '../entities/Route.js';
 import { UserKnownStop } from '../entities/UserKnownStop.js';
-import { decryptPingTelemetry, decryptRouteTelemetry } from '../services/location-encryption.service.js';
+import { decryptPingTelemetry, decryptRouteTelemetry, encryptAlertLocation } from '../services/location-encryption.service.js';
+import { startAlertEscalation } from '../services/escalation.service.js';
 
 // ── Severity → escalation level ────────────────────────────────
 
@@ -64,6 +64,7 @@ export async function receiveAnomaly(
       lastLat,
       lastLng,
       idempotencyKey,
+      metadata,
     } = value as AnomalyRequest;
 
     const alertRepo   = AppDataSource.getRepository(Alert);
@@ -115,8 +116,9 @@ export async function receiveAnomaly(
       severity:            severity  as EntityAlertSeverity,
       severityScore,
       status:              'pending',
-      lastLat:             lastLat  != null ? String(lastLat)  : null,
-      lastLng:             lastLng  != null ? String(lastLng)  : null,
+      lastLat:             null,
+      lastLng:             null,
+      encryptedLocation:   lastLat != null && lastLng != null ? encryptAlertLocation({ lat: lastLat, lng: lastLng }) : null,
       anomalyTriggeredAt:  now,
       escalationStartedAt: now,
       idempotencyKey:      idempotencyKey ?? null,
@@ -133,8 +135,18 @@ export async function receiveAnomaly(
       .createQueryBuilder('contact').addSelect('contact.fcmToken')
       .where('contact.userId = :userId', { userId }).andWhere('contact.deletedAt IS NULL')
       .orderBy('contact.priorityLevel', 'ASC').getMany();
-    const selected = severity === 'critical' ? contacts : contacts.filter((contact) => contact.priorityLevel === 1);
-    await persistDeliveryAttempts(AppDataSource.manager, savedAlert, selected, severity === 'critical', `SafeRoam ${alertType.replace(/_/g, ' ')} alert. Please contact the traveller now.`);
+    const isSos = alertType === 'manual_sos' || alertType === 'shake_sos';
+    await startAlertEscalation(
+      AppDataSource.manager,
+      savedAlert,
+      contacts,
+      `SafeRoam ${alertType.replace(/_/g, ' ')} alert. Please contact the traveller now.`,
+      {
+        atKnownStop: metadata?.['atKnownStop'] === true,
+        notifyAllImmediately: isSos,
+        criticalChannels: severity === 'critical' || alertType === 'duress_login',
+      },
+    );
     await queueAlertDeliveryScan();
 
     const body: SuccessResponse<AnomalyResponse> = {

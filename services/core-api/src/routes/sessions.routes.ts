@@ -29,12 +29,15 @@ import {
   getPublicTracking,
   acknowledgePublicTracking,
   statusPublicTracking,
+  exchangePublicTrackingGrant,
+  batchPingSession,
 } from '../controllers/sessions.controller.js';
 
 const router: IRouter = Router();
 
 // Public tracking endpoints (no JWT required, rate limited)
 router.get('/track/:token',             trackLimiter, getPublicTracking);
+router.get('/track/:token/grant',       trackLimiter, exchangePublicTrackingGrant);
 router.post('/track/:token/acknowledge', trackLimiter, acknowledgePublicTracking);
 router.get('/track/:token/status',      trackLimiter, statusPublicTracking);
 
@@ -50,6 +53,7 @@ router.get('/:id/summary',        getSessionSummary);
 router.delete('/:id',             deleteSession);
 router.post('/:id/snooze',        snoozeSession);
 router.post('/:id/ping',          pingSession);
+router.post('/:id/pings/batch',   batchPingSession);
 router.post('/:id/end',           endSession);
 router.post('/:id/sos',           sosSession);
 router.post('/:id/checkin',       checkinSession);

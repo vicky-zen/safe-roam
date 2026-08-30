@@ -33,5 +33,6 @@ interface SessionRepository {
 
     // Geocoding and Routing
     suspend fun searchAddress(query: String): Result<List<GeocodeSearchResult>>
+    suspend fun getNearbyServices(lat: Double, lng: Double): Result<List<EmergencyServiceDto>>
     suspend fun getRoute(originLat: Double, originLng: Double, destLat: Double, destLng: Double): Result<RouteGeometry>
 }

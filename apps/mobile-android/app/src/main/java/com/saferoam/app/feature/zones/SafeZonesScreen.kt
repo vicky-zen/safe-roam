@@ -86,7 +86,7 @@ fun SafeZonesScreen(
 
             if (LocalInspectionMode.current) {
                 Box(modifier = Modifier.fillMaxSize().background(Color(0xFFE5E2DA)), contentAlignment = Alignment.Center) {
-                    Text("Map Preview Placeholder", color = Color.Gray, fontWeight = FontWeight.Bold)
+                    com.saferoam.app.core.ui.SafeRoamMap()
                 }
             } else {
                 GoogleMap(

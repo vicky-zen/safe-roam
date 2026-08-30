@@ -57,6 +57,9 @@ jobs:
 
   java:
     runs-on: ubuntu-latest
+    env:
+      INTERNAL_HMAC_SECRET: ci-only-hmac-secret-at-least-32-bytes
+      POSTGRES_PASSWORD: saferoam_test
     defaults:
       run:
         working-directory: services/anomaly-service

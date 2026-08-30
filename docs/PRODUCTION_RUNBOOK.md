@@ -25,10 +25,11 @@ The first two base64 values are `JWT_PRIVATE_KEY_BASE64` and `JWT_PUBLIC_KEY_BAS
 
 1. Confirm the backup is current and restore-tested. Record row counts for users, sessions, pings, evidence, alerts, and queue rows.
 2. Put the API into maintenance mode or stop writes. Deploy the new image without shifting traffic.
-3. Run `pnpm --filter @saferoam/api migration:run` exactly once from a Railway one-off shell.
-4. Run the encrypted-location backfill in bounded batches when supplied for the selected key version. Verify decryptability and counts before any plaintext-removal migration.
-5. Start one worker, then the private anomaly service, then API replicas. Verify readiness and queue depth before restoring writes.
-6. Deploy both Vercel projects and run the smoke checks below. Promote Android only after Play pre-launch tests pass.
+3. For an existing database with plaintext route, ping, or alert-location rows, run `pnpm --filter @saferoam/api telemetry:backfill` first. The command adds only the envelope columns it needs, encrypts in 500-row batches, verifies each envelope, and is safe to resume. Do not run the enforcement migrations until their final verified counts are recorded.
+4. Run `pnpm --filter @saferoam/api migration:run` exactly once from a Railway one-off shell. Fresh databases skip step 3; the baseline migration creates the schema and the enforcement migration sees zero legacy rows.
+5. Verify `location_pings.encryptedLocation` and `routes.encryptedEndpoints` are non-null for every retained row, verify every alert that has a location has `alerts.encryptedLocation`, and confirm all legacy private coordinate columns are null before restoring writes.
+6. Start one worker, then the private anomaly service, then API replicas. Verify readiness and queue depth before restoring writes.
+7. Deploy both Vercel projects and run the smoke checks below. Promote Android only after Play pre-launch tests pass.
 
 Never automatically revert a migration that has transformed or encrypted data. Roll application traffic back to the preceding compatible image first. Use `migration:revert` only for a migration explicitly documented as reversible and only after a fresh backup. Forward-fix data migrations.
 

@@ -9,6 +9,7 @@ import Joi from 'joi';
 import bcrypt from 'bcrypt';
 import crypto from 'crypto';
 import type { Response, NextFunction } from 'express';
+import { redisConnection } from '../config/redis.js';
 import { AppDataSource } from '../config/data-source.js';
 import { AdminUser } from '../entities/AdminUser.js';
 import { User } from '../entities/User.js';
@@ -641,7 +642,9 @@ export async function resolveAlert(req: any, res: Response, next: NextFunction):
 
     // Also close the travel session if it was in SOS
     const sessionRepo = AppDataSource.getRepository(TravelSession);
-    const session = await sessionRepo.findOne({ where: { id: alert.sessionId } });
+    const session = alert.sessionId
+      ? await sessionRepo.findOne({ where: { id: alert.sessionId } })
+      : null;
     if (session && (session.status === 'sos' || session.status === 'active')) {
       session.status = 'completed';
       session.endedAt = new Date();
@@ -1043,7 +1046,6 @@ export async function updatePermission(req: any, res: Response, next: NextFuncti
 // ── Unified System Dashboard ───────────────────────────────────
 
 import client from 'prom-client';
-import { redisConnection } from '../config/redis.js';
 import { In } from 'typeorm';
 
 // GET /api/admin/dashboard
@@ -1106,5 +1108,16 @@ export async function getDashboard(_req: any, res: Response, next: NextFunction)
         apiUsage,
       },
     });
+  } catch (err) { next(err); }
+}
+export async function getAnomalyCircuitState(_req: unknown, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const state = await redisConnection?.hgetall('anomaly:circuit') ?? {};
+    const openUntil = Number(state['openUntil'] ?? 0);
+    res.json({ success: true, status: 200, data: {
+      state: openUntil > Date.now() ? 'open' : (state['state'] ?? 'closed'),
+      consecutiveFailures: Number(state['failures'] ?? 0),
+      openUntil: openUntil > 0 ? new Date(openUntil).toISOString() : null,
+    } });
   } catch (err) { next(err); }
 }

@@ -37,6 +37,28 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saferoam.app.theme.*
+import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.LatLng
+import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.MarkerState
+import com.google.maps.android.compose.rememberCameraPositionState
+
+@Composable
+fun SafeRoamMap(
+    latitude: Double = 20.5937,
+    longitude: Double = 78.9629,
+    modifier: Modifier = Modifier.fillMaxSize(),
+    showMarker: Boolean = true,
+) {
+    val point = remember(latitude, longitude) { LatLng(latitude, longitude) }
+    val camera = rememberCameraPositionState {
+        position = CameraPosition.fromLatLngZoom(point, if (latitude == 20.5937 && longitude == 78.9629) 4.5f else 15f)
+    }
+    GoogleMap(modifier = modifier, cameraPositionState = camera) {
+        if (showMarker) Marker(state = MarkerState(position = point), title = "SafeRoam location")
+    }
+}
 
 // ── NEW STANDARDIZED DESIGN SYSTEM COMPONENTS ───────────────────────────────
 

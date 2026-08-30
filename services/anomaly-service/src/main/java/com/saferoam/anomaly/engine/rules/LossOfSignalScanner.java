@@ -9,7 +9,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -18,14 +21,21 @@ import java.util.Optional;
 @EnableScheduling
 public class LossOfSignalScanner implements SessionRule {
 
+    private static final Logger log = LoggerFactory.getLogger(LossOfSignalScanner.class);
     private final NodeApiClient nodeApiClient;
+    private final Clock clock;
     
     // Threshold: 5+ minutes without ping
     private static final long SILENCE_THRESHOLD_SECONDS = 300;
 
     @Autowired
     public LossOfSignalScanner(NodeApiClient nodeApiClient) {
+        this(nodeApiClient, Clock.systemUTC());
+    }
+
+    LossOfSignalScanner(NodeApiClient nodeApiClient, Clock clock) {
         this.nodeApiClient = nodeApiClient;
+        this.clock = clock;
     }
 
     @Override
@@ -34,7 +44,7 @@ public class LossOfSignalScanner implements SessionRule {
             return Optional.empty();
         }
 
-        long now = Instant.now().getEpochSecond();
+        long now = Instant.now(clock).getEpochSecond();
         long lastPing = context.getLastPingAt();
 
         long threshold = "ios_pwa".equals(context.getClientPlatform()) ? 180 : SILENCE_THRESHOLD_SECONDS;
@@ -76,14 +86,14 @@ public class LossOfSignalScanner implements SessionRule {
                             .severityScore(result.getSeverityScore())
                             .lastLat(context.getLastPing() != null ? context.getLastPing().getLat() : 0.0)
                             .lastLng(context.getLastPing() != null ? context.getLastPing().getLng() : 0.0)
-                            .idempotencyKey(sessionId + ":ping_silence:" + (Instant.now().getEpochSecond() / 60))
+                            .idempotencyKey(sessionId + ":ping_silence:" + (Instant.now(clock).getEpochSecond() / 60))
                             .build();
                             
                     nodeApiClient.triggerAnomaly(request);
                 }
             }
         } catch (Exception e) {
-            System.err.println("Failed to scan active sessions: " + e.getMessage());
+            log.error("Failed to scan active sessions", e);
         }
     }
 }

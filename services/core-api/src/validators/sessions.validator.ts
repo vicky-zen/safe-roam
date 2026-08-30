@@ -44,6 +44,15 @@ export const pingSchema = Joi.object({
   metadata: Joi.object().optional().allow(null),
 }).options({ allowUnknown: false });
 
+export const batchedPingSchema = Joi.object({
+  batchId: Joi.string().trim().min(8).max(200).required(),
+  pings: Joi.array().items(Joi.object({
+    idempotencyKey: Joi.string().trim().min(8).max(200).required(),
+    capturedAt: Joi.date().iso().required(),
+    ping: pingSchema.required(),
+  }).options({ allowUnknown: false })).min(1).max(100).required(),
+}).options({ allowUnknown: false });
+
 // ── SOS ───────────────────────────────────────────────────────
 
 export const sosSchema = Joi.object({
@@ -51,5 +60,5 @@ export const sosSchema = Joi.object({
 }).options({ allowUnknown: false });
 
 export const snoozeSchema = Joi.object({
-  durationMinutes: Joi.number().integer().min(1).max(30).required(),
+  durationMinutes: Joi.number().integer().valid(15, 30, 60).required(),
 }).options({ allowUnknown: false });

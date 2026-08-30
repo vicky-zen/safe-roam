@@ -11,6 +11,7 @@ export class ProductionSafetyFoundation1800000000000 implements MigrationInterfa
     await queryRunner.query(`CREATE UNIQUE INDEX IF NOT EXISTS "IDX_admin_password_reset_token" ON "admin_users" ("passwordResetTokenHash") WHERE "passwordResetTokenHash" IS NOT NULL`);
     await queryRunner.query(`CREATE EXTENSION IF NOT EXISTS pgcrypto`);
     await queryRunner.query(`ALTER TABLE "travel_sessions" ADD COLUMN IF NOT EXISTS "shareTokenHash" text`);
+    await queryRunner.query(`ALTER TABLE "travel_sessions" ADD COLUMN IF NOT EXISTS "knownStopLearned" boolean NOT NULL DEFAULT false`);
     await queryRunner.query(`UPDATE "travel_sessions" SET "shareTokenHash" = encode(digest("shareToken", 'sha256'), 'hex') WHERE "shareToken" IS NOT NULL AND "shareTokenHash" IS NULL`);
     await queryRunner.query(`UPDATE "travel_sessions" SET "shareToken" = NULL WHERE "shareTokenHash" IS NOT NULL`);
     await queryRunner.query(`CREATE UNIQUE INDEX IF NOT EXISTS "IDX_session_share_token_hash" ON "travel_sessions" ("shareTokenHash") WHERE "shareTokenHash" IS NOT NULL`);

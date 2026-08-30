@@ -16,7 +16,7 @@ import { AuditLog } from '../entities/AuditLog.js';
 import { makeHttpError, parsePagination } from '../types/common/index.js';
 import { emitToAdmins } from '../config/socket.js';
 import { logger } from '../utils/logger.js';
-import { decryptPingTelemetry, decryptRouteTelemetry } from '../services/location-encryption.service.js';
+import { decryptAlertLocation, decryptPingTelemetry, decryptRouteTelemetry } from '../services/location-encryption.service.js';
 
 // ── Audit Log Utility ──────────────────────────────────────────
 async function logAuditAction(
@@ -106,17 +106,20 @@ export async function getLiveOperations(_req: any, res: Response, next: NextFunc
         activeAlertsCount: activeAlerts.length,
         activeSessions,
         activeSosSessions,
-        activeAlerts: activeAlerts.map(a => ({
-          id: a.id,
-          userId: a.userId,
-          name: a.user?.name,
-          alertType: a.alertType,
-          severity: a.severity,
-          status: a.status,
-          lastLat: a.lastLat,
-          lastLng: a.lastLng,
-          triggeredAt: a.anomalyTriggeredAt,
-        }))
+        activeAlerts: activeAlerts.map(a => {
+          const location = decryptAlertLocation(a);
+          return {
+            id: a.id,
+            userId: a.userId,
+            name: a.user?.name,
+            alertType: a.alertType,
+            severity: a.severity,
+            status: a.status,
+            lastLat: location?.lat ?? null,
+            lastLng: location?.lng ?? null,
+            triggeredAt: a.anomalyTriggeredAt,
+          };
+        })
       }
     });
   } catch (err) { next(err); }

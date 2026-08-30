@@ -260,7 +260,7 @@ fun JourneyCard(
 @Preview(showBackground = true)
 @Composable
 fun JourneyHistoryScreenPreview() {
-    val mockState = JourneyHistoryUiState(
+    val sampleState = JourneyHistoryUiState(
         searchQuery = "",
         selectedFilter = "All Journeys",
         journeys = listOf(
@@ -294,7 +294,7 @@ fun JourneyHistoryScreenPreview() {
 
     MaterialTheme {
         JourneyHistoryScreen(
-            uiState = mockState,
+            uiState = sampleState,
             onBackClick = {},
             onFilterIconClick = {},
             onSearchQueryChange = {},

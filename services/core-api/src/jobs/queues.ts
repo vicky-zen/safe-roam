@@ -95,6 +95,11 @@ export async function schedulePeriodicJobs(): Promise<void> {
       jobId: 'alert-delivery-repeat',
     });
 
+    await cleanupQueue.add('escalation-scan', {}, {
+      repeat: { pattern: '*/30 * * * * *' },
+      jobId: 'escalation-scan-repeat',
+    });
+
     // 2. Scan for travel session expiry (every 5 minutes)
     await cleanupQueue.add(
       'session-expiry',

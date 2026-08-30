@@ -23,6 +23,8 @@ import {
 import type { TravelSession } from './TravelSession.js';
 import type { User } from './User.js';
 import type { EscalationLog } from './EscalationLog.js';
+import type { EscalationState } from '@saferoam/shared';
+import type { EncryptedLocationEnvelope } from '@saferoam/shared';
 
 export type AlertType =
   | 'route_deviation'
@@ -51,13 +53,13 @@ export class Alert {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @ManyToOne('TravelSession', (s: TravelSession) => s.alerts, { onDelete: 'CASCADE' })
+  @ManyToOne('TravelSession', (s: TravelSession) => s.alerts, { onDelete: 'CASCADE', nullable: true })
   @JoinColumn()
-  session: TravelSession;
+  session: TravelSession | null;
 
   @Index()
-  @Column({ type: 'uuid' })
-  sessionId: string;
+  @Column({ type: 'uuid', nullable: true })
+  sessionId: string | null;
 
   @ManyToOne('User', (u: User) => u.alerts, { onDelete: 'CASCADE' })
   @JoinColumn()
@@ -90,11 +92,14 @@ export class Alert {
   sosMessage: string | null;
 
   /** Denormalized coords at alert time — for fast emergency display */
-  @Column({ type: 'decimal', precision: 10, scale: 8, nullable: true })
+  @Column({ type: 'decimal', precision: 10, scale: 8, nullable: true, select: false })
   lastLat: string | null;
 
-  @Column({ type: 'decimal', precision: 11, scale: 8, nullable: true })
+  @Column({ type: 'decimal', precision: 11, scale: 8, nullable: true, select: false })
   lastLng: string | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  encryptedLocation: EncryptedLocationEnvelope | null;
 
   @Index()
   @Column({ type: 'timestamptz', default: () => 'NOW()' })
@@ -102,6 +107,17 @@ export class Alert {
 
   @Column({ type: 'timestamptz', nullable: true })
   escalationStartedAt: Date | null;
+
+  @Index()
+  @Column({ type: 'varchar', length: 40, default: 'queued' })
+  escalationState: EscalationState;
+
+  @Column({ type: 'smallint', nullable: true })
+  currentPriorityLevel: number | null;
+
+  @Index()
+  @Column({ type: 'timestamptz', nullable: true })
+  nextEscalationAt: Date | null;
 
   @Index({ unique: true })
   @Column({ type: 'text', nullable: true, unique: true })

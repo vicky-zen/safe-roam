@@ -67,7 +67,7 @@ fun LiveTrackingTrustedScreen(
                 modifier = Modifier.fillMaxSize().background(Color(0xFFE5E2DA)),
                 contentAlignment = Alignment.Center
             ) {
-                Text("Map Preview Placeholder", color = Color.Gray, fontWeight = FontWeight.Bold)
+                com.saferoam.app.core.ui.SafeRoamMap()
             }
         } else {
             GoogleMap(
@@ -393,7 +393,7 @@ fun LiveTrackingTrustedScreen(
 @Preview(showBackground = true)
 @Composable
 fun LiveTrackingTrustedScreenPreview() {
-    val mockState = LiveTrackingUiState(
+    val sampleState = LiveTrackingUiState(
         contactName = "Sarah Jenkins",
         contactInitial = "S",
         isEmergencyActive = true,
@@ -415,7 +415,7 @@ fun LiveTrackingTrustedScreenPreview() {
 
     MaterialTheme {
         LiveTrackingTrustedScreen(
-            uiState = mockState,
+            uiState = sampleState,
             onAcknowledgeAlert = {}
         )
     }

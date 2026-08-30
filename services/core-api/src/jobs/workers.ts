@@ -16,6 +16,144 @@ import { SystemSetting } from '../entities/SystemSetting.js';
 import { TrustedContact } from '../entities/TrustedContact.js';
 import { Alert } from '../entities/Alert.js';
 import { EvidenceEntry } from '../entities/EvidenceEntry.js';
+import { persistDeliveryAttempts } from '../services/alert-queue.service.js';
+import { advanceDueEscalations } from '../services/escalation.service.js';
+
+type CheckinReminderDispatch = {
+  checkinId: string;
+  userId: string;
+  fcmToken: string | null;
+  deadline: Date;
+};
+
+/**
+ * Claims reminder and expiry work by changing durable state while the rows are
+ * locked. This makes the 60-second scanner safe when multiple API workers are
+ * running or a BullMQ job is retried.
+ */
+export async function scanScheduledCheckins(now = new Date()): Promise<{
+  reminded: number;
+  missed: number;
+}> {
+  const reminders = await AppDataSource.transaction(async (manager) => {
+    const horizon = new Date(now.getTime() + 15 * 60_000);
+    const ids = await manager.query<Array<{ id: string }>>(`
+      SELECT "id" FROM "scheduled_checkins"
+      WHERE "status" = 'pending'
+        AND "deadline" > $1
+        AND "deadline" <= $2
+        AND "deletedAt" IS NULL
+      ORDER BY "deadline"
+      FOR UPDATE SKIP LOCKED
+      LIMIT 100
+    `, [now, horizon]);
+
+    const dispatches: CheckinReminderDispatch[] = [];
+    for (const { id } of ids) {
+      const checkin = await manager.findOne(ScheduledCheckin, {
+        where: { id },
+        relations: ['user'],
+      });
+      if (!checkin || checkin.status !== 'pending') continue;
+
+      checkin.status = 'reminded';
+      checkin.remindedAt = now;
+      await manager.save(ScheduledCheckin, checkin);
+      await manager.getRepository(Notification).save(manager.getRepository(Notification).create({
+        userId: checkin.userId,
+        type: 'IN_APP',
+        title: 'Safety check-in due soon',
+        message: `Your SafeRoam check-in is due at ${checkin.deadline.toISOString()}.`,
+        metadata: { checkinId: checkin.id, deadline: checkin.deadline.toISOString() },
+      }));
+      dispatches.push({
+        checkinId: checkin.id,
+        userId: checkin.userId,
+        fcmToken: checkin.user.fcmToken,
+        deadline: checkin.deadline,
+      });
+    }
+    return dispatches;
+  });
+
+  for (const reminder of reminders) {
+    if (!reminder.fcmToken) continue;
+    try {
+      await sendFcmNotification(
+        reminder.fcmToken,
+        'Safety check-in due soon',
+        'Please confirm you are safe within the next 15 minutes.',
+        { checkinId: reminder.checkinId, deadline: reminder.deadline.toISOString() },
+      );
+    } catch (error) {
+      logger.warn({ error, checkinId: reminder.checkinId, userId: reminder.userId }, 'Check-in reminder push failed; in-app reminder remains available');
+    }
+  }
+
+  const missed = await AppDataSource.transaction(async (manager) => {
+    const ids = await manager.query<Array<{ id: string }>>(`
+      SELECT "id" FROM "scheduled_checkins"
+      WHERE "status" IN ('pending', 'reminded')
+        AND "deadline" <= $1
+        AND "deletedAt" IS NULL
+      ORDER BY "deadline"
+      FOR UPDATE SKIP LOCKED
+      LIMIT 100
+    `, [now]);
+
+    let created = 0;
+    for (const { id } of ids) {
+      const checkin = await manager.findOne(ScheduledCheckin, {
+        where: { id },
+        relations: ['user'],
+      });
+      if (!checkin || !['pending', 'reminded'].includes(checkin.status)) continue;
+
+      checkin.status = 'missed';
+      checkin.missedAt = now;
+      await manager.save(ScheduledCheckin, checkin);
+
+      const idempotencyKey = `checkin:${checkin.id}:missed`;
+      const alertRepo = manager.getRepository(Alert);
+      let alert = await alertRepo.findOne({ where: { idempotencyKey } });
+      if (!alert) {
+        alert = await alertRepo.save(alertRepo.create({
+          userId: checkin.userId,
+          sessionId: null,
+          alertType: 'checkin_missed',
+          severity: 'critical',
+          severityScore: 90,
+          status: 'escalating',
+          anomalyTriggeredAt: now,
+          escalationStartedAt: now,
+          idempotencyKey,
+          sosMessage: checkin.message,
+          lastLat: null,
+          lastLng: null,
+        }));
+
+        const contacts = checkin.contactIds?.length
+          ? await manager.find(TrustedContact, { where: { userId: checkin.userId, id: In(checkin.contactIds) } })
+          : await manager.find(TrustedContact, { where: { userId: checkin.userId } });
+        const message = checkin.message
+          ?? `SafeRoam Alert: ${checkin.user.name} missed a scheduled safety check-in. Please contact them immediately.`;
+        await persistDeliveryAttempts(manager, alert, contacts, true, message);
+        created += 1;
+      }
+
+      await manager.getRepository(Notification).save(manager.getRepository(Notification).create({
+        userId: checkin.userId,
+        type: 'IN_APP',
+        title: 'Safety check-in missed',
+        message: 'Your trusted contacts have been alerted.',
+        metadata: { checkinId: checkin.id, alertId: alert.id },
+      }));
+    }
+    return created;
+  });
+
+  return { reminded: reminders.length, missed };
+}
 
 class DisabledDevelopmentWorker {
   constructor(public name: string) {}
@@ -172,53 +310,12 @@ export const cleanupWorker = isRedisDisabled
         const now = new Date();
 
         if (job.name === 'checkin-expiry') {
-          await AppDataSource.transaction(async (manager) => {
-            const checkins = await manager.find(ScheduledCheckin, {
-              where: { status: 'pending', deadline: LessThan(now) },
-              relations: ['user'],
-            });
-
-            if (checkins.length === 0) return;
-
-            logger.info(`[worker] Check-in Expiry: Found ${checkins.length} missed check-ins.`);
-
-            for (const checkin of checkins) {
-              checkin.status = 'missed';
-              checkin.missedAt = now;
-              await manager.save(ScheduledCheckin, checkin);
-
-              const settings = await manager.findOne(UserSettings, { where: { userId: checkin.userId } });
-              let contacts: TrustedContact[] = [];
-              if (checkin.contactIds && checkin.contactIds.length > 0) {
-                contacts = await manager.find(TrustedContact, {
-                  where: { userId: checkin.userId, id: In(checkin.contactIds) },
-                });
-              } else {
-                contacts = await manager.find(TrustedContact, {
-                  where: { userId: checkin.userId },
-                });
-              }
-
-              const warnMessage = checkin.message || `SafeRoam Alert: ${checkin.user.name} missed a scheduled safety check-in. Please contact them immediately.`;
-
-              for (const contact of contacts) {
-                const channels = contact.notifyVia || ['sms'];
-
-                if (channels.includes('sms') && contact.contactPhone && (!settings || settings.notifyViaSms)) {
-                  await sendSms(contact.contactPhone, warnMessage);
-                }
-
-                if (channels.includes('email') && contact.contactEmail && (!settings || settings.notifyViaEmail)) {
-                  await sendEmail({
-                    to: contact.contactEmail,
-                    subject: 'SafeRoam Alert: Missed Safety Check-in',
-                    text: warnMessage,
-                    html: getEmailHtmlTemplate('SafeRoam Alert', `<p>${warnMessage}</p>`),
-                  });
-                }
-              }
-            }
-          });
+          const result = await scanScheduledCheckins(now);
+          if (result.reminded || result.missed) {
+            logger.info({ ...result }, '[worker] Scheduled check-in scan completed');
+          }
+        } else if (job.name === 'escalation-scan') {
+          await advanceDueEscalations(now);
         } else if (job.name === 'session-expiry') {
           await AppDataSource.transaction(async (manager) => {
             const activeOverdue = await manager.find(TravelSession, {

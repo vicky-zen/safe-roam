@@ -50,8 +50,15 @@ class JourneyViewModel @Inject constructor(
     private val _routeGeometry = MutableStateFlow<RouteGeometry?>(null)
     val routeGeometry: StateFlow<RouteGeometry?> = _routeGeometry.asStateFlow()
 
-    private val _routeSafetyScore = MutableStateFlow<Int>(96)
-    val routeSafetyScore: StateFlow<Int> = _routeSafetyScore.asStateFlow()
+    private val _nearbyServices = MutableStateFlow<List<EmergencyServiceDto>>(emptyList())
+    val nearbyServices: StateFlow<List<EmergencyServiceDto>> = _nearbyServices.asStateFlow()
+
+    private val _isNearbyServicesLoading = MutableStateFlow(false)
+    val isNearbyServicesLoading: StateFlow<Boolean> = _isNearbyServicesLoading.asStateFlow()
+
+    private val _nearbyServicesError = MutableStateFlow<String?>(null)
+    val nearbyServicesError: StateFlow<String?> = _nearbyServicesError.asStateFlow()
+
 
     fun startJourney(
         originLat: Double,
@@ -192,11 +199,20 @@ class JourneyViewModel @Inject constructor(
             sessionRepository.getRoute(originLat, originLng, destLat, destLng)
                 .onSuccess { _routeGeometry.value = it }
                 .onFailure { _routeGeometry.value = null }
-            // T14: Safety score is initialised to 96 (neutral).
-            // TODO: replace with real call to Anomaly Engine risk-score API once
-            //       a session ID is available at this point:
-            //   sessionRepository.getSessionRiskScore(sessionId)
-            //       .onSuccess { _routeSafetyScore.value = it }
+        }
+    }
+
+    fun loadNearbyServices(lat: Double, lng: Double) {
+        viewModelScope.launch {
+            _isNearbyServicesLoading.value = true
+            _nearbyServicesError.value = null
+            sessionRepository.getNearbyServices(lat, lng)
+                .onSuccess { _nearbyServices.value = it }
+                .onFailure {
+                    _nearbyServices.value = emptyList()
+                    _nearbyServicesError.value = it.message ?: "Nearby services are unavailable"
+                }
+            _isNearbyServicesLoading.value = false
         }
     }
 

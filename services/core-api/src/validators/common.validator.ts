@@ -31,7 +31,7 @@ export const batchUpdateStatusSchema = Joi.object({
   ids: uuidArraySchema,
   status: Joi.string().valid(
     'pending', 'escalating', 'resolved',
-    'false_positive', 'emergency_services_called'
+    'false_positive', 'manual_handoff_requested', 'manual_handoff_confirmed', 'emergency_services_called'
   ).required(),
 }).options({ allowUnknown: false });
 

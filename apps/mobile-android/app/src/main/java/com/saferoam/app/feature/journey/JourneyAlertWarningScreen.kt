@@ -220,7 +220,7 @@ fun SnoozeChip(
 @Preview(showBackground = true)
 @Composable
 fun JourneyAlertWarningScreenPreview() {
-    val mockState = JourneyAlertUiState(
+    val sampleState = JourneyAlertUiState(
         selectedSnoozeOption = null
     )
 
@@ -228,7 +228,7 @@ fun JourneyAlertWarningScreenPreview() {
         // We use a Box to simulate the dimming background usually provided by the ModalBottomSheet in reality
         Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f))) {
             JourneyAlertWarningScreen(
-                uiState = mockState,
+                uiState = sampleState,
                 onSnoozeOptionSelected = {},
                 onDismissAlertClick = {},
                 onEditDestinationClick = {},

@@ -4,7 +4,7 @@
  * RS256 access-cookie authentication middleware.
  *
  * Algorithm:
- *   1. Extract the Bearer token from the Authorization header.
+ *   1. Read the HttpOnly access cookie populated by authentication.
  *   2. Verify signature + expiry with the RS256 public key.
  *   3. Load the User record from the DB via Repository<User> to
  *      confirm the account still exists and is not suspended.

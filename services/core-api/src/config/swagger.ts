@@ -9,8 +9,8 @@ export const swaggerDocument = {
   openapi: '3.0.0',
   info: {
     title: 'SafeRoam — API Specification',
-    version: '0.1.0',
-    description: 'SafeRoam Backend API Gateway documentation. Implements core features including auth with duress logic, trusted contacts, travel sessions, alerts, check-ins, crowdsourced unsafe zones, and admin dashboards.',
+    version: '1.0.0',
+    description: 'SafeRoam API. Browser and Android authentication uses Secure, HttpOnly, SameSite=Strict RS256 JWT cookies; JWT values are never returned in response bodies.',
     contact: {
       name: 'SafeRoam Team',
       email: 'support@saferoam.com',
@@ -18,22 +18,32 @@ export const swaggerDocument = {
   },
   servers: [
     {
+      url: '/api/v1',
+      description: 'Canonical API path',
+    },
+    {
       url: '/api',
-      description: 'API Path',
+      description: 'One-release compatibility alias (deprecated)',
     },
   ],
   security: [
     {
-      bearerAuth: [],
+      userCookie: [],
     },
   ],
   components: {
     securitySchemes: {
-      bearerAuth: {
-        type: 'http',
-        scheme: 'bearer',
-        bearerFormat: 'JWT',
-        description: 'Provide your Bearer JWT token in the Authorization header to authenticate requests.',
+      userCookie: {
+        type: 'apiKey',
+        in: 'cookie',
+        name: 'srf_at',
+        description: 'Secure HttpOnly user access cookie set by login or refresh.',
+      },
+      adminCookie: {
+        type: 'apiKey',
+        in: 'cookie',
+        name: 'srf_admin_at',
+        description: 'Separate Secure HttpOnly admin access cookie.',
       },
     },
     schemas: {
@@ -73,7 +83,6 @@ export const swaggerDocument = {
         type: 'object',
         properties: {
           success: { type: 'boolean', example: true },
-          accessToken: { type: 'string', example: 'eyJhbGciOiJSUzI1NiIs...' },
           user: {
             type: 'object',
             properties: {

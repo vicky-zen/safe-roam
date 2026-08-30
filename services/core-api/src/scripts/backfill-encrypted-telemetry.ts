@@ -3,11 +3,14 @@ import { MoreThan } from 'typeorm';
 import { AppDataSource } from '../config/data-source.js';
 import { LocationPing } from '../entities/LocationPing.js';
 import { Route } from '../entities/Route.js';
+import { Alert } from '../entities/Alert.js';
 import {
   decryptPingTelemetry,
   decryptRouteTelemetry,
   encryptPingTelemetry,
   encryptRouteTelemetry,
+  decryptAlertLocation,
+  encryptAlertLocation,
 } from '../services/location-encryption.service.js';
 
 const BATCH_SIZE = 500;
@@ -18,6 +21,7 @@ async function main(): Promise<void> {
   const runner = AppDataSource.createQueryRunner();
   await runner.query(`ALTER TABLE "location_pings" ADD COLUMN IF NOT EXISTS "encryptedLocation" jsonb`);
   await runner.query(`ALTER TABLE "routes" ADD COLUMN IF NOT EXISTS "encryptedEndpoints" jsonb`);
+  await runner.query(`ALTER TABLE "alerts" ADD COLUMN IF NOT EXISTS "encryptedLocation" jsonb`);
 
   let lastPingId = 0;
   let pingCount = 0;
@@ -62,9 +66,31 @@ async function main(): Promise<void> {
     process.stdout.write(`Encrypted ${routeCount} routes.\n`);
   }
 
+  let alertCount = 0;
+  for (;;) {
+    const rows = await AppDataSource.getRepository(Alert).createQueryBuilder('alert')
+      .addSelect(['alert.lastLat', 'alert.lastLng'])
+      .where('alert.encryptedLocation IS NULL')
+      .andWhere('(alert.lastLat IS NOT NULL OR alert.lastLng IS NOT NULL)')
+      .orderBy('alert.createdAt', 'ASC').take(BATCH_SIZE).getMany();
+    if (rows.length === 0) break;
+    await AppDataSource.transaction(async (manager) => {
+      for (const alert of rows) {
+        const plaintext = decryptAlertLocation(alert);
+        if (!plaintext) throw new Error(`Alert ${alert.id} has incomplete plaintext coordinates.`);
+        alert.encryptedLocation = encryptAlertLocation(plaintext);
+        const verified = decryptAlertLocation(alert);
+        if (JSON.stringify(verified) !== JSON.stringify(plaintext)) throw new Error(`Alert ${alert.id} encryption verification failed.`);
+        await manager.getRepository(Alert).update({ id: alert.id }, { encryptedLocation: alert.encryptedLocation });
+      }
+    });
+    alertCount += rows.length;
+    process.stdout.write(`Encrypted ${alertCount} alert locations.\n`);
+  }
+
   await runner.release();
   await AppDataSource.destroy();
-  process.stdout.write(`Telemetry encryption backfill verified: ${pingCount} pings, ${routeCount} routes.\n`);
+  process.stdout.write(`Telemetry encryption backfill verified: ${pingCount} pings, ${routeCount} routes, ${alertCount} alert locations.\n`);
 }
 
 main().catch((error: unknown) => {

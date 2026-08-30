@@ -13,6 +13,7 @@ import {
   markAlertsRead,
   getEmergencyByToken,
   acknowledgeEmergencyByToken,
+  updateManualEmergencyHandoff,
 } from '../controllers/alerts.controller.js';
 
 const router: IRouter = Router();
@@ -26,6 +27,7 @@ router.use(authMiddleware);
 
 router.get('/',          listAlerts);
 router.put('/mark-read', markAlertsRead);
+router.post('/:id/manual-handoff', updateManualEmergencyHandoff);
 router.get('/:id',       getAlertDetails);
 router.delete('/:id',    deleteAlert);
 

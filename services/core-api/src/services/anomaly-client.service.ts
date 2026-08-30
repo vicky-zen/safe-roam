@@ -5,6 +5,10 @@ import { AppDataSource } from '../config/data-source.js';
 import { Alert } from '../entities/Alert.js';
 import { Incident } from '../entities/Incident.js';
 import { logger } from '../utils/logger.js';
+import { TrustedContact } from '../entities/TrustedContact.js';
+import { startAlertEscalation } from './escalation.service.js';
+import { queueAlertDeliveryScan } from '../jobs/queues.js';
+import { encryptAlertLocation } from './location-encryption.service.js';
 
 export interface JavaPingContext {
   id: string;
@@ -55,10 +59,20 @@ async function runSilenceFallback(payload: JavaPingContext): Promise<void> {
   const key = `${payload.sessionId}:ping_silence:${Math.floor(payload.timestamp / 60)}`;
   const repo = AppDataSource.getRepository(Alert);
   if (await repo.findOneBy({ idempotencyKey: key })) return;
-  await repo.save(repo.create({
+  const alert = await repo.save(repo.create({
     sessionId: payload.sessionId, userId: payload.userId, alertType: 'ping_silence', severity: 'medium', severityScore: 60,
-    status: 'pending', lastLat: String(payload.lat), lastLng: String(payload.lng), anomalyTriggeredAt: new Date(), escalationStartedAt: new Date(), idempotencyKey: key,
+    status: 'pending', lastLat: null, lastLng: null, encryptedLocation: encryptAlertLocation({ lat: payload.lat, lng: payload.lng }), anomalyTriggeredAt: new Date(), escalationStartedAt: new Date(), idempotencyKey: key,
   }));
+  const contacts = await AppDataSource.getRepository(TrustedContact).createQueryBuilder('contact')
+    .addSelect('contact.fcmToken')
+    .where('contact.userId = :userId', { userId: payload.userId })
+    .andWhere('contact.deletedAt IS NULL')
+    .orderBy('contact.priorityLevel', 'ASC')
+    .getMany();
+  await startAlertEscalation(AppDataSource.manager, alert, contacts, 'SafeRoam ping silence alert. Please contact the traveller now.', {
+    atKnownStop: payload.sessionContext.atKnownStop,
+  });
+  await queueAlertDeliveryScan();
 }
 
 export async function evaluatePingWithJava(payload: JavaPingContext): Promise<void> {

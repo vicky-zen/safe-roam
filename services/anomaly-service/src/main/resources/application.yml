@@ -158,4 +158,4 @@ anomaly:
 saferoam:
   api:
     url: ${NODE_API_URL:http://localhost:4000}
-    internal-hmac-secret: ${INTERNAL_HMAC_SECRET:development-hmac-secret-change-me-32}
+    internal-hmac-secret: ${INTERNAL_HMAC_SECRET}

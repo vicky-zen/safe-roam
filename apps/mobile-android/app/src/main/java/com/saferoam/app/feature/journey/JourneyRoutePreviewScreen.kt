@@ -62,7 +62,10 @@ fun JourneyRoutePreviewScreen(
                     .background(Color(0xFFE5E2DA)),
                 contentAlignment = Alignment.Center
             ) {
-                Text("Map Preview Placeholder", color = Color.Gray, fontWeight = FontWeight.Bold)
+                com.saferoam.app.core.ui.SafeRoamMap(
+                    latitude = uiState.originLocation?.latitude ?: 40.32,
+                    longitude = uiState.originLocation?.longitude ?: -74.52,
+                )
             }
         } else {
             GoogleMap(
@@ -308,7 +311,7 @@ fun MetricItem(label: String, value: String) {
 @Preview(showBackground = true)
 @Composable
 fun JourneyRoutePreviewScreenPreview() {
-    val mockState = RoutePreviewUiState(
+    val sampleState = RoutePreviewUiState(
         originName = "1428 Elm Street",
         destinationName = "Grand Central Terminal",
         originLocation = LatLng(40.7580, -73.9855),
@@ -326,7 +329,7 @@ fun JourneyRoutePreviewScreenPreview() {
 
     MaterialTheme {
         JourneyRoutePreviewScreen(
-            uiState = mockState,
+            uiState = sampleState,
             onBackClick = {},
             onCloseClick = {},
             onStartTravelClick = {},

@@ -10,7 +10,7 @@
 
 -- -----------------------------------------------------------------------------
 -- 1. CREATE APPLICATION USER
---    Replace 'changeme' with a strong secret in production.
+--    Generate a strong secret in the deployment secret manager.
 --    Store the password in environment secrets (never in source control).
 -- -----------------------------------------------------------------------------
 -- Create the application role through Railway/PostgreSQL administration.
@@ -70,7 +70,7 @@ ALTER DATABASE saferoam SET log_min_duration_statement = 500;
 -- =============================================================================
 -- After running this script:
 --   1. Set DATABASE_URL in your .env / deployment secrets:
---      postgresql://saferoam:changeme@localhost:5432/saferoam
+--      postgresql://saferoam:<generated-password>@localhost:5432/saferoam
 --   2. Start the API server:
 --      pnpm --filter @saferoam/api dev        (local)
 --      pnpm --filter @saferoam/api build      (production build)

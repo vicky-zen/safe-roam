@@ -9,9 +9,12 @@ import Joi from 'joi';
 import type { Response, NextFunction } from 'express';
 import type { TypedRequest } from '../types/common/index.js';
 import { makeHttpError } from '../types/common/index.js';
+import { logger } from '../utils/logger.js';
 
 interface SearchQuery {
   q: string;
+  countrycodes?: string;
+  limit?: string;
   [key: string]: string | string[] | undefined;
 }
 
@@ -31,19 +34,29 @@ interface RouteQuery {
 const searchQuerySchema = Joi.object<SearchQuery>({
   q: Joi.string().trim().min(1).required()
     .messages({ 'any.required': 'q parameter is required for search.' }),
-}).options({ allowUnknown: true });
+  countrycodes: Joi.string().lowercase().pattern(/^[a-z]{2}(,[a-z]{2})*$/).optional(),
+  limit: Joi.string().pattern(/^[1-5]$/).optional(),
+}).options({ allowUnknown: false });
 
 const reverseQuerySchema = Joi.object<ReverseQuery>({
   lat: Joi.string().required().pattern(/^-?\d+(\.\d+)?$/)
-    .messages({ 'string.pattern.base': 'lat must be a valid decimal number string.' }),
+    .custom((value, helpers) => Math.abs(Number(value)) <= 90 ? value : helpers.error('number.range'))
+    .messages({
+      'string.pattern.base': 'lat must be a valid decimal number string.',
+      'number.range': 'lat must be between -90 and 90.',
+    }),
   lng: Joi.string().required().pattern(/^-?\d+(\.\d+)?$/)
-    .messages({ 'string.pattern.base': 'lng must be a valid decimal number string.' }),
-}).options({ allowUnknown: true });
+    .custom((value, helpers) => Math.abs(Number(value)) <= 180 ? value : helpers.error('number.range'))
+    .messages({
+      'string.pattern.base': 'lng must be a valid decimal number string.',
+      'number.range': 'lng must be between -180 and 180.',
+    }),
+}).options({ allowUnknown: false });
 
 const routeQuerySchema = Joi.object<RouteQuery>({
   coordinates: Joi.string().required().pattern(/^-?\d+(\.\d+)?,-?\d+(\.\d+)?(;-?\d+(\.\d+)?,-?\d+(\.\d+)?)+$/)
     .messages({ 'string.pattern.base': 'coordinates must be semicolon separated coordinates, e.g. lng1,lat1;lng2,lat2' }),
-}).options({ allowUnknown: true });
+}).options({ allowUnknown: false });
 
 export const validateSearchQuery = (req: any, _res: Response, next: NextFunction): void => {
   const { error, value } = searchQuerySchema.validate(req.query, { abortEarly: false });
@@ -188,21 +201,16 @@ export async function getRoute(
 }
 
 export async function getNearbyServices(
-  req: TypedRequest<any, any, any, { lat?: string; lng?: string }>,
+  req: TypedRequest<any, any, any, ReverseQuery>,
   res: Response,
   next: NextFunction
 ): Promise<void> {
   try {
-    const lat = parseFloat(req.query.lat || '0');
-    const lng = parseFloat(req.query.lng || '0');
-
-    if (!lat || !lng) {
-      next(makeHttpError(400, 'lat and lng query parameters are required.'));
-      return;
-    }
+    const lat = Number(req.query.lat);
+    const lng = Number(req.query.lng);
 
     try {
-      const overpassQuery = `[out:json][timeout:5];(node["amenity"~"police|hospital|pharmacy|fire_station"](around:5000,${lat},${lng}););out body 10;`;
+      const overpassQuery = `[out:json][timeout:5];nwr["amenity"~"^(police|hospital|pharmacy|fire_station)$"](around:5000,${lat},${lng});out center 10;`;
       const response = await fetch('https://overpass-api.de/api/interpreter', {
         method: 'POST',
         body: 'data=' + encodeURIComponent(overpassQuery),
@@ -212,33 +220,36 @@ export async function getNearbyServices(
       if (response.ok) {
         const result = await response.json() as any;
         const elements = result.elements || [];
-        const mapped = elements.map((el: any) => ({
-          id: String(el.id),
-          name: el.tags?.name || `${el.tags?.amenity?.toUpperCase()} Service`,
-          type: el.tags?.amenity || 'emergency',
-          lat: el.lat,
-          lng: el.lon,
-          phone: el.tags?.phone || el.tags?.['contact:phone'] || '112',
-          address: el.tags?.['addr:full'] || el.tags?.['addr:street'] || 'Nearby Location',
-          distanceKm: 0.5
-        }));
+        const mapped = elements
+          .map((el: any) => ({
+            id: `${el.type ?? 'node'}:${String(el.id)}`,
+            name: el.tags?.name || `${String(el.tags?.amenity ?? 'emergency').replace('_', ' ')} service`,
+            type: el.tags?.amenity || 'emergency',
+            lat: el.lat ?? el.center?.lat,
+            lng: el.lon ?? el.center?.lon,
+            phone: el.tags?.phone || el.tags?.['contact:phone'] || null,
+            address: el.tags?.['addr:full'] || el.tags?.['addr:street'] || null,
+          }))
+          .filter((service: any) => Number.isFinite(service.lat) && Number.isFinite(service.lng));
 
         if (mapped.length > 0) {
           res.json({ success: true, status: 200, data: mapped });
           return;
         }
+      } else {
+        logger.warn({ providerStatus: response.status }, 'Nearby-services provider returned a non-success response');
       }
     } catch (overpassErr) {
-      // Fallback below
+      logger.warn({ err: overpassErr }, 'Nearby-services provider request failed');
     }
 
-    // Default fallback emergency response
-    const fallback = [
-      { id: '1', name: 'Emergency Control Room', type: 'police', lat, lng, phone: '112', address: 'Local Emergency Dispatch', distanceKm: 0.1 },
-      { id: '2', name: 'District General Hospital', type: 'hospital', lat, lng, phone: '108', address: 'Emergency Care Unit', distanceKm: 0.8 },
-      { id: '3', name: 'Central Pharmacy Care', type: 'pharmacy', lat, lng, phone: '102', address: 'Main Road', distanceKm: 0.3 },
-    ];
-    res.json({ success: true, status: 200, data: fallback });
+    // Never invent emergency facilities when the provider is unavailable or has no result.
+    res.json({
+      success: true,
+      status: 200,
+      data: [],
+      message: 'No verified nearby emergency services are currently available.',
+    });
   } catch (err) { next(err); }
 }
 

@@ -45,6 +45,9 @@ import type {
   TrackingAcknowledgeRequest,
   TrackingAcknowledgeResponse,
   TrackingStatusResponse,
+  TrackingGrant,
+  BatchedPingRequest,
+  BatchedPingResponse,
 } from '@saferoam/shared';
 import type { TransportMode } from '@saferoam/shared';
 
@@ -55,9 +58,9 @@ import { LocationPing }   from '../entities/LocationPing.js';
 import { Alert }          from '../entities/Alert.js';
 import { EscalationLog }  from '../entities/EscalationLog.js';
 import { TrustedContact } from '../entities/TrustedContact.js';
-import { startSessionSchema, pingSchema, sosSchema, snoozeSchema } from '../validators/sessions.validator.js';
+import { startSessionSchema, pingSchema, batchedPingSchema, sosSchema, snoozeSchema } from '../validators/sessions.validator.js';
 import type { TransportMode as EntityTransportMode } from '../entities/Route.js';
-import { deleteRtdbLocation, writeRtdbLocation } from '../services/firebase.service.js';
+import { createTrackingCustomToken, deleteRtdbLocation, writeRtdbLocation } from '../services/firebase.service.js';
 import { UserKnownStop } from '../entities/UserKnownStop.js';
 import { evaluatePingWithJava } from '../services/anomaly-client.service.js';
 import { getDistanceKm } from '../utils/travel.js';
@@ -65,6 +68,8 @@ import { persistDeliveryAttempts } from '../services/alert-queue.service.js';
 import { queueAlertDeliveryScan } from '../jobs/queues.js';
 import { hashOpaqueToken } from '../utils/tokens.js';
 import { ContactResponseGrant } from '../entities/ContactResponseGrant.js';
+import { AlertQueue } from '../entities/AlertQueue.js';
+import { startAlertEscalation } from '../services/escalation.service.js';
 import {
   decryptPingTelemetry,
   decryptRouteTelemetry,
@@ -190,6 +195,87 @@ export async function startSession(
 // POST /api/sessions/:id/ping
 // ══════════════════════════════════════════════════════════════
 
+async function persistSessionPing(
+  session: TravelSession,
+  userId: string,
+  input: PingRequest,
+  idempotencyKey: string | null,
+  capturedAt = new Date(),
+): Promise<PingResponse> {
+  const pingRepo = AppDataSource.getRepository(LocationPing);
+  if (idempotencyKey) {
+    const existing = await pingRepo.findOne({ where: { idempotencyKey } });
+    if (existing) {
+      if (existing.sessionId !== session.id) throw makeHttpError(409, 'Ping idempotency key is already assigned.');
+      const telemetry = decryptPingTelemetry(existing);
+      return { pingId: existing.id, sessionId: session.id, lat: String(telemetry.lat), lng: String(telemetry.lng), pingedAt: existing.pingedAt.toISOString() };
+    }
+  }
+
+  const { lat, lng, speed, accuracy, heading, metadata } = input;
+  const previousPing = await pingRepo.findOne({ where: { sessionId: session.id }, order: { pingedAt: 'DESC' } });
+  const previousTelemetry = previousPing ? decryptPingTelemetry(previousPing) : null;
+  const now = new Date();
+  const pingedAt = capturedAt > new Date(now.getTime() + 5 * 60_000) || capturedAt < new Date(session.startedAt.getTime() - 5 * 60_000)
+    ? now
+    : capturedAt;
+  let savedPing: LocationPing;
+  try {
+    savedPing = await pingRepo.save(pingRepo.create({
+      sessionId: session.id,
+      lat: null, lng: null, speed: null, accuracy: null, heading: null, metadata: null,
+      encryptedLocation: encryptPingTelemetry({ lat, lng, speed: speed ?? null, accuracy: accuracy ?? null, heading: heading ?? null, metadata: metadata ?? null }),
+      idempotencyKey,
+      pingedAt,
+    }));
+  } catch (error) {
+    const code = (error as { driverError?: { code?: string } }).driverError?.code;
+    if (idempotencyKey && code === '23505') {
+      const raced = await pingRepo.findOne({ where: { idempotencyKey } });
+      if (raced?.sessionId === session.id) {
+        const telemetry = decryptPingTelemetry(raced);
+        return { pingId: raced.id, sessionId: session.id, lat: String(telemetry.lat), lng: String(telemetry.lng), pingedAt: raced.pingedAt.toISOString() };
+      }
+    }
+    throw error;
+  }
+  await AppDataSource.getRepository(TravelSession).update({ id: session.id }, { lastPingAt: pingedAt });
+
+  void writeRtdbLocation(session.id, {
+    lat: String(lat), lng: String(lng), speed: speed == null ? null : String(speed),
+    accuracy: accuracy == null ? null : String(accuracy), heading: heading == null ? null : String(heading),
+    pingedAt: savedPing.pingedAt.toISOString(),
+  });
+
+  const [route, knownStops] = await Promise.all([
+    session.routeId ? AppDataSource.getRepository(Route).findOneBy({ id: session.routeId }) : Promise.resolve(null),
+    AppDataSource.getRepository(UserKnownStop).find({ where: { userId, isSuppressed: true } }),
+  ]);
+  const routeTelemetry = route ? decryptRouteTelemetry(route) : null;
+  const atKnownStop = knownStops.some((stop) => getDistanceKm(lat, lng, Number(stop.lat), Number(stop.lng)) * 1_000 <= stop.radiusMeters);
+  const clientPlatform = session.metadata?.['clientPlatform'];
+  void evaluatePingWithJava({
+    id: String(savedPing.id), sessionId: session.id, userId, lat, lng,
+    accuracy: accuracy ?? null, heading: heading ?? null, speed: speed ?? null,
+    timestamp: Math.floor(savedPing.pingedAt.getTime() / 1_000),
+    sessionContext: {
+      sessionId: session.id, userId,
+      expectedRoute: routeTelemetry ? [[routeTelemetry.originLat, routeTelemetry.originLng], [routeTelemetry.destLat, routeTelemetry.destLng]] : [],
+      knownStops: knownStops.map((stop) => [Number(stop.lat), Number(stop.lng)]),
+      consecutiveOffRouteCount: Number(session.metadata?.['consecutiveOffRouteCount'] ?? 0),
+      expectedEndAt: session.expectedEndAt ? Math.floor(session.expectedEndAt.getTime() / 1_000) : null,
+      lastPingAt: session.lastPingAt ? Math.floor(session.lastPingAt.getTime() / 1_000) : null,
+      lastPing: previousPing && previousTelemetry ? { id: String(previousPing.id), sessionId: session.id, userId, lat: previousTelemetry.lat, lng: previousTelemetry.lng, accuracy: previousTelemetry.accuracy, heading: previousTelemetry.heading, speed: previousTelemetry.speed, timestamp: Math.floor(previousPing.pingedAt.getTime() / 1_000) } : null,
+      stationarySince: typeof session.metadata?.['stationarySince'] === 'number' ? session.metadata['stationarySince'] : null,
+      isSnoozed: !!session.snoozedUntil && session.snoozedUntil > now,
+      atKnownStop,
+      clientPlatform: clientPlatform === 'ios_pwa' || clientPlatform === 'android' ? clientPlatform : 'web',
+    },
+  });
+  session.lastPingAt = pingedAt;
+  return { pingId: savedPing.id, sessionId: session.id, lat: String(lat), lng: String(lng), pingedAt: savedPing.pingedAt.toISOString() };
+}
+
 export async function pingSession(
   req: TypedRequest<SessionIdParams, SuccessResponse<PingResponse>, PingRequest, EmptyQuery>,
   res: Response,
@@ -201,90 +287,22 @@ export async function pingSession(
 
     const userId     = requireUserId(req);
     const { id }     = req.params;   // ← typed SessionIdParams
-    const { lat, lng, speed, accuracy, heading, metadata } = value as PingRequest;
-
     const session = await requireOwnedSession(id, userId);
     if (session.status !== 'active') {
       next(makeHttpError(409, `Cannot ping a session with status '${session.status}'.`));
       return;
     }
 
-    const pingRepo    = AppDataSource.getRepository(LocationPing);
-    const sessionRepo = AppDataSource.getRepository(TravelSession);
-    const previousPing = await pingRepo.findOne({ where: { sessionId: id }, order: { pingedAt: 'DESC' } });
-    const previousTelemetry = previousPing ? decryptPingTelemetry(previousPing) : null;
-
-    const savedPing = await pingRepo.save(pingRepo.create({
-      sessionId: id,
-      lat: null,
-      lng: null,
-      speed: null,
-      accuracy: null,
-      heading: null,
-      metadata: null,
-      encryptedLocation: encryptPingTelemetry({
-        lat, lng, speed: speed ?? null, accuracy: accuracy ?? null,
-        heading: heading ?? null, metadata: metadata ?? null,
-      }),
-    }));
-
-    const now = new Date();
-    await sessionRepo.update({ id }, { lastPingAt: now });
-
-    // Write live coordinates update to Firebase Realtime Database
-    void writeRtdbLocation(id, {
-      lat: String(lat),
-      lng: String(lng),
-      speed: speed == null ? null : String(speed),
-      accuracy: accuracy == null ? null : String(accuracy),
-      heading: heading == null ? null : String(heading),
-      pingedAt: (savedPing.pingedAt as Date | undefined)?.toISOString() ?? now.toISOString(),
-    });
-
-    const [route, knownStops] = await Promise.all([
-      session.routeId ? AppDataSource.getRepository(Route).findOneBy({ id: session.routeId }) : Promise.resolve(null),
-      AppDataSource.getRepository(UserKnownStop).find({ where: { userId, isSuppressed: true } }),
-    ]);
-    const pingLat = lat;
-    const pingLng = lng;
-    const routeTelemetry = route ? decryptRouteTelemetry(route) : null;
-    const atKnownStop = knownStops.some((stop) => getDistanceKm(pingLat, pingLng, Number(stop.lat), Number(stop.lng)) * 1_000 <= stop.radiusMeters);
-    const clientPlatform = session.metadata?.['clientPlatform'];
-    void evaluatePingWithJava({
-      id: String(savedPing.id), sessionId: id, userId, lat: pingLat, lng: pingLng,
-      accuracy: accuracy ?? null,
-      heading: heading ?? null,
-      speed: speed ?? null, timestamp: Math.floor(now.getTime() / 1_000),
-      sessionContext: {
-        sessionId: id, userId,
-        expectedRoute: routeTelemetry ? [[routeTelemetry.originLat, routeTelemetry.originLng], [routeTelemetry.destLat, routeTelemetry.destLng]] : [],
-        knownStops: knownStops.map((stop) => [Number(stop.lat), Number(stop.lng)]),
-        consecutiveOffRouteCount: Number(session.metadata?.['consecutiveOffRouteCount'] ?? 0),
-        expectedEndAt: session.expectedEndAt ? Math.floor(session.expectedEndAt.getTime() / 1_000) : null,
-        lastPingAt: session.lastPingAt ? Math.floor(session.lastPingAt.getTime() / 1_000) : null,
-        lastPing: previousPing && previousTelemetry ? {
-          id: String(previousPing.id), sessionId: id, userId, lat: previousTelemetry.lat, lng: previousTelemetry.lng,
-          accuracy: previousTelemetry.accuracy,
-          heading: previousTelemetry.heading,
-          speed: previousTelemetry.speed, timestamp: Math.floor(previousPing.pingedAt.getTime() / 1_000),
-        } : null,
-        stationarySince: typeof session.metadata?.['stationarySince'] === 'number' ? session.metadata['stationarySince'] : null,
-        isSnoozed: !!session.snoozedUntil && session.snoozedUntil > now,
-        atKnownStop,
-        clientPlatform: clientPlatform === 'ios_pwa' || clientPlatform === 'android' ? clientPlatform : 'web',
-      },
-    });
-
+    const idempotencyKey = req.get('x-idempotency-key') ?? null;
+    if (idempotencyKey && (idempotencyKey.length < 8 || idempotencyKey.length > 200)) {
+      next(makeHttpError(422, 'x-idempotency-key must contain 8 to 200 characters.'));
+      return;
+    }
+    const saved = await persistSessionPing(session, userId, value as PingRequest, idempotencyKey);
     const body: SuccessResponse<PingResponse> = {
       success: true,
       status: 201,
-      data: {
-        pingId:    savedPing.id,
-        sessionId: id,
-        lat:       String(lat),
-        lng:       String(lng),
-        pingedAt:  (savedPing.pingedAt as Date | undefined)?.toISOString() ?? now.toISOString(),
-      },
+      data: saved,
     };
     res.status(201).json(body);
   } catch (err) { next(err); }
@@ -321,11 +339,40 @@ export async function endSession(
     }
 
     const now = new Date();
-    await AppDataSource.getRepository(TravelSession).update(
-      { id },
-      { status: 'completed', endedAt: now, shareTokenHash: null }
-    );
-    await AppDataSource.getRepository(ContactResponseGrant).update({ sessionId: id }, { revokedAt: now });
+    await AppDataSource.transaction(async (manager) => {
+      const claimed = await manager.getRepository(TravelSession).createQueryBuilder().update()
+        .set({ status: 'completed', endedAt: now, shareTokenHash: null, knownStopLearned: true })
+        .where('id = :id AND userId = :userId AND status = :status AND knownStopLearned = false', { id, userId, status: 'active' })
+        .execute();
+      if ((claimed.affected ?? 0) === 0) return;
+
+      const lastPing = await manager.getRepository(LocationPing).findOne({
+        where: { sessionId: id }, order: { pingedAt: 'DESC' },
+      });
+      if (lastPing) {
+        const endpoint = decryptPingTelemetry(lastPing);
+        const stops = await manager.getRepository(UserKnownStop).find({ where: { userId } });
+        const nearby = stops
+          .map((stop) => ({ stop, metres: getDistanceKm(endpoint.lat, endpoint.lng, Number(stop.lat), Number(stop.lng)) * 1_000 }))
+          .filter(({ metres }) => metres <= 50)
+          .sort((a, b) => a.metres - b.metres)[0]?.stop;
+        if (nearby) {
+          await manager.getRepository(UserKnownStop).createQueryBuilder().update()
+            .set({
+              visitCount: () => '"visitCount" + 1',
+              lastVisited: now,
+              isSuppressed: () => 'CASE WHEN "visitCount" + 1 >= 3 THEN true ELSE "isSuppressed" END',
+            })
+            .where('id = :stopId', { stopId: nearby.id }).execute();
+        } else {
+          await manager.getRepository(UserKnownStop).save(manager.getRepository(UserKnownStop).create({
+            userId, lat: String(endpoint.lat), lng: String(endpoint.lng), radiusMeters: 50,
+            label: null, visitCount: 1, lastVisited: now, isSuppressed: false,
+          }));
+        }
+      }
+      await manager.getRepository(ContactResponseGrant).update({ sessionId: id }, { revokedAt: now });
+    });
     await deleteRtdbLocation(id);
 
     const body: SuccessResponse<EndSessionResponse> = {
@@ -355,15 +402,23 @@ export async function sosSession(
     const { message: sosMessage } = value as SosRequest;
 
     const session = await requireOwnedSession(id, userId);
+    const sessionRepo = AppDataSource.getRepository(TravelSession);
+    const alertRepo   = AppDataSource.getRepository(Alert);
+    const now = new Date();
+    const sosIdempotencyKey = req.get('x-idempotency-key') ?? `${id}:manual_sos:${Math.floor(now.getTime() / 60_000)}`;
+    if (sosIdempotencyKey.length < 8 || sosIdempotencyKey.length > 200) {
+      next(makeHttpError(422, 'x-idempotency-key must contain 8 to 200 characters.'));
+      return;
+    }
+    const existingAlert = await alertRepo.findOneBy({ idempotencyKey: sosIdempotencyKey });
+    if (existingAlert) {
+      res.json({ success: true, status: 200, data: { alertId: existingAlert.id, sessionId: id, status: 'sos', triggeredAt: existingAlert.anomalyTriggeredAt.toISOString() } });
+      return;
+    }
     if (session.status !== 'active') {
       next(makeHttpError(409, `Cannot trigger SOS on a session with status '${session.status}'.`));
       return;
     }
-
-    const sessionRepo = AppDataSource.getRepository(TravelSession);
-    const alertRepo   = AppDataSource.getRepository(Alert);
-
-    const now = new Date();
     await sessionRepo.update(
       { id },
       { status: 'sos', sosTriggered: true, sosMessage: sosMessage ?? null, sosTriggeredAt: now, escalationLevel: 1 }
@@ -379,13 +434,13 @@ export async function sosSession(
       sosMessage:          sosMessage ?? null,
       anomalyTriggeredAt:  now,
       escalationStartedAt: now,
-      idempotencyKey:      `sos-${id}-${now.getTime()}`,
+      idempotencyKey:      sosIdempotencyKey,
     }));
 
     const contacts = await AppDataSource.getRepository(TrustedContact)
       .createQueryBuilder('contact').addSelect('contact.fcmToken')
       .where('contact.userId = :userId', { userId }).andWhere('contact.deletedAt IS NULL').getMany();
-    await persistDeliveryAttempts(AppDataSource.manager, savedAlert, contacts, true, 'SafeRoam SOS: the traveller requested immediate help. Contact them now.');
+    await startAlertEscalation(AppDataSource.manager, savedAlert, contacts, 'SafeRoam SOS: the traveller requested immediate help. Contact them now.', { notifyAllImmediately: true, criticalChannels: true });
     await queueAlertDeliveryScan();
 
     const body: SuccessResponse<SosResponse> = {
@@ -422,14 +477,21 @@ export async function checkinSession(
     // Resolve all pending/escalating alerts for this session
     const resolutionNote = 'User confirmed safe via check-in.';
     const resolvedAt     = new Date();
-    await alertRepo.update(
-      { sessionId: id, status: 'pending' },
-      { status: 'false_positive', resolvedAt, resolutionNote }
-    );
-    await alertRepo.update(
-      { sessionId: id, status: 'escalating' },
-      { status: 'false_positive', resolvedAt, resolutionNote }
-    );
+    const activeAlerts = await alertRepo.find({ where: [{ sessionId: id, status: 'pending' }, { sessionId: id, status: 'escalating' }] });
+    const alertIds = activeAlerts.map((alert) => alert.id);
+    if (alertIds.length) {
+      await AppDataSource.transaction(async (manager) => {
+        await manager.getRepository(Alert).createQueryBuilder().update()
+          .set({ status: 'false_positive', escalationState: 'cancelled', nextEscalationAt: null, resolvedAt, resolutionNote })
+          .where('id IN (:...alertIds)', { alertIds }).execute();
+        await manager.getRepository(AlertQueue).createQueryBuilder().update()
+          .set({ status: 'cancelled', lockedAt: null, lockedBy: null })
+          .where('alertId IN (:...alertIds)', { alertIds })
+          .andWhere('status IN (:...states)', { states: ['pending', 'retrying', 'processing'] }).execute();
+        await manager.getRepository(ContactResponseGrant).createQueryBuilder().update()
+          .set({ revokedAt: resolvedAt }).where('alertId IN (:...alertIds)', { alertIds }).execute();
+      });
+    }
 
     const newStatus = session.status === 'sos' ? 'active' : session.status;
     await sessionRepo.update({ id }, { escalationLevel: 0, snoozedUntil: null, status: newStatus });
@@ -848,6 +910,61 @@ export async function acknowledgePublicTracking(
   next: NextFunction
 ): Promise<void> {
   next(makeHttpError(403, 'Safety responses require the contact-specific link from the alert message.'));
+}
+
+export async function batchPingSession(
+  req: TypedRequest<SessionIdParams, SuccessResponse<BatchedPingResponse>, BatchedPingRequest, EmptyQuery>,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const { error, value } = batchedPingSchema.validate(req.body, { abortEarly: false });
+    if (error) { next(error); return; }
+    const userId = requireUserId(req);
+    const session = await requireOwnedSession(req.params.id, userId);
+    if (session.status !== 'active') { next(makeHttpError(409, `Cannot ping a session with status '${session.status}'.`)); return; }
+    const batch = value as BatchedPingRequest;
+    const accepted: PingResponse[] = [];
+    for (const item of [...batch.pings].sort((a, b) => Date.parse(a.capturedAt) - Date.parse(b.capturedAt))) {
+      accepted.push(await persistSessionPing(session, userId, item.ping, item.idempotencyKey, new Date(item.capturedAt)));
+    }
+    res.status(201).json({ success: true, status: 201, data: { batchId: batch.batchId, accepted } });
+  } catch (err) { next(err); }
+}
+
+// GET /api/sessions/track/:token/grant
+export async function exchangePublicTrackingGrant(
+  req: TypedRequest<TrackingTokenParams, SuccessResponse<TrackingGrant>, Record<never, never>, EmptyQuery>,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const { token } = req.params;
+    const tokenHash = hashOpaqueToken(token);
+    const session = await AppDataSource.getRepository(TravelSession).findOne({
+      where: [
+        { shareTokenHash: tokenHash, status: 'active' },
+        { shareTokenHash: tokenHash, status: 'sos' },
+      ],
+    });
+    if (!session) {
+      next(makeHttpError(404, 'Invalid tracking token.'));
+      return;
+    }
+
+    const expiresAt = new Date(Date.now() + 15 * 60_000);
+    const firebaseCustomToken = await createTrackingCustomToken(
+      session.id,
+      `share-${tokenHash.slice(0, 32)}`,
+      expiresAt,
+    );
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.json({
+      success: true,
+      status: 200,
+      data: { sessionId: session.id, expiresAt: expiresAt.toISOString(), firebaseCustomToken },
+    });
+  } catch (err) { next(err); }
 }
 
 // ══════════════════════════════════════════════════════════════

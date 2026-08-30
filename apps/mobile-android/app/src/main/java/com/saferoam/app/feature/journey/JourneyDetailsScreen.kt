@@ -103,7 +103,7 @@ fun JourneyDetailsScreen(
                         modifier = Modifier.fillMaxSize().background(Color(0xFFE5E2DA)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("Map Preview Placeholder", color = Color.Gray, fontWeight = FontWeight.Bold)
+                        com.saferoam.app.core.ui.SafeRoamMap()
                     }
                 } else {
                     GoogleMap(
@@ -354,7 +354,7 @@ fun JourneyDetailsScreen(
 @Preview(showBackground = true)
 @Composable
 fun JourneyDetailsScreenPreview() {
-    val mockState = JourneyDetailsUiState(
+    val sampleState = JourneyDetailsUiState(
         routePoints = listOf(LatLng(40.7580, -73.9855), LatLng(40.7527, -73.9772)),
         startLocation = "124 Maple Street",
         endLocation = "789 River Walk",
@@ -381,7 +381,7 @@ fun JourneyDetailsScreenPreview() {
 
     MaterialTheme {
         JourneyDetailsScreen(
-            uiState = mockState,
+            uiState = sampleState,
             onBackClick = {},
             onShareClick = {},
             onMoreOptionsClick = {},

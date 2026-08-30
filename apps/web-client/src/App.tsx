@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, login, logout } from './lib/api';
 import { queuePing, queuedPings, removePing } from './lib/pingQueue';
+import type { LiveLocation } from './lib/tracking';
 
 type View = 'home' | 'journeys' | 'contacts' | 'alerts' | 'tools' | 'settings';
 type User = { id: string; name: string; email: string; phone?: string };
 type Session = { sessionId: string; status: string; startedAt: string; expectedEndAt: string | null; destAddress?: string | null; lastPingAt?: string | null };
 type Contact = { id: string; contactName: string; contactPhone: string | null; contactEmail: string | null; priorityLevel: number };
 type Alert = { id: string; alertType: string; severity: string; status: string; createdAt: string; isRead?: boolean };
+type Evidence = { id: string; type: string; title: string | null; content: string | null; createdAt: string };
+type TrackingPage = { sessionId: string; userName: string; status: string; lastLat: string | null; lastLng: string | null; lastPingAt: string | null; destAddress: string | null; hasAlert: boolean };
+type EmergencyPage = { alertId: string; userName: string; alertType: string; severity: string; triggeredAt: string; lastLat: string | null; lastLng: string | null; sessionId: string | null };
 
 const nav: Array<{ id: View; label: string; glyph: string }> = [
   { id: 'home', label: 'Home', glyph: '⌂' }, { id: 'journeys', label: 'Journeys', glyph: '↗' },
@@ -37,11 +41,19 @@ function Auth({ onReady }: { onReady: () => void }) {
 function Empty({ title, detail }: { title: string; detail: string }) { return <div className="empty"><span>◇</span><h3>{title}</h3><p>{detail}</p></div>; }
 
 export default function App() {
+  const match = location.pathname.match(/^\/(track|respond)\/([^/]+)\/?$/);
+  if (match?.[1] === 'track') return <PublicTracking token={decodeURIComponent(match[2]!)} />;
+  if (match?.[1] === 'respond') return <ContactResponse token={decodeURIComponent(match[2]!)} />;
+  return <AuthenticatedApp />;
+}
+
+function AuthenticatedApp() {
   const [user, setUser] = useState<User | null>(null); const [booting, setBooting] = useState(true);
   const [view, setView] = useState<View>((new URLSearchParams(location.search).get('view') as View) || 'home');
   const [active, setActive] = useState<Session | null>(null); const [online, setOnline] = useState(navigator.onLine);
   const [notice, setNotice] = useState(''); const [error, setError] = useState(''); const [installEvent, setInstallEvent] = useState<any>(null);
   const [pendingSos, setPendingSos] = useState<number | null>(null); const [fakeCall, setFakeCall] = useState(false);
+  const [shareToken, setShareToken] = useState<string | null>(null);
   const worker = useRef<Worker | null>(null); const spikes = useRef<number[]>([]);
 
   const loadSession = useCallback(async () => {
@@ -52,6 +64,15 @@ export default function App() {
   }, [loadSession]);
   useEffect(() => { void bootstrap(); }, [bootstrap]);
   useEffect(() => {
+    if (!user || !('Notification' in window) || Notification.permission !== 'granted') return;
+    let unsubscribe: () => void = () => {};
+    void import('./lib/push').then(async ({ enablePushNotifications, listenForForegroundPush }) => {
+      await enablePushNotifications(false);
+      unsubscribe = await listenForForegroundPush(setNotice);
+    }).catch(() => undefined);
+    return () => unsubscribe();
+  }, [user]);
+  useEffect(() => {
     const onOnline = () => { setOnline(true); void flushPings(); }; const onOffline = () => setOnline(false);
     const beforeInstall = (event: Event) => { event.preventDefault(); setInstallEvent(event); };
     addEventListener('online', onOnline); addEventListener('offline', onOffline); addEventListener('beforeinstallprompt', beforeInstall);
@@ -60,9 +81,18 @@ export default function App() {
 
   async function flushPings() {
     if (!navigator.onLine) return;
-    for (const item of await queuedPings()) {
-      try { await api(`/sessions/${item.sessionId}/ping`, { method: 'POST', headers: { 'x-idempotency-key': item.id }, body: JSON.stringify(item.payload) }); await removePing(item.id); }
-      catch { break; }
+    const pending = await queuedPings();
+    const sessionIds = [...new Set(pending.map((item) => item.sessionId))];
+    for (const sessionId of sessionIds) {
+      const sessionPings = pending.filter((item) => item.sessionId === sessionId);
+      for (let offset = 0; offset < sessionPings.length; offset += 100) {
+        const chunk = sessionPings.slice(offset, offset + 100);
+        const batchId = `pwa:${sessionId}:${chunk[0]!.id}:${chunk[chunk.length - 1]!.id}`;
+        try {
+          await api(`/sessions/${sessionId}/pings/batch`, { method: 'POST', body: JSON.stringify({ batchId, pings: chunk.map((item) => ({ idempotencyKey: item.id, capturedAt: new Date(item.capturedAt).toISOString(), ping: item.payload })) }) });
+          await Promise.all(chunk.map((item) => removePing(item.id)));
+        } catch { return; }
+      }
     }
   }
   const capturePing = useCallback(async () => {
@@ -112,27 +142,33 @@ export default function App() {
     <main className="content"><header><div><p className="eyebrow">{online ? '● CONNECTED' : '○ OFFLINE — PINGS WILL QUEUE'}</p><h1>{view === 'home' ? `Good ${new Date().getHours() < 12 ? 'morning' : 'evening'}, ${user.name?.split(' ')[0]}` : view[0].toUpperCase() + view.slice(1)}</h1></div><div className="header-actions">{installEvent && <button onClick={() => void installEvent.prompt()}>Install app</button>}<a className="dial" href="tel:112">Call 112</a></div></header>
       {(notice || error) && <div className={error ? 'banner danger' : 'banner'} role="status">{error || notice}<button onClick={() => { setError(''); setNotice(''); }}>×</button></div>}
       {pendingSos && <div className="sos-cancel"><strong>Shake SOS detected</strong><span>Sending in two seconds…</span><button onClick={() => { clearTimeout(pendingSos); setPendingSos(null); }}>Cancel SOS</button></div>}
-      {view === 'home' && <Home active={active} onChanged={loadSession} onSos={() => void triggerSos()} setNotice={setNotice} />}
+      {view === 'home' && <Home active={active} onChanged={loadSession} onShareToken={setShareToken} onSos={() => void triggerSos()} setNotice={setNotice} />}
       {view === 'journeys' && <Journeys />}
       {view === 'contacts' && <Contacts />}
       {view === 'alerts' && <Alerts />}
-      {view === 'tools' && <Tools active={active} enableShake={enableShake} setFakeCall={setFakeCall} setNotice={setNotice} />}
-      {view === 'settings' && <Settings user={user} onLogout={async () => { await logout(); setUser(null); }} />}
+      {view === 'tools' && <Tools active={active} shareToken={shareToken} enableShake={enableShake} setFakeCall={setFakeCall} setNotice={setNotice} />}
+      {view === 'settings' && <Settings user={user} setNotice={setNotice} onLogout={async () => { const { disablePushNotifications } = await import('./lib/push'); await disablePushNotifications().catch(() => undefined); await logout(); setUser(null); }} />}
     </main>
     {fakeCall && <div className="call-screen"><p>Incoming call</p><h2>Home</h2><div><button className="decline" onClick={() => setFakeCall(false)}>✕</button><button className="accept" onClick={() => setFakeCall(false)}>●</button></div></div>}
   </div>;
 }
 
-function Home({ active, onChanged, onSos, setNotice }: { active: Session | null; onChanged: () => Promise<void>; onSos: () => void; setNotice: (v: string) => void }) {
+function Home({ active, onChanged, onShareToken, onSos, setNotice }: { active: Session | null; onChanged: () => Promise<void>; onShareToken: (token: string | null) => void; onSos: () => void; setNotice: (v: string) => void }) {
   const [destination, setDestination] = useState(''); const [duration, setDuration] = useState(30); const [busy, setBusy] = useState(false);
   async function start(event: React.FormEvent) {
     event.preventDefault(); setBusy(true);
     navigator.geolocation.getCurrentPosition(async (position) => {
-      try { await api('/sessions/start', { method: 'POST', body: JSON.stringify({ originLat: position.coords.latitude, originLng: position.coords.longitude, originAddress: 'Current location', destLat: position.coords.latitude + .01, destLng: position.coords.longitude + .01, destAddress: destination, transportMode: 'car', expectedDurationS: duration * 60, metadata: { clientPlatform: /iPad|iPhone|iPod/.test(navigator.userAgent) ? 'ios_pwa' : 'web' } }) }); await onChanged(); }
+      try {
+        const candidates = await api<Array<{ lat: string; lon: string; display_name: string }>>(`/geocode/search?q=${encodeURIComponent(destination)}&countrycodes=in&limit=1`);
+        const match = candidates[0];
+        if (!match) throw new Error('No matching destination was found in India. Add a city or landmark and try again.');
+        const created = await api<{ shareToken: string }>('/sessions/start', { method: 'POST', body: JSON.stringify({ originLat: position.coords.latitude, originLng: position.coords.longitude, originAddress: 'Current location', destLat: Number(match.lat), destLng: Number(match.lon), destAddress: match.display_name, transportMode: 'car', expectedDurationS: duration * 60, metadata: { clientPlatform: /iPad|iPhone|iPod/.test(navigator.userAgent) ? 'ios_pwa' : 'web' } }) });
+        onShareToken(created.shareToken); await onChanged();
+      }
       catch (reason) { setNotice(message(reason)); } finally { setBusy(false); }
     }, () => { setBusy(false); setNotice('Allow precise location to start monitoring.'); }, { enableHighAccuracy: true });
   }
-  async function end() { if (!active) return; setBusy(true); try { await api(`/sessions/${active.sessionId}/end`, { method: 'POST' }); await onChanged(); } catch (reason) { setNotice(message(reason)); } finally { setBusy(false); } }
+  async function end() { if (!active) return; setBusy(true); try { await api(`/sessions/${active.sessionId}/end`, { method: 'POST' }); onShareToken(null); await onChanged(); } catch (reason) { setNotice(message(reason)); } finally { setBusy(false); } }
   async function snooze(minutes: number) { if (!active) return; await api(`/sessions/${active.sessionId}/snooze`, { method: 'POST', body: JSON.stringify({ durationMinutes: minutes }) }); setNotice(`Monitoring alerts snoozed for ${minutes} minutes.`); }
   return <><section className="hero-card"><div><p className="eyebrow">JOURNEY STATUS</p><h2>{active ? 'You’re being looked after.' : 'Where are you headed?'}</h2><p>{active ? `Monitoring began ${new Date(active.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Keep this app open for best browser tracking.` : 'Start a monitored journey and SafeRoam will watch for silence, route deviation, and delays.'}</p></div><div className={`pulse ${active ? 'live' : ''}`}><span>{active ? 'LIVE' : 'READY'}</span></div></section>
     {!active ? <form className="start-card" onSubmit={start}><label>Destination<input required value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="e.g. Bengaluru City railway station" /></label><label>Expected journey<select value={duration} onChange={(e) => setDuration(Number(e.target.value))}><option value={15}>15 minutes</option><option value={30}>30 minutes</option><option value={60}>1 hour</option><option value={120}>2 hours</option></select></label><button className="primary" disabled={busy}>{busy ? 'Getting location…' : 'Start monitored journey'}</button></form>
@@ -152,10 +188,65 @@ function Contacts() {
   return <div className="two-col"><section className="list">{resource.loading ? <p>Loading…</p> : resource.data.length ? resource.data.map((contact) => <article key={contact.id}><span className="avatar">{contact.contactName[0]}</span><div><h3>{contact.contactName}</h3><p>Priority {contact.priorityLevel} · {contact.contactPhone ?? contact.contactEmail}</p></div></article>) : <Empty title="No trusted contacts" detail="Add someone who can respond when you need help." />}</section><form className="panel" onSubmit={add}><h2>Add a trusted person</h2><label>Name<input required value={name} onChange={(e) => setName(e.target.value)} /></label><label>Mobile number<input required value={phone} onChange={(e) => setPhone(e.target.value)} /></label><button className="primary">Add contact</button></form></div>;
 }
 function Alerts() { const resource = useResource<Alert[]>('/alerts', []); return <section className="list">{resource.loading ? <p>Loading alerts…</p> : resource.data.length ? resource.data.map((alert) => <article key={alert.id}><span className={`tag ${alert.severity}`}>{alert.severity}</span><h3>{alert.alertType.replace(/_/g, ' ')}</h3><p>{new Date(alert.createdAt).toLocaleString()} · {alert.status}</p></article>) : <Empty title="All clear" detail="No safety alerts have been recorded." />}</section>; }
-function Tools({ active, enableShake, setFakeCall, setNotice }: { active: Session | null; enableShake: () => Promise<void>; setFakeCall: (v: boolean) => void; setNotice: (v: string) => void }) {
+function Tools({ active, shareToken, enableShake, setFakeCall, setNotice }: { active: Session | null; shareToken: string | null; enableShake: () => Promise<void>; setFakeCall: (v: boolean) => void; setNotice: (v: string) => void }) {
   const [evidence, setEvidence] = useState(''); const [callDelay, setCallDelay] = useState(10);
-  async function saveEvidence() { if (!evidence.trim()) return; await api('/evidence', { method: 'POST', body: JSON.stringify({ type: 'text', title: 'Safety note', content: evidence, sessionId: active?.sessionId ?? null }) }); setEvidence(''); setNotice('Encrypted evidence note saved.'); }
+  const evidenceEntries = useResource<Evidence[]>('/evidence', []);
+  async function saveEvidence() { if (!evidence.trim()) return; await api('/evidence', { method: 'POST', body: JSON.stringify({ type: 'text', title: 'Safety note', content: evidence, sessionId: active?.sessionId ?? null }) }); setEvidence(''); await evidenceEntries.reload(); setNotice('Encrypted evidence note saved.'); }
+  async function exportEvidence() {
+    if (evidenceEntries.data.length === 0) { setNotice('Save an evidence note before exporting.'); return; }
+    const { jsPDF } = await import('jspdf');
+    const pdf = new jsPDF();
+    pdf.setFontSize(18); pdf.text('SafeRoam Evidence Record', 16, 18);
+    pdf.setFontSize(9); pdf.text(`Exported ${new Date().toLocaleString()}`, 16, 25);
+    let y = 36;
+    for (const entry of evidenceEntries.data) {
+      const lines = pdf.splitTextToSize(`${entry.title ?? entry.type} — ${new Date(entry.createdAt).toLocaleString()}\n${entry.content ?? '[Media evidence: retrieve through its short-lived secure link]'}`, 176);
+      if (y + lines.length * 5 > 280) { pdf.addPage(); y = 18; }
+      pdf.text(lines, 16, y); y += lines.length * 5 + 8;
+    }
+    pdf.save(`saferoam-evidence-${new Date().toISOString().slice(0, 10)}.pdf`);
+  }
   function scheduleCall() { setNotice(`Fake call scheduled in ${callDelay} seconds.`); setTimeout(() => setFakeCall(true), callDelay * 1_000); }
-  return <div className="tool-grid"><article><span className="tool-icon">≈</span><h3>Shake SOS</h3><p>Three acceleration spikes over 25 m/s² within 1.5 seconds. A two-second cancellation window prevents mistakes.</p><button onClick={() => void enableShake()}>Enable from this gesture</button></article><article><span className="tool-icon">☎</span><h3>Fake call</h3><p>Create a discreet reason to step away. This stays on your device.</p><select value={callDelay} onChange={(e) => setCallDelay(Number(e.target.value))}><option value={5}>In 5 seconds</option><option value={10}>In 10 seconds</option><option value={30}>In 30 seconds</option></select><button onClick={scheduleCall}>Schedule fake call</button></article><article className="wide"><span className="tool-icon">□</span><h3>Private evidence note</h3><p>Text is encrypted with AES-256-GCM before durable storage.</p><textarea value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder="Record dates, details, vehicle information, or anything you may need later." /><button onClick={() => void saveEvidence()}>Save encrypted note</button></article><article><span className="tool-icon">↗</span><h3>Share</h3><p>Share SafeRoam with someone you trust.</p><button onClick={() => void navigator.share?.({ title: 'SafeRoam', text: 'Stay connected on your journey.', url: location.origin })}>Open Web Share</button></article></div>;
+  const shareUrl = shareToken ? `${location.origin}/track/${shareToken}` : location.origin;
+  return <div className="tool-grid"><article><span className="tool-icon">≈</span><h3>Shake SOS</h3><p>Three acceleration spikes over 25 m/s² within 1.5 seconds. A two-second cancellation window prevents mistakes.</p><button onClick={() => void enableShake()}>Enable from this gesture</button></article><article><span className="tool-icon">☎</span><h3>Fake call</h3><p>Create a discreet reason to step away. This stays on your device.</p><select value={callDelay} onChange={(e) => setCallDelay(Number(e.target.value))}><option value={5}>In 5 seconds</option><option value={10}>In 10 seconds</option><option value={30}>In 30 seconds</option></select><button onClick={scheduleCall}>Schedule fake call</button></article><article className="wide"><span className="tool-icon">□</span><h3>Private evidence note</h3><p>Text is encrypted with AES-256-GCM before durable storage.</p><textarea value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder="Record dates, details, vehicle information, or anything you may need later." /><div className="row"><button onClick={() => void saveEvidence()}>Save encrypted note</button><button onClick={() => void exportEvidence()}>Export PDF on this device</button></div></article><article><span className="tool-icon">↗</span><h3>Share journey</h3><p>{shareToken ? 'This one-session link expires as soon as the journey ends.' : 'Start a journey to create a live one-session link.'}</p><button disabled={!shareToken} onClick={() => void navigator.share?.({ title: 'SafeRoam journey', text: 'Follow my active SafeRoam journey.', url: shareUrl })}>Open Web Share</button></article></div>;
 }
-function Settings({ user, onLogout }: { user: User; onLogout: () => Promise<void> }) { return <section className="panel settings"><h2>Account and safety</h2><dl><div><dt>Name</dt><dd>{user.name}</dd></div><div><dt>Email</dt><dd>{user.email}</dd></div><div><dt>Emergency number</dt><dd>112 · person-initiated only</dd></div><div><dt>Credential storage</dt><dd>Secure HTTP-only cookies</dd></div></dl><button onClick={() => void onLogout()}>Sign out on this device</button><p className="fine">SafeRoam never calls emergency services unattended. Contacts and operations receive a manual handoff prompt; a person decides whether to dial 112.</p></section>; }
+
+function PublicTracking({ token }: { token: string }) {
+  const [tracking, setTracking] = useState<TrackingPage | null>(null);
+  const [live, setLive] = useState<LiveLocation | null>(null);
+  const [error, setError] = useState('');
+  const load = useCallback(async () => {
+    try { setTracking(await api<TrackingPage>(`/sessions/track/${encodeURIComponent(token)}`)); setError(''); }
+    catch (reason) { setError(message(reason)); }
+  }, [token]);
+  useEffect(() => { void load(); const timer = window.setInterval(() => void load(), 15_000); return () => clearInterval(timer); }, [load]);
+  useEffect(() => { let stop: () => void = () => {}; void import('./lib/tracking').then(({ connectLiveTracking }) => connectLiveTracking(token, setLive)).then((cleanup) => { stop = cleanup; }).catch(() => undefined); return () => stop(); }, [token]);
+
+  if (error) return <main className="auth-shell"><section className="auth-card"><div className="mark">SR</div><h2>Journey link unavailable</h2><p className="error">{error}</p><p>This link expires immediately when the journey ends.</p></section></main>;
+  if (!tracking) return <div className="splash"><div className="mark">SR</div><p>Opening live journey…</p></div>;
+  const lat = live?.lat ?? tracking.lastLat; const lng = live?.lng ?? tracking.lastLng;
+  const mapsUrl = lat && lng ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}` : null;
+  return <main className="auth-shell"><section className="brand-panel"><div className="mark">SR</div><p className="eyebrow">LIVE JOURNEY · {tracking.status.toUpperCase()}</p><h1>{tracking.userName} is sharing a journey.</h1><p>Destination: {tracking.destAddress ?? 'Not provided'}</p><a className="dial" href="tel:112">Dial 112</a></section><section className="auth-card"><span className="status-dot" /><h2>{tracking.hasAlert ? 'Safety attention requested' : 'Journey monitoring active'}</h2><dl><div><dt>Last update</dt><dd>{(live?.pingedAt ?? tracking.lastPingAt) ? new Date(live?.pingedAt ?? tracking.lastPingAt!).toLocaleString() : 'Waiting for location'}</dd></div><div><dt>Coordinates</dt><dd>{lat && lng ? `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}` : 'Not available yet'}</dd></div></dl>{mapsUrl && <a className="primary" href={mapsUrl} target="_blank" rel="noreferrer">Open current location on map</a>}<p className="fine">This page reveals only the active journey. It cannot show previous travel and stops working when the journey ends. SafeRoam does not call 112 automatically.</p></section></main>;
+}
+
+function ContactResponse({ token }: { token: string }) {
+  const [alert, setAlert] = useState<EmergencyPage | null>(null); const [error, setError] = useState(''); const [done, setDone] = useState(false);
+  useEffect(() => { void api<EmergencyPage>(`/alerts/emergency/${encodeURIComponent(token)}`).then(setAlert).catch((reason) => setError(message(reason))); }, [token]);
+  async function acknowledge(outcome: 'acknowledged' | 'called_emergency' = 'acknowledged') {
+    try { await api(`/alerts/emergency/${encodeURIComponent(token)}/acknowledge`, { method: 'POST', body: JSON.stringify({ outcome }) }); setDone(true); }
+    catch (reason) { setError(message(reason)); }
+  }
+  if (error) return <main className="auth-shell"><section className="auth-card"><div className="mark">SR</div><h2>Response link unavailable</h2><p className="error">{error}</p></section></main>;
+  if (!alert) return <div className="splash"><div className="mark">SR</div><p>Verifying secure response link…</p></div>;
+  const mapsUrl = alert.lastLat && alert.lastLng ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${alert.lastLat},${alert.lastLng}`)}` : null;
+  return <main className="auth-shell"><section className="brand-panel"><div className="mark">SR</div><p className="eyebrow">TRUSTED CONTACT ALERT</p><h1>{alert.userName} may need you.</h1><p>{alert.alertType.replace(/_/g, ' ')} · {alert.severity}</p><a className="dial" href="tel:112">Dial 112 yourself</a></section><section className="auth-card"><h2>{done ? 'Response recorded' : 'Can you contact them now?'}</h2><p>Triggered {new Date(alert.triggeredAt).toLocaleString()}.</p>{mapsUrl && <a href={mapsUrl} target="_blank" rel="noreferrer">Open last known location</a>}{!done && <div className="row"><button className="primary" onClick={() => void acknowledge()}>I’m responding — stop later levels</button><button onClick={() => void acknowledge('called_emergency')}>I called 112 — record handoff</button></div>}<p className="fine">Acknowledging cancels pending escalation levels. It does not place an emergency call. Dial 112 only if you decide it is necessary.</p></section></main>;
+}
+function Settings({ user, setNotice, onLogout }: { user: User; setNotice: (value: string) => void; onLogout: () => Promise<void> }) {
+  async function enablePush() {
+    const { enablePushNotifications } = await import('./lib/push');
+    const result = await enablePushNotifications(true);
+    setNotice(result === 'enabled' ? 'Safety notifications enabled on this device.' : result === 'denied' ? 'Notification permission is blocked in browser settings.' : 'Web push is unavailable or Firebase configuration is incomplete.');
+  }
+  async function disablePush() { const { disablePushNotifications } = await import('./lib/push'); await disablePushNotifications(); setNotice('Safety notifications disabled on this device.'); }
+  return <section className="panel settings"><h2>Account and safety</h2><dl><div><dt>Name</dt><dd>{user.name}</dd></div><div><dt>Email</dt><dd>{user.email}</dd></div><div><dt>Emergency number</dt><dd>112 · person-initiated only</dd></div><div><dt>Credential storage</dt><dd>Secure HTTP-only cookies</dd></div></dl><div className="row"><button onClick={() => void enablePush()}>Enable safety notifications</button><button onClick={() => void disablePush()}>Disable notifications</button></div><button onClick={() => void onLogout()}>Sign out on this device</button><p className="fine">SafeRoam never calls emergency services unattended. Contacts and operations receive a manual handoff prompt; a person decides whether to dial 112.</p></section>;
+}

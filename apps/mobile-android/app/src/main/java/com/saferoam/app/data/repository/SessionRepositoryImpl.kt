@@ -361,6 +361,17 @@ class SessionRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun getNearbyServices(lat: Double, lng: Double): Result<List<EmergencyServiceDto>> {
+        return safeApiCall {
+            val response = api.getNearbyServices(lat, lng)
+            if (response.success) {
+                response.data ?: emptyList()
+            } else {
+                throw Exception(response.message ?: "Failed to load nearby emergency services")
+            }
+        }
+    }
+
     private suspend fun <T> safeApiCall(call: suspend () -> T): Result<T> {
         return try {
             Result.success(call())
