@@ -20,6 +20,12 @@
     "test:api": "pnpm --filter @saferoam/api test",
     "test:client": "pnpm --filter @saferoam/client test",
     "test:admin": "pnpm --filter @saferoam/admin test",
+    "docker:env": "node scripts/generate-docker-env.mjs",
+    "docker:config": "docker compose --env-file .env.docker config",
+    "docker:up": "docker compose --env-file .env.docker up --build -d",
+    "docker:down": "docker compose --env-file .env.docker down",
+    "docker:logs": "docker compose --env-file .env.docker logs -f api worker anomaly-service",
+    "docker:status": "docker compose --env-file .env.docker ps",
     "verify": "pnpm build:all && pnpm test:api"
   }
 }

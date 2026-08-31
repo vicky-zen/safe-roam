@@ -1,21 +1,14 @@
 {
   "compilerOptions": {
-    /* ── Language & Emit ──────────────────────────────────── */
-    "target":  "ES2022",
-    "module":  "CommonJS",
+    "target": "ES2022",
+    "module": "CommonJS",
     "moduleResolution": "Node",
-    "outDir":  "dist",
+    "outDir": "dist",
+    "rootDir": "src",
     "sourceMap": true,
     "declaration": false,
-
-    /* ── Monorepo source roots (replaces rootDir) ─────────── */
-    "rootDirs": ["src", "../../packages/shared/src"],
-
-    /* ── TypeORM decorators — REQUIRED ───────────────────── */
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
-
-    /* ── Strict mode ─────────────────────────────────────── */
     "strict": true,
     "strictNullChecks": true,
     "strictFunctionTypes": true,
@@ -24,27 +17,16 @@
     "noImplicitAny": true,
     "noImplicitThis": true,
     "alwaysStrict": true,
-
-    /* ── Additional safety checks ─────────────────────────── */
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true,
     "useUnknownInCatchVariables": true,
-
-    /* ── Interop ──────────────────────────────────────────── */
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
-    "skipLibCheck": true,
-
-    /* ── Monorepo path aliases ────────────────────────────── */
-    "baseUrl": ".",
-    "paths": {
-      "@saferoam/shared":   ["../../packages/shared/src/index.ts"],
-      "@saferoam/shared/*": ["../../packages/shared/src/*"]
-    }
+    "skipLibCheck": true
   },
-  "include": ["src/**/*", "../../packages/ts-types/src/**/*"],
+  "include": ["src/**/*"],
   "exclude": ["node_modules", "dist", "src/**/*.test.ts", "src/**/__tests__/**"]
 }

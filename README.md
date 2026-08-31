@@ -64,6 +64,20 @@ Before getting started, ensure you have installed:
 
 ## ⚡ Quick Start & Development Commands
 
+### Complete backend with Docker
+
+Docker Compose runs PostgreSQL, Redis, the Node API, its dedicated worker, and the private Java anomaly service:
+
+```powershell
+node scripts/generate-docker-env.mjs
+docker compose --env-file .env.docker up --build -d
+docker compose --env-file .env.docker ps
+```
+
+The API is exposed at `http://localhost:4000` and anomaly health at `http://localhost:8081/health`. See [`docs/DOCKER_DEVELOPMENT.md`](docs/DOCKER_DEVELOPMENT.md) for health checks, logs, shutdown, and data-volume guidance.
+
+### Run services directly
+
 From the repository root:
 
 ```bash

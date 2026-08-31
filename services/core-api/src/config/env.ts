@@ -22,6 +22,9 @@ interface EnvConfig {
   readonly DB_NAME?: string;
   readonly DB_USER?: string;
   readonly DB_PASS?: string;
+  readonly DB_SSL: boolean;
+  readonly DB_SYNCHRONIZE: boolean;
+  readonly DB_RUN_MIGRATIONS: boolean;
   readonly JWT_PRIVATE_KEY: string;
   readonly JWT_PUBLIC_KEY: string;
   readonly JWT_ACCESS_EXPIRY: string;
@@ -104,6 +107,11 @@ function decodeEncryptionKey(base64: string): Buffer {
   return key;
 }
 
+function parseBoolean(value: string | undefined, fallback: boolean): boolean {
+  if (value === undefined) return fallback;
+  return value.trim().toLowerCase() === 'true';
+}
+
 function getEnv(): EnvConfig {
   validateEnv();
 
@@ -119,6 +127,9 @@ function getEnv(): EnvConfig {
     DB_NAME: process.env['DB_NAME'],
     DB_USER: process.env['DB_USER'],
     DB_PASS: process.env['DB_PASS'],
+    DB_SSL: parseBoolean(process.env['DB_SSL'], nodeEnv !== 'development'),
+    DB_SYNCHRONIZE: parseBoolean(process.env['DB_SYNCHRONIZE'], nodeEnv === 'development'),
+    DB_RUN_MIGRATIONS: parseBoolean(process.env['DB_RUN_MIGRATIONS'], nodeEnv !== 'development'),
     JWT_PRIVATE_KEY: decodeBase64Key(process.env['JWT_PRIVATE_KEY_BASE64'] as string),
     JWT_PUBLIC_KEY: decodeBase64Key(process.env['JWT_PUBLIC_KEY_BASE64'] as string),
     JWT_ACCESS_EXPIRY: process.env['JWT_ACCESS_EXPIRY'] ?? '15m',

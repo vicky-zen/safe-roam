@@ -1,48 +1,39 @@
+# syntax=docker/dockerfile:1.7
+
 FROM node:22-alpine AS builder
 
-# Required for some native modules
 RUN apk add --no-cache libc6-compat python3 make g++
-
-# Enable corepack and install pnpm
 RUN corepack enable && corepack prepare pnpm@10.10.0 --activate
 
-WORKDIR /app
-
-# Copy the entire monorepo
+WORKDIR /workspace
 COPY . .
 
-# Install dependencies for the entire workspace
-RUN pnpm install --frozen-lockfile
+RUN pnpm install --frozen-lockfile \
+    --filter @saferoam/shared... \
+    --filter @saferoam/api...
+RUN pnpm --filter @saferoam/shared build \
+    && pnpm --filter @saferoam/api build
+RUN pnpm --filter @saferoam/api deploy --prod --legacy /opt/saferoam-api
 
-# Build the API (this will also build shared if it has a build script, though usually shared is just TS)
-RUN pnpm --filter @saferoam/api run build
+FROM node:22-alpine AS runtime
 
-# Extract the API package and its production dependencies (including local workspace dependencies)
-RUN pnpm deploy --filter @saferoam/api --prod /prod/api
+LABEL org.opencontainers.image.title="SafeRoam Core API"
+LABEL org.opencontainers.image.description="SafeRoam API and durable job worker runtime"
 
-# ── Stage 2: Runtime ──────────────────────────────────────────
-FROM node:22-alpine AS runner
-
-LABEL maintainer="SafeRoam Platform Team"
-LABEL service="saferoam-api"
-
-WORKDIR /app
-
-# Create a non-root user for security
-RUN addgroup --system --gid 1001 nodejs && \
-    adduser --system --uid 1001 --ingroup nodejs saferoam
-
-# Copy the pruned deployment folder from builder
-COPY --from=builder --chown=saferoam:nodejs /prod/api .
-
-# Environment configuration
 ENV NODE_ENV=production
 ENV PORT=4000
 
-# Expose the API port
-EXPOSE 4000
+WORKDIR /app
+
+RUN addgroup --system --gid 1001 nodejs \
+    && adduser --system --uid 1001 --ingroup nodejs saferoam
+
+COPY --from=builder --chown=saferoam:nodejs /opt/saferoam-api ./
 
 USER saferoam
+EXPOSE 4000
 
-# Run the API
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
+  CMD wget -qO- http://127.0.0.1:4000/api/v1/health/ready >/dev/null || exit 1
+
 CMD ["node", "dist/server.js"]

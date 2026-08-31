@@ -72,7 +72,7 @@ export const AppDataSource = new DataSource({
   username: env.DATABASE_URL ? undefined : env.DB_USER,
   password: env.DATABASE_URL ? undefined : env.DB_PASS,
 
-  ssl: env.isDev ? false : { rejectUnauthorized: false },
+  ssl: env.DB_SSL ? { rejectUnauthorized: false } : false,
 
   entities: [
     User,
@@ -120,8 +120,8 @@ export const AppDataSource = new DataSource({
    * PRODUCTION:  synchronize MUST be false — use migration files.
    * migrationsRun runs migrations automatically on app start in production.
    */
-  synchronize: env.isDev,
-  migrationsRun: !env.isDev,
+  synchronize: env.DB_SYNCHRONIZE,
+  migrationsRun: env.DB_RUN_MIGRATIONS,
 
   logging: env.isDev ? ['query', 'error', 'warn'] : ['error'],
 
