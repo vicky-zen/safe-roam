@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -19,19 +20,22 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 public class HmacAuthFilter extends OncePerRequestFilter {
     private static final long MAX_SKEW_SECONDS = 30;
     private final byte[] secret;
-    private final ConcurrentHashMap<String, Long> replayCache = new ConcurrentHashMap<>();
+    private final StringRedisTemplate redisTemplate;
 
-    public HmacAuthFilter(@Value("${saferoam.api.internal-hmac-secret}") String secret) {
+    public HmacAuthFilter(
+            @Value("${saferoam.api.internal-hmac-secret}") String secret,
+            StringRedisTemplate redisTemplate) {
         if (secret == null || secret.length() < 32) throw new IllegalStateException("INTERNAL_HMAC_SECRET must be at least 32 characters");
         this.secret = secret.getBytes(StandardCharsets.UTF_8);
+        this.redisTemplate = redisTemplate;
     }
 
     @Override
@@ -48,23 +52,26 @@ public class HmacAuthFilter extends OncePerRequestFilter {
         try {
             long seconds = Long.parseLong(timestamp);
             if (Math.abs(Instant.now().getEpochSecond() - seconds) > MAX_SKEW_SECONDS) throw new SecurityException("timestamp skew");
-            String replayKey = timestamp + ":" + signature;
-            long now = System.currentTimeMillis();
-            replayCache.entrySet().removeIf(entry -> entry.getValue() <= now);
-            if (replayCache.putIfAbsent(replayKey, now + 60_000) != null) throw new SecurityException("replay");
             String message = timestamp + "\n" + request.getMethod() + "\n" + request.getRequestURI() + "\n" + new String(body, StandardCharsets.UTF_8);
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(secret, "HmacSHA256"));
             byte[] expected = mac.doFinal(message.getBytes(StandardCharsets.UTF_8));
             byte[] received = java.util.HexFormat.of().parseHex(signature);
             if (!MessageDigest.isEqual(expected, received)) throw new SecurityException("signature");
+            String replayKey = "hmac:replay:" + timestamp + ":" + signature;
+            Boolean accepted = redisTemplate.opsForValue().setIfAbsent(
+                    replayKey,
+                    "1",
+                    Duration.ofSeconds(MAX_SKEW_SECONDS * 2));
+            if (!Boolean.TRUE.equals(accepted)) throw new SecurityException("replay");
             SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("node-api", null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
-            chain.doFilter(new CachedRequest(request, body), response);
         } catch (Exception error) {
             response.setStatus(401);
             response.setContentType("application/json");
             response.getWriter().write("{\"success\":false,\"status\":401,\"message\":\"Invalid internal signature\"}");
+            return;
         }
+        chain.doFilter(new CachedRequest(request, body), response);
     }
 
     private static final class CachedRequest extends HttpServletRequestWrapper {

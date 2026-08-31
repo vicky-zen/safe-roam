@@ -131,9 +131,6 @@ springdoc:
 
 # ── Application-specific ──────────────────────────────────────
 anomaly:
-  security:
-    legacy-api-key-enabled: ${LEGACY_API_KEY_ENABLED:false}
-
   kafka:
     enabled: ${KAFKA_ENABLED:false}
     topics:

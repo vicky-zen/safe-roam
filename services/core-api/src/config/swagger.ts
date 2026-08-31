@@ -916,7 +916,7 @@ export const swaggerDocument = {
           },
         },
         responses: {
-          '200': { description: 'Successful login (returns admin JWT in session cookie/JSON)' },
+          '200': { description: 'Successful login; credentials are set only in the Secure HttpOnly admin cookie.' },
         },
       },
     },

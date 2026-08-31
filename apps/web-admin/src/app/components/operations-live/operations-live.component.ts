@@ -6,6 +6,7 @@ import { TableModule } from 'primeng/table';
 import { ButtonModule } from 'primeng/button';
 import { io, Socket } from 'socket.io-client';
 import * as L from 'leaflet';
+import { apiOrigin } from '../../core/api-origin';
 
 @Component({
   selector: 'app-operations-live',
@@ -85,8 +86,10 @@ export class OperationsLiveComponent implements OnInit, OnDestroy {
   }
 
   initWebSocket(): void {
-    // Connect to Backend Socket Server
-    this.socket = io(window.location.origin || 'http://localhost:3000');
+    this.socket = io(apiOrigin() || window.location.origin, {
+      withCredentials: true,
+      transports: ['websocket', 'polling']
+    });
 
     this.socket.on('connect', () => {
       this.socket?.emit('join_admin_feed');

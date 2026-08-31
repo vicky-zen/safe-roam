@@ -11,15 +11,17 @@ import { catchError, switchMap } from 'rxjs/operators';
 import { from, throwError } from 'rxjs';
 
 import { routes } from './app.routes';
+import { apiUrl } from './core/api-origin';
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const adminService = inject(AdminService);
   const router = inject(Router);
-  const url = req.url.startsWith('/api/') && !req.url.startsWith('/api/v1/') ? req.url.replace('/api/', '/api/v1/') : req.url;
+  const canonicalUrl = req.url.startsWith('/api/') && !req.url.startsWith('/api/v1/') ? req.url.replace('/api/', '/api/v1/') : req.url;
+  const url = canonicalUrl.startsWith('/') ? apiUrl(canonicalUrl) : canonicalUrl;
   const mutation = !['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase());
   const send = (csrf?: string) => next(req.clone({ url, withCredentials: true, setHeaders: csrf ? { 'X-CSRF-Token': csrf } : {} }));
   const request$ = mutation && adminService.isAuthenticated()
-    ? from(fetch('/api/v1/auth/csrf', { credentials: 'include' }).then(async response => {
+    ? from(fetch(apiUrl('/api/v1/auth/csrf'), { credentials: 'include' }).then(async response => {
         if (!response.ok) throw new Error('Unable to establish CSRF protection.');
         return (await response.json()).data.csrfToken as string;
       })).pipe(switchMap(token => send(token)))

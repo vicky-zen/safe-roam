@@ -55,9 +55,9 @@ fun LiveTrackingTrustedScreen(
 ) {
     val context = LocalContext.current
     val cameraPositionState = rememberCameraPositionState {
-        position = CameraPosition.fromLatLngZoom(
-            uiState.currentLocation ?: LatLng(0.0, 0.0), 14f
-        )
+        uiState.currentLocation?.let {
+            position = CameraPosition.fromLatLngZoom(it, 14f)
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {

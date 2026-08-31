@@ -97,8 +97,9 @@ fun SafeZonesScreen(
                 .clip(RoundedCornerShape(16.dp))
         ) {
             val selectedPoint = if (selectedLat != null && selectedLng != null) LatLng(selectedLat!!, selectedLng!!) else null
+            val initialPoint = selectedPoint ?: safeZones.firstOrNull()?.let { LatLng(it.latitude, it.longitude) }
             val cameraPositionState = rememberCameraPositionState {
-                position = CameraPosition.fromLatLngZoom(selectedPoint ?: LatLng(0.0, 0.0), 14f)
+                initialPoint?.let { position = CameraPosition.fromLatLngZoom(it, 14f) }
             }
             
             LaunchedEffect(selectedPoint) {

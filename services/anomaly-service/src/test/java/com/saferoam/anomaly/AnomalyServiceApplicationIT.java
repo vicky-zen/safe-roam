@@ -13,8 +13,7 @@ import org.springframework.test.context.TestPropertySource;
 @ActiveProfiles("test")
 @TestPropertySource(properties = {
         "anomaly.ml.scoring.enabled=false",
-        "spring.kafka.bootstrap-servers=localhost:19092", // embedded test broker
-        "anomaly.security.api-key=test-api-key"
+        "spring.kafka.bootstrap-servers=localhost:19092" // embedded test broker
 })
 class AnomalyServiceApplicationIT {
 

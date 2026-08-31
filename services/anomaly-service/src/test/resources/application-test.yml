@@ -11,9 +11,6 @@ spring:
     bootstrap-servers: ${spring.embedded.kafka.brokers:localhost:9092}
 
 anomaly:
-  security:
-    api-key: test-api-key
-    jwt-enabled: false
   ml:
     scoring:
       enabled: false

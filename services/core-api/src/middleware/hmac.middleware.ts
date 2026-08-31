@@ -13,7 +13,7 @@
  *     x-internal-signature  — HMAC-SHA256 hex digest
  *
  *   Signature computation (Java side):
- *     message = `${timestamp}.${JSON.stringify(requestBody)}`
+ *     message = `${timestamp}\n${method}\n${path}\n${rawBody}`
  *     signature = HMAC-SHA256(message, INTERNAL_HMAC_SECRET)
  *
  *   Verification (Node.js side):

@@ -93,9 +93,9 @@ fun JourneyDetailsScreen(
                     .aspectRatio(1.2f)
             ) {
                 val cameraPositionState = rememberCameraPositionState {
-                    position = CameraPosition.fromLatLngZoom(
-                        uiState.routePoints.firstOrNull() ?: LatLng(0.0, 0.0), 14f
-                    )
+                    uiState.routePoints.firstOrNull()?.let {
+                        position = CameraPosition.fromLatLngZoom(it, 14f)
+                    }
                 }
 
                 if (LocalInspectionMode.current) {

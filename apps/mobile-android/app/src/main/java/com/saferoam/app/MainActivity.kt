@@ -1,8 +1,10 @@
 package com.saferoam.app
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
@@ -20,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.lifecycleScope
+import androidx.core.content.ContextCompat
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -127,6 +130,10 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch {
                 try {
                     val fusedLocationClient = com.google.android.gms.location.LocationServices.getFusedLocationProviderClient(this@MainActivity)
+                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                        runOnUiThread { startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:112"))) }
+                        return@launch
+                    }
                     val loc = runCatching { fusedLocationClient.lastLocation.await() }.getOrNull()
                     if (loc == null) {
                         Timber.w("Could not fetch a location for hardware SOS")

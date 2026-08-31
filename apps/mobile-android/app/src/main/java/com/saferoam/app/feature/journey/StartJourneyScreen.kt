@@ -116,9 +116,9 @@ fun StartJourneyScreen(
     }
 
     val cameraPositionState = rememberCameraPositionState {
-        position = CameraPosition.fromLatLngZoom(
-            currentLocation ?: LatLng(0.0, 0.0), 14f
-        )
+        currentLocation?.let {
+            position = CameraPosition.fromLatLngZoom(it, 14f)
+        }
     }
 
     // Animate camera to user's location when first loaded

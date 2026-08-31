@@ -149,7 +149,7 @@ fun NearbyServicesScreen(
             } else {
               val mapCenter = userLocation
               val cameraPositionState = rememberCameraPositionState {
-                  position = CameraPosition.fromLatLngZoom(mapCenter ?: LatLng(0.0, 0.0), 14f)
+                  mapCenter?.let { position = CameraPosition.fromLatLngZoom(it, 14f) }
               }
 
               LaunchedEffect(routeGeom, selectedService) {

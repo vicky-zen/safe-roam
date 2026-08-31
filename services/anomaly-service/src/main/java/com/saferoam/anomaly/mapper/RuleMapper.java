@@ -14,6 +14,7 @@ public interface RuleMapper {
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
+    @Mapping(target = "enabled", ignore = true)
     @Mapping(target = "cooldownSeconds", source = "cooldownSeconds", defaultValue = "60")
     @Mapping(target = "priority", source = "priority", defaultValue = "100")
     Rule toEntity(RuleCreateRequest request);
@@ -23,5 +24,6 @@ public interface RuleMapper {
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
+    @Mapping(target = "enabled", ignore = true)
     void updateEntity(RuleCreateRequest request, @MappingTarget Rule rule);
 }

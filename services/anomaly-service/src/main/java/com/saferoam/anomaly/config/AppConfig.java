@@ -41,12 +41,19 @@ public class AppConfig {
                         .version("1.0.0")
                         .description("Real-time anomaly detection, rules evaluation, risk scoring and webhook delivery")
                         .contact(new Contact().name("SafeRoam Platform Team")))
-                .addSecurityItem(new SecurityRequirement().addList("X-Service-Key"))
+                .addSecurityItem(new SecurityRequirement()
+                        .addList("X-Internal-Timestamp")
+                        .addList("X-Internal-Signature"))
                 .components(new io.swagger.v3.oas.models.Components()
-                        .addSecuritySchemes("X-Service-Key",
+                        .addSecuritySchemes("X-Internal-Timestamp",
                                 new SecurityScheme()
                                         .type(SecurityScheme.Type.APIKEY)
                                         .in(SecurityScheme.In.HEADER)
-                                        .name("X-Service-Key")));
+                                        .name("x-internal-timestamp"))
+                        .addSecuritySchemes("X-Internal-Signature",
+                                new SecurityScheme()
+                                        .type(SecurityScheme.Type.APIKEY)
+                                        .in(SecurityScheme.In.HEADER)
+                                        .name("x-internal-signature")));
     }
 }

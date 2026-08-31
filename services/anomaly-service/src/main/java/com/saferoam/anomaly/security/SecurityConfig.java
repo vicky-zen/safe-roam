@@ -47,7 +47,7 @@ public class SecurityConfig {
             .csrf(csrf -> csrf.disable())
             .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
-            // Install API key filter before the standard auth filter
+            // Install the internal HMAC filter before the standard auth filter.
             .addFilterBefore(hmacAuthFilter, UsernamePasswordAuthenticationFilter.class)
 
             .authorizeHttpRequests(auth -> auth
@@ -62,13 +62,12 @@ public class SecurityConfig {
                     "/api-docs/**"
                 ).permitAll()
 
-                // ── Ping ingestion: requires a service API key (T03) ───────
-                // The ApiKeyAuthFilter grants ROLE_ADMIN for the configured key.
-                // Add a dedicated ROLE_NODE_SERVICE key in ApiKeyValidator if
-                // you want finer-grained separation between services.
+                // ── Ping ingestion: requires an authenticated Node HMAC (T03) ──
+                // The authenticated Node service receives the minimum role used by
+                // the existing controller method guards.
                 .requestMatchers("/api/pings").hasRole("ADMIN")
 
-                // ── Platform / ML endpoints: admin API key required (T04) ──
+                // ── Platform / ML endpoints: authenticated Node HMAC required ──
                 .requestMatchers("/v1/**").hasRole("ADMIN")
 
                 // ── Named API routes: access controlled by @PreAuthorize ───
