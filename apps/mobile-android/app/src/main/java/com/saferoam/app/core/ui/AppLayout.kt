@@ -6,6 +6,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -36,16 +37,29 @@ fun AppLayout(
     content: @Composable (PaddingValues) -> Unit
 ) {
     Scaffold(
-        modifier = modifier.fillMaxSize().imePadding(),
-        topBar = topBar,
+        modifier = modifier.fillMaxSize(),
+        topBar = {
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                Box(
+                    modifier = Modifier
+                        .widthIn(max = AppContentWidth.Wide)
+                        .fillMaxWidth()
+                ) {
+                    topBar()
+                }
+            }
+        },
         floatingActionButton = floatingActionButton,
         bottomBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 if (bottomAction != null) {
+                    val horizontalPadding = responsiveHorizontalPadding()
                     Column(
                         modifier = Modifier
+                            .widthIn(max = AppContentWidth.Wide)
                             .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 16.dp),
+                            .align(Alignment.CenterHorizontally)
+                            .padding(horizontal = horizontalPadding, vertical = AppSpacing.Space16),
                         content = bottomAction
                     )
                 }
@@ -71,7 +85,15 @@ fun AppLayout(
                     onActionClick = onRetry ?: {}
                 )
             } else {
-                content(PaddingValues(0.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .widthIn(max = AppContentWidth.Wide)
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                ) {
+                    content(PaddingValues(0.dp))
+                }
             }
         }
     }

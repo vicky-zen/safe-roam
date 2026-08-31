@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.*
+import com.saferoam.app.core.ui.AppSpacing
 
 data class LiveTrackingUiState(
     val contactName: String = "",
@@ -111,7 +112,7 @@ fun LiveTrackingTrustedScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
-                .padding(top = 48.dp, start = 16.dp, end = 16.dp),
+                .padding(top = AppSpacing.Space16, start = AppSpacing.Space16, end = AppSpacing.Space16),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Emergency Alert Card
@@ -188,7 +189,7 @@ fun LiveTrackingTrustedScreen(
                             Text(
                                 text = "TRACKING",
                                 color = Color.Gray,
-                                fontSize = 10.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.sp
                             )

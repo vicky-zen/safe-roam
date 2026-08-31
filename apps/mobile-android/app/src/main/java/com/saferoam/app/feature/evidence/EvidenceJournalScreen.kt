@@ -26,8 +26,8 @@ import android.net.Uri
 import android.content.Intent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.CameraAlt
@@ -39,7 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -210,7 +210,7 @@ fun EvidenceJournalScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = CardBgSecondary)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.NoteAdd,
+                        imageVector = Icons.AutoMirrored.Filled.NoteAdd,
                         contentDescription = null,
                         tint = TextPrimary
                     )
@@ -263,7 +263,7 @@ fun EvidenceJournalScreen(
                                 EmptyView(
                                     title = "Journal Empty",
                                     message = "Write down statement accounts, record audio clips, and attach photos to document safety incidents.",
-                                    icon = Icons.Default.NoteAdd
+                                    icon = Icons.AutoMirrored.Filled.NoteAdd
                                 )
                             } else {
                                 EvidenceList(entries = state.entries)
@@ -495,7 +495,7 @@ fun EvidenceItemCard(entry: EvidenceResponse) {
                         style = MaterialTheme.typography.labelMedium.copy(
                             color = SafePurple,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 9.sp
+                            fontSize = 11.sp
                         )
                     )
                 }

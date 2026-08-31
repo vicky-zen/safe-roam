@@ -143,7 +143,7 @@ private val LightColorScheme = lightColorScheme(
 @Composable
 fun SafeRoamTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -164,6 +164,9 @@ fun SafeRoamTheme(
             val window = (view.context as Activity).window
             window.statusBarColor = colorScheme.background.toArgb()
             window.navigationBarColor = colorScheme.background.toArgb()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window.isNavigationBarContrastEnforced = false
+            }
 
             // Light or dark icons based on theme
             val controller = WindowCompat.getInsetsController(window, view)

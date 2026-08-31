@@ -158,7 +158,7 @@ fun SafeZonesScreen(
                 Text(
                     text = "Tap list item to center map",
                     color = SafeGreen,
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
             }

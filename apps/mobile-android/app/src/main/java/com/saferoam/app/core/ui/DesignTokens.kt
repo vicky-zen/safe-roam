@@ -1,6 +1,8 @@
 package com.saferoam.app.core.ui
 
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -166,6 +168,17 @@ object AppContentWidth {
 
     /** 640dp - Wide content */
     val Wide: Dp = 640.dp
+
+    /** 840dp - Maximum application canvas on tablets and foldables. */
+    val Screen: Dp = 840.dp
+}
+
+/** Responsive horizontal screen margin based on the current window width. */
+@Composable
+fun responsiveHorizontalPadding(): Dp = when (LocalConfiguration.current.screenWidthDp) {
+    in 0..359 -> AppScreenPadding.Compact
+    in 360..599 -> AppScreenPadding.Medium
+    else -> AppScreenPadding.Expanded
 }
 
 // Composition locals for providing design tokens through the tree

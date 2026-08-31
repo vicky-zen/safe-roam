@@ -234,7 +234,7 @@ fun AppPermissionsScreen(
                                     text = statusText,
                                     color = statusColor,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 9.sp
+                                    fontSize = 11.sp
                                 )
                             }
                         }

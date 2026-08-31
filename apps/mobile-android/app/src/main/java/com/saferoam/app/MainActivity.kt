@@ -11,8 +11,10 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -33,6 +35,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.material3.Scaffold
 import com.saferoam.app.core.ui.BottomNavBar
+import com.saferoam.app.core.ui.AppContentWidth
 import com.saferoam.app.core.datastore.SessionManager
 import com.saferoam.app.core.navigation.Screen
 import com.saferoam.app.feature.alerts.*
@@ -218,6 +221,9 @@ fun AppNavigation(
     )
 
     Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (currentRoute in mainDestinations) {
                 BottomNavBar(
@@ -237,11 +243,24 @@ fun AppNavigation(
             }
         }
     ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = Screen.Splash.route,
-            modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding())
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            contentAlignment = Alignment.TopCenter
         ) {
+            NavHost(
+                navController = navController,
+                startDestination = Screen.Splash.route,
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .widthIn(max = AppContentWidth.Screen)
+                    .fillMaxWidth()
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .imePadding()
+            ) {
         composable(Screen.Splash.route) {
             val authViewModel = hiltViewModel<AuthViewModel>()
             SplashScreen(
@@ -1189,6 +1208,7 @@ fun AppNavigation(
                 onNavigateBack = { navController.popBackStack() }
             )
         }
+    }
     }
     }
 }

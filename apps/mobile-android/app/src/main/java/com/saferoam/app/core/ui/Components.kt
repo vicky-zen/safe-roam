@@ -33,6 +33,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -133,7 +134,9 @@ fun AppToolbar(
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
-                )
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         },
         navigationIcon = {
@@ -208,7 +211,7 @@ fun AppButton(
         AppButtonType.Primary -> {
             Button(
                 onClick = onClick,
-                modifier = modifier.height(52.dp),
+                modifier = modifier.heightIn(min = 52.dp),
                 enabled = enabled && !loading,
                 shape = RoundedCornerShape(radius),
                 colors = ButtonDefaults.buttonColors(
@@ -221,7 +224,7 @@ fun AppButton(
         AppButtonType.Secondary -> {
             Button(
                 onClick = onClick,
-                modifier = modifier.height(52.dp),
+                modifier = modifier.heightIn(min = 52.dp),
                 enabled = enabled && !loading,
                 shape = RoundedCornerShape(radius),
                 colors = ButtonDefaults.buttonColors(
@@ -234,7 +237,7 @@ fun AppButton(
         AppButtonType.Outline -> {
             OutlinedButton(
                 onClick = onClick,
-                modifier = modifier.height(52.dp),
+                modifier = modifier.heightIn(min = 52.dp),
                 enabled = enabled && !loading,
                 shape = RoundedCornerShape(radius),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -756,7 +759,7 @@ fun PasswordInput(
                 Icon(
                     imageVector = if (passwordVisibility) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                     contentDescription = "Toggle password visibility",
-                    tint = TextMuted
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -774,10 +777,10 @@ fun SearchInput(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(50.dp)
-            .background(CardBg, RoundedCornerShape(24.dp))
-            .border(1.dp, Border, RoundedCornerShape(24.dp))
-            .padding(horizontal = 16.dp),
+            .heightIn(min = AppTouchTarget.Large)
+            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(AppRadius.XLarge))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(AppRadius.XLarge))
+            .padding(start = AppSpacing.Space16, end = AppSpacing.Space8),
         contentAlignment = Alignment.CenterStart
     ) {
         Row(
@@ -787,10 +790,10 @@ fun SearchInput(
             Icon(
                 imageVector = Icons.Default.Search,
                 contentDescription = "Search",
-                tint = TextMuted,
-                modifier = Modifier.size(20.dp)
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(AppIconSize.Small)
             )
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(AppSpacing.Space12))
             Box(
                 modifier = Modifier.weight(1f),
                 contentAlignment = Alignment.CenterStart
@@ -798,30 +801,33 @@ fun SearchInput(
                 if (value.isEmpty()) {
                     Text(
                         text = placeholder,
-                        style = MaterialTheme.typography.bodyLarge.copy(color = TextMuted, fontSize = 14.sp)
+                        style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
                     )
                 }
                 BasicTextField(
                     value = value,
                     onValueChange = onValueChange,
                     modifier = Modifier.fillMaxWidth(),
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary, fontSize = 14.sp),
-                    cursorBrush = SolidColor(SafeRed),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     singleLine = true
                 )
             }
             if (value.isNotEmpty()) {
-                Icon(
-                    imageVector = Icons.Default.Clear,
-                    contentDescription = "Clear",
-                    tint = TextMuted,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clickable {
+                IconButton(
+                    onClick = {
                             onValueChange("")
                             onSearchClear()
-                        }
-                )
+                    },
+                    modifier = Modifier.size(AppTouchTarget.Standard)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Clear,
+                        contentDescription = "Clear",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(AppIconSize.Small)
+                    )
+                }
             }
         }
     }
@@ -837,6 +843,9 @@ fun OTPInput(
 ) {
     BasicTextField(
         value = otpText,
+        modifier = modifier
+            .widthIn(max = AppContentWidth.Text)
+            .fillMaxWidth(),
         onValueChange = {
             if (it.length <= otpCount) {
                 onOtpTextChange(it)
@@ -848,8 +857,10 @@ fun OTPInput(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         decorationBox = {
             Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.Space8),
+                modifier = Modifier
+                    .widthIn(max = AppContentWidth.Text)
+                    .fillMaxWidth()
             ) {
                 repeat(otpCount) { index ->
                     val char = when {
@@ -860,12 +871,13 @@ fun OTPInput(
 
                     Box(
                         modifier = Modifier
-                            .size(width = 48.dp, height = 54.dp)
-                            .background(CardBg, RoundedCornerShape(8.dp))
+                            .weight(1f)
+                            .heightIn(min = AppTouchTarget.Large)
+                            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(AppRadius.Small))
                             .border(
                                 width = if (isFocused) 1.5.dp else 1.dp,
-                                color = if (isFocused) SafeRed else Border,
-                                shape = RoundedCornerShape(8.dp)
+                                color = if (isFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                shape = RoundedCornerShape(AppRadius.Small)
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -873,7 +885,7 @@ fun OTPInput(
                             text = char,
                             style = MaterialTheme.typography.headlineMedium.copy(
                                 fontWeight = FontWeight.Bold,
-                                color = TextPrimary
+                                color = MaterialTheme.colorScheme.onSurface
                             ),
                             textAlign = TextAlign.Center
                         )
@@ -955,8 +967,8 @@ fun SafePullToRefresh(
                 state = state,
                 isRefreshing = isRefreshing,
                 modifier = Modifier.align(Alignment.TopCenter),
-                color = SafeRed,
-                containerColor = CardBgSecondary
+                color = MaterialTheme.colorScheme.primary,
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
             )
         },
         content = content
@@ -965,7 +977,7 @@ fun SafePullToRefresh(
 
 @Composable
 fun OnResume(action: () -> Unit) {
-    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val currentAction by rememberUpdatedState(action)
     DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->

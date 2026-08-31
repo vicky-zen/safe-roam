@@ -6,9 +6,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.*
+import com.saferoam.app.core.ui.AppSpacing
 
 data class RoutePreviewUiState(
     val originName: String = "",
@@ -113,7 +114,7 @@ fun JourneyRoutePreviewScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 48.dp, start = 16.dp, end = 16.dp),
+                .padding(top = AppSpacing.Space16, start = AppSpacing.Space16, end = AppSpacing.Space16),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             SmallFloatingActionButton(
@@ -122,7 +123,7 @@ fun JourneyRoutePreviewScreen(
                 contentColor = Color.Black,
                 shape = CircleShape
             ) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
             }
             SmallFloatingActionButton(
                 onClick = onCloseClick,
@@ -216,7 +217,7 @@ fun JourneyRoutePreviewScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1A1A1A)),
                     shape = RoundedCornerShape(28.dp)
                 ) {
-                    Icon(Icons.Default.DirectionsWalk, contentDescription = null, tint = Color.White)
+                    Icon(Icons.AutoMirrored.Filled.DirectionsWalk, contentDescription = null, tint = Color.White)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Start Safe Travel", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }

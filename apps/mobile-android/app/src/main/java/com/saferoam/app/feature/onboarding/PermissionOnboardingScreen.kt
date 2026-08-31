@@ -457,7 +457,7 @@ fun PermissionSetupItem(
             Text(
                 text = statusText,
                 fontWeight = FontWeight.Bold,
-                fontSize = 9.sp
+                fontSize = 11.sp
             )
         }
     }

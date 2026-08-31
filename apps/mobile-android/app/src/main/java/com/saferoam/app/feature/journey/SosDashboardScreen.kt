@@ -440,7 +440,7 @@ fun TimelineLog(time: String, log: String) {
         )
         Column {
             Text(text = log, style = MaterialTheme.typography.bodySmall.copy(color = Color.White))
-            Text(text = time, style = MaterialTheme.typography.labelSmall.copy(color = TextMuted, fontSize = 9.sp))
+            Text(text = time, style = MaterialTheme.typography.labelSmall.copy(color = TextMuted))
         }
     }
 }

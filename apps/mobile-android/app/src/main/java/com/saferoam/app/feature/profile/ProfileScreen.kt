@@ -161,7 +161,7 @@ fun ProfileScreen(
                                     text = "PRO",
                                     color = SafeGreen,
                                     fontWeight = FontWeight.Black,
-                                    fontSize = 9.sp
+                                    fontSize = 11.sp
                                 )
                             }
                         }
