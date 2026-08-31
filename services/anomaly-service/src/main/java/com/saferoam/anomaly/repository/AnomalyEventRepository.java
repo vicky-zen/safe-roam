@@ -70,11 +70,11 @@ public interface AnomalyEventRepository
         """)
     long countResolved(@Param("since") Instant since);
 
-    @Query("""
-        SELECT AVG(EXTRACT(EPOCH FROM (a.resolvedAt - a.detectedAt)))
-        FROM AnomalyEvent a
-        WHERE a.resolvedAt IS NOT NULL AND a.detectedAt >= :since
-        """)
+    @Query(value = """
+        SELECT AVG(EXTRACT(EPOCH FROM (resolved_at - detected_at)))
+        FROM anomaly_events
+        WHERE resolved_at IS NOT NULL AND detected_at >= :since
+        """, nativeQuery = true)
     Double avgResolutionSeconds(@Param("since") Instant since);
 
     @Query("""
