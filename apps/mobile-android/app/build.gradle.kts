@@ -26,7 +26,8 @@ val releaseBaseUrl = normalizedBaseUrl(
 )
 val debugBaseUrl = normalizedBaseUrl(
     System.getenv("SAFEROAM_DEBUG_BASE_URL")
-        ?: localProperties.getProperty("DEBUG_BASE_URL", releaseBaseUrl)
+        ?: localProperties.getProperty("DEBUG_BASE_URL")
+        ?: "http://127.0.0.1:4000/"
 )
 
 android {
@@ -72,6 +73,7 @@ android {
         debug {
             isMinifyEnabled = false
             buildConfigField("String", "BASE_URL", "\"$debugBaseUrl\"")
+            resValue("string", "app_name", "SafeRoam Dev")
         }
     }
     compileOptions {

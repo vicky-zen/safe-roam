@@ -39,6 +39,14 @@ Firebase, Twilio, SMTP, and S3 are intentionally omitted from the local developm
 
 ## Connect an Android debug build
 
+From the repository root, the local runner verifies the API, creates the ADB tunnel, installs the debug APK, and launches it:
+
+```powershell
+.\scripts\run-android-local.ps1
+```
+
+The installed launcher is labeled **SafeRoam Dev**, and Logcat prints the selected local API origin during startup.
+
 For a USB or wireless-ADB physical device, set the following local-only value in `apps/mobile-android/local.properties`:
 
 ```properties

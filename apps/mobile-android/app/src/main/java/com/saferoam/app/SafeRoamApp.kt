@@ -28,6 +28,7 @@ class SafeRoamApp : Application(), Configuration.Provider {
         super.onCreate()
         if (BuildConfig.DEBUG) {
             Timber.plant(Timber.DebugTree())
+            Timber.i("SafeRoam API origin: %s", BuildConfig.BASE_URL)
         }
 
         val replay = PeriodicWorkRequestBuilder<PingReplayWorker>(15, TimeUnit.MINUTES)
