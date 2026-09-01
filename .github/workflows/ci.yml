@@ -87,7 +87,7 @@ jobs:
           cache: gradle
       - run: cp app/google-services.json.example app/google-services.json
       - run: chmod +x gradlew
-      - run: ./gradlew testDebugUnitTest lintDebug bundleRelease --no-daemon
+      - run: ./gradlew testDebugUnitTest lintDebug bundleRelease --no-daemon -PsaferoamEnvironment=production
       - uses: actions/upload-artifact@v4
         with:
           name: saferoam-android-aab

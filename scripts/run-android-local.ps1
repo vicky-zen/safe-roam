@@ -6,12 +6,24 @@ $ErrorActionPreference = 'Stop'
 $workspaceRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $androidRoot = Join-Path $workspaceRoot 'apps\mobile-android'
 $gradleCache = Join-Path $workspaceRoot '.cache\gradle'
-$localApiOrigin = 'http://127.0.0.1:4000/'
+$androidEnvFile = Join-Path $androidRoot '.env.local'
+$apiSetting = Get-Content -LiteralPath $androidEnvFile |
+    Where-Object { $_ -match '^SAFEROAM_API_URL=' } |
+    Select-Object -First 1
+if (-not $apiSetting) {
+    throw "SAFEROAM_API_URL is missing from $androidEnvFile"
+}
+$localApiOrigin = $apiSetting.Substring($apiSetting.IndexOf('=') + 1).Trim().Trim('"', "'")
+$localApiUri = [Uri]$localApiOrigin
+if ($localApiUri.Host -notin @('127.0.0.1', 'localhost')) {
+    throw 'The Android local environment must target device loopback for ADB reverse.'
+}
+$localApiPort = $localApiUri.Port
 
 try {
-    $health = Invoke-RestMethod -Uri ($localApiOrigin + 'api/v1/health/ready') -TimeoutSec 10
+    Invoke-RestMethod -Uri ([Uri]::new($localApiUri, 'api/v1/health/ready')) -TimeoutSec 10 | Out-Null
 } catch {
-    throw 'The local SafeRoam API is not reachable on port 4000. Start the Docker stack first with: pnpm docker:up'
+    throw "The local SafeRoam API is not reachable on port $localApiPort. Start the Docker stack first with: pnpm docker:up"
 }
 
 $sdkCandidates = @(
@@ -37,17 +49,17 @@ if ($connectedDevices.Count -gt 1 -and [string]::IsNullOrWhiteSpace($env:ANDROID
     throw 'Multiple Android devices are connected. Set ANDROID_SERIAL to the target device and retry.'
 }
 
-& $adbPath reverse tcp:4000 tcp:4000
+& $adbPath reverse "tcp:$localApiPort" "tcp:$localApiPort"
 if ($LASTEXITCODE -ne 0) {
     throw 'ADB could not create the reverse tunnel to the local API.'
 }
 
-$env:SAFEROAM_DEBUG_BASE_URL = $localApiOrigin
+$env:SAFEROAM_ENV = 'local'
 $env:GRADLE_USER_HOME = $gradleCache
 
 Push-Location $androidRoot
 try {
-    & .\gradlew.bat --no-daemon :app:installDebug
+    & .\gradlew.bat --no-daemon :app:installDebug -PsaferoamEnvironment=local
     if ($LASTEXITCODE -ne 0) {
         throw 'The Android debug build or installation failed.'
     }
@@ -62,6 +74,6 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host ''
-Write-Host 'SafeRoam Dev is running against the local Docker API.' -ForegroundColor Green
+Write-Host 'SafeRoam is running with the Android local environment.' -ForegroundColor Green
 Write-Host "API origin: $localApiOrigin"
-Write-Host 'The launcher label is "SafeRoam Dev". Re-run this script after ADB reconnects.'
+Write-Host 'Re-run this script after ADB reconnects.'

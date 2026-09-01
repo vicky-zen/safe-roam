@@ -101,8 +101,6 @@ class ContactRepositoryImpl @Inject constructor(
     private fun buildAndValidateCreateContactRequest(request: CreateContactRequest): Result<CreateContactRequest> {
         if (request.contactName.isBlank()) return Result.failure(Exception("Missing mandatory field: name"))
         if (request.contactPhone.isBlank()) return Result.failure(Exception("Missing mandatory field: phone"))
-        if (com.saferoam.app.BuildConfig.DEBUG) {
-        }
         return Result.success(request)
     }
 
@@ -123,8 +121,6 @@ class ContactRepositoryImpl @Inject constructor(
     private fun buildAndValidateUpdatePrioritiesRequest(orderedIds: List<String>): Result<ReorderContactsRequest> {
         if (orderedIds.isEmpty()) return Result.failure(Exception("Missing mandatory field: orderedIds"))
         val request = ReorderContactsRequest(orderedIds)
-        if (com.saferoam.app.BuildConfig.DEBUG) {
-        }
         return Result.success(request)
     }
 
@@ -193,8 +189,6 @@ class CheckinRepositoryImpl @Inject constructor(
         val validatedRequest = request.copy(
             message = request.message?.takeIf { it.isNotBlank() }
         )
-        if (com.saferoam.app.BuildConfig.DEBUG) {
-        }
         return Result.success(validatedRequest)
     }
 
@@ -247,8 +241,6 @@ class ZoneRepositoryImpl @Inject constructor(
         val validatedRequest = request.copy(
             description = request.description
         )
-        if (com.saferoam.app.BuildConfig.DEBUG) {
-        }
         return Result.success(validatedRequest)
     }
 
@@ -287,8 +279,6 @@ class ZoneRepositoryImpl @Inject constructor(
     private fun buildAndValidateVoteZoneRequest(type: String): Result<VoteZoneRequest> {
         if (type.isBlank()) return Result.failure(Exception("Missing mandatory field: type"))
         val request = VoteZoneRequest(type)
-        if (com.saferoam.app.BuildConfig.DEBUG) {
-        }
         return Result.success(request)
     }
 
@@ -305,8 +295,6 @@ class ZoneRepositoryImpl @Inject constructor(
     private fun buildAndValidateFlagZoneRequest(reason: String, note: String?): Result<FlagZoneRequest> {
         if (reason.isBlank()) return Result.failure(Exception("Missing mandatory field: reason"))
         val request = FlagZoneRequest(reason, note?.takeIf { it.isNotBlank() })
-        if (com.saferoam.app.BuildConfig.DEBUG) {
-        }
         return Result.success(request)
     }
 
@@ -339,8 +327,6 @@ class EvidenceRepositoryImpl @Inject constructor(
         val validatedRequest = request.copy(
             content = request.content?.takeIf { it.isNotBlank() }
         )
-        if (com.saferoam.app.BuildConfig.DEBUG) {
-        }
         return Result.success(validatedRequest)
     }
 
@@ -372,8 +358,6 @@ class EvidenceRepositoryImpl @Inject constructor(
     private fun buildAndValidateExportEvidencePdfRequest(entryIds: List<String>): Result<ExportEvidencePdfRequest> {
         if (entryIds.isEmpty()) return Result.failure(Exception("Missing mandatory field: entryIds"))
         val request = ExportEvidencePdfRequest(entryIds)
-        if (com.saferoam.app.BuildConfig.DEBUG) {
-        }
         return Result.success(request)
     }
 

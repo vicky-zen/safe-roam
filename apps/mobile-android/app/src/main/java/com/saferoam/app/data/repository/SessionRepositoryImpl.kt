@@ -50,8 +50,6 @@ class SessionRepositoryImpl @Inject constructor(
             routePolyline = null
         )
 
-        if (com.saferoam.app.BuildConfig.DEBUG) {
-        }
         return Result.success(request)
     }
 
@@ -151,8 +149,6 @@ class SessionRepositoryImpl @Inject constructor(
     private fun buildAndValidateSnoozeRequest(durationMinutes: Int): Result<SnoozeRequest> {
         if (durationMinutes <= 0) return Result.failure(Exception("Duration must be positive"))
         val request = SnoozeRequest(durationMinutes)
-        if (com.saferoam.app.BuildConfig.DEBUG) {
-        }
         return Result.success(request)
     }
 
@@ -184,8 +180,6 @@ class SessionRepositoryImpl @Inject constructor(
             accuracy = accuracy,
             heading = heading
         )
-        if (com.saferoam.app.BuildConfig.DEBUG) {
-        }
         return Result.success(request)
     }
 
@@ -237,8 +231,6 @@ class SessionRepositoryImpl @Inject constructor(
 
     private fun buildAndValidateSosRequest(message: String?): Result<SosRequest> {
         val request = SosRequest(message = message?.takeIf { it.isNotBlank() })
-        if (com.saferoam.app.BuildConfig.DEBUG) {
-        }
         return Result.success(request)
     }
 

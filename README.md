@@ -109,7 +109,7 @@ mvn clean spring-boot:run
 ### Building Native Android App
 ```bash
 cd apps/mobile-android
-./gradlew assembleDebug
+./gradlew assembleDebug -PsaferoamEnvironment=local
 ```
 
 ---

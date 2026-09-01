@@ -37,6 +37,18 @@ API documentation is available at `http://localhost:4000/api-docs`. Java actuato
 
 Firebase, Twilio, SMTP, and S3 are intentionally omitted from the local development environment. Their adapters report unavailable or skip delivery; production startup continues to require their real credentials.
 
+## Client environments
+
+API origins are configured only in the client environment files:
+
+| Client | Local | Production |
+| --- | --- | --- |
+| Android | `apps/mobile-android/.env.local` | `apps/mobile-android/.env.production` |
+| Admin | `apps/web-admin/.env.local` | `apps/web-admin/.env.production` |
+| PWA | `apps/web-client/.env.local` | `apps/web-client/.env.production` |
+
+The admin environment generator creates Angular's typed environment module and development proxy before `dev` or `build`. Vite loads the PWA environment for the selected mode. Android selects its file with `-PsaferoamEnvironment=local` or `-PsaferoamEnvironment=production`; its API URL is not selected from the Gradle build type.
+
 ## Connect an Android debug build
 
 From the repository root, the local runner verifies the API, creates the ADB tunnel, installs the debug APK, and launches it:
@@ -45,12 +57,12 @@ From the repository root, the local runner verifies the API, creates the ADB tun
 .\scripts\run-android-local.ps1
 ```
 
-The installed launcher is labeled **SafeRoam Dev**, and Logcat prints the selected local API origin during startup.
+Logcat prints the selected environment name and API origin during startup.
 
-For a USB or wireless-ADB physical device, set the following local-only value in `apps/mobile-android/local.properties`:
+The Android API origin comes from `apps/mobile-android/.env.local`:
 
 ```properties
-DEBUG_BASE_URL="http://127.0.0.1:4000/"
+SAFEROAM_API_URL=http://127.0.0.1:4000/
 ```
 
 Then expose the host API through the existing ADB connection before launching SafeRoam:
@@ -60,7 +72,14 @@ adb reverse tcp:4000 tcp:4000
 adb reverse --list
 ```
 
-The debug resource configuration permits cleartext traffic only to device loopback. Release builds continue to use `BASE_URL`/`SAFEROAM_BASE_URL` and the HTTPS-only production network policy. ADB reverse rules must be recreated after the device disconnects or ADB restarts.
+The local network-security configuration permits cleartext traffic only to device loopback. Production bundles select `.env.production` explicitly with `-PsaferoamEnvironment=production` and retain the HTTPS-only network policy. ADB reverse rules must be recreated after the device disconnects or ADB restarts.
+
+Create a production Android bundle explicitly with:
+
+```powershell
+cd apps/mobile-android
+.\gradlew.bat bundleRelease -PsaferoamEnvironment=production
+```
 
 ## Stop
 

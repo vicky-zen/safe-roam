@@ -1,14 +1,10 @@
-import { isDevMode } from '@angular/core';
-
-const PRODUCTION_API_ORIGIN = 'https://api.saferoam.app';
+import { environment } from '../../environments/environment';
 
 /**
- * Development builds always use the Angular proxy, including when the dev
- * server is opened through a LAN hostname or IP address. Production builds
- * use the dedicated same-site API origin.
+ * API routing is selected exclusively by the generated environment module.
  */
 export function apiOrigin(): string {
-  return isDevMode() ? '' : PRODUCTION_API_ORIGIN;
+  return environment.apiOrigin.replace(/\/$/, '');
 }
 
 export function apiUrl(path: string): string {

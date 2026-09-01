@@ -12,7 +12,6 @@ import kotlinx.serialization.json.Json
 import okhttp3.CertificatePinner
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.util.concurrent.TimeUnit
@@ -40,14 +39,6 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideHttpLoggingInterceptor(): HttpLoggingInterceptor {
-        return HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BASIC
-        }
-    }
-
-    @Provides
-    @Singleton
     fun provideCertificatePinner(): CertificatePinner {
         return CertificatePinner.Builder()
             .build()
@@ -60,18 +51,11 @@ object NetworkModule {
         cookieAuthenticator: CookieAuthenticator,
         secureCookieJar: SecureCookieJar,
         retryInterceptor: com.saferoam.app.core.network.RetryInterceptor,
-        loggingInterceptor: HttpLoggingInterceptor,
         certificatePinner: CertificatePinner
     ): OkHttpClient {
-        val builder = OkHttpClient.Builder()
+        return OkHttpClient.Builder()
             .addInterceptor(retryInterceptor)
             .addInterceptor(nativeClientInterceptor)
-        
-        if (com.saferoam.app.BuildConfig.DEBUG) {
-            builder.addInterceptor(loggingInterceptor)
-        }
-
-        return builder
             .cookieJar(secureCookieJar)
             .authenticator(cookieAuthenticator)
             .certificatePinner(certificatePinner)

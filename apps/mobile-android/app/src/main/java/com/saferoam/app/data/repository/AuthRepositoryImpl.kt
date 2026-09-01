@@ -58,8 +58,6 @@ class AuthRepositoryImpl @Inject constructor(
             locale = locale
         )
 
-        if (com.saferoam.app.BuildConfig.DEBUG) {
-        }
         return Result.success(request)
     }
 
@@ -109,8 +107,6 @@ class AuthRepositoryImpl @Inject constructor(
             locale = locale
         )
 
-        if (com.saferoam.app.BuildConfig.DEBUG) {
-        }
         return Result.success(request)
     }
 

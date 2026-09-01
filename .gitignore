@@ -11,6 +11,14 @@
 .env.*
 !.env.example
 !.env.*.example
+!apps/mobile-android/.env.local
+!apps/mobile-android/.env.production
+!apps/web-admin/.env.local
+!apps/web-admin/.env.production
+!apps/web-client/.env.local
+!apps/web-client/.env.production
+apps/web-admin/src/environments/*.generated.ts
+apps/web-admin/proxy.generated.json
 local.properties
 secrets.properties
 secret.properties

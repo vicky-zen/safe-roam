@@ -20,15 +20,33 @@ val localProperties = Properties().apply {
 fun normalizedBaseUrl(value: String): String =
     value.trim().trim('"').let { if (it.endsWith('/')) it else "$it/" }
 
-val releaseBaseUrl = normalizedBaseUrl(
-    System.getenv("SAFEROAM_BASE_URL")
-        ?: localProperties.getProperty("BASE_URL", "https://api.saferoam.app/")
+val saferoamEnvironment = providers.gradleProperty("saferoamEnvironment")
+    .orElse(providers.environmentVariable("SAFEROAM_ENV"))
+    .orElse("local")
+    .get()
+    .lowercase()
+
+require(saferoamEnvironment in setOf("local", "production")) {
+    "saferoamEnvironment must be either 'local' or 'production'."
+}
+
+val environmentFile = rootProject.layout.projectDirectory.file(".env.$saferoamEnvironment")
+require(environmentFile.asFile.exists()) {
+    "Missing Android environment file: ${environmentFile.asFile.absolutePath}"
+}
+val environmentProperties = Properties().apply {
+    providers.fileContents(environmentFile).asText.get().reader().use(::load)
+}
+val apiBaseUrl = normalizedBaseUrl(
+    providers.environmentVariable("SAFEROAM_API_URL").orNull
+        ?: environmentProperties.getProperty("SAFEROAM_API_URL")
+        ?: error("SAFEROAM_API_URL is required in ${environmentFile.asFile.name}")
 )
-val debugBaseUrl = normalizedBaseUrl(
-    System.getenv("SAFEROAM_DEBUG_BASE_URL")
-        ?: localProperties.getProperty("DEBUG_BASE_URL")
-        ?: "http://127.0.0.1:4000/"
-)
+val networkSecurityConfig = if (saferoamEnvironment == "local") {
+    "@xml/network_security_config_local"
+} else {
+    "@xml/network_security_config"
+}
 
 android {
     namespace = "com.saferoam.app"
@@ -45,7 +63,9 @@ android {
             abiFilters.add("x86_64")
         }
 
-        buildConfigField("String", "BASE_URL", "\"$releaseBaseUrl\"")
+        buildConfigField("String", "BASE_URL", "\"$apiBaseUrl\"")
+        buildConfigField("String", "API_ENVIRONMENT", "\"$saferoamEnvironment\"")
+        manifestPlaceholders["NETWORK_SECURITY_CONFIG"] = networkSecurityConfig
         
         val mapsApiKey = System.getenv("SAFEROAM_MAPS_API_KEY") ?: localProperties.getProperty("MAPS_API_KEY", "")
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
@@ -72,8 +92,6 @@ android {
         }
         debug {
             isMinifyEnabled = false
-            buildConfigField("String", "BASE_URL", "\"$debugBaseUrl\"")
-            resValue("string", "app_name", "SafeRoam Dev")
         }
     }
     compileOptions {

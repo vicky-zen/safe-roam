@@ -1,4 +1,6 @@
-const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? '/api/v1';
+const configuredApiBase = import.meta.env.VITE_API_URL;
+if (!configuredApiBase) throw new Error('VITE_API_URL is not configured for this environment.');
+const API_BASE = configuredApiBase.replace(/\/$/, '');
 let csrfToken: string | null = null;
 let refreshing: Promise<boolean> | null = null;
 

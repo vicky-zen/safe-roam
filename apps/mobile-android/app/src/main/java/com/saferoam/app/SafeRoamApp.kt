@@ -10,7 +10,6 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.saferoam.app.core.work.PingReplayWorker
 import dagger.hilt.android.HiltAndroidApp
-import timber.log.Timber
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
@@ -21,16 +20,11 @@ class SafeRoamApp : Application(), Configuration.Provider {
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
-            .setMinimumLoggingLevel(if (BuildConfig.DEBUG) android.util.Log.DEBUG else android.util.Log.WARN)
+            .setMinimumLoggingLevel(android.util.Log.WARN)
             .build()
 
     override fun onCreate() {
         super.onCreate()
-        if (BuildConfig.DEBUG) {
-            Timber.plant(Timber.DebugTree())
-            Timber.i("SafeRoam API origin: %s", BuildConfig.BASE_URL)
-        }
-
         val replay = PeriodicWorkRequestBuilder<PingReplayWorker>(15, TimeUnit.MINUTES)
             .setConstraints(
                 Constraints.Builder()

@@ -3,9 +3,16 @@
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",
+    "env:local": "node scripts/generate-environment.mjs local",
+    "env:production": "node scripts/generate-environment.mjs production",
+    "predev": "pnpm env:local",
     "dev": "ng serve",
+    "prestart": "pnpm env:local",
     "start": "ng serve",
+    "prebuild": "pnpm env:production",
     "build": "ng build",
+    "build:local": "pnpm env:local && ng build --configuration development",
+    "prewatch": "pnpm env:local",
     "watch": "ng build --watch --configuration development",
     "test": "ng test"
   },
