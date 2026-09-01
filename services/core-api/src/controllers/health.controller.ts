@@ -11,6 +11,7 @@
  */
 
 import type { Request, Response, NextFunction } from 'express';
+import { getHeapStatistics } from 'node:v8';
 import { AppDataSource } from '../config/data-source.js';
 import { env } from '../config/env.js';
 import { redisConnection, isRedisDisabled } from '../config/redis.js';
@@ -162,9 +163,10 @@ export async function detailedHealth(
     memory: {
       heapUsedMb: Math.round(process.memoryUsage().heapUsed / 1024 / 1024),
       heapTotalMb: Math.round(process.memoryUsage().heapTotal / 1024 / 1024),
+      heapLimitMb: Math.round(getHeapStatistics().heap_size_limit / 1024 / 1024),
       rssMb: Math.round(process.memoryUsage().rss / 1024 / 1024),
       heapUsagePercent: Math.round(
-        (process.memoryUsage().heapUsed / process.memoryUsage().heapTotal) * 100
+        (process.memoryUsage().heapUsed / getHeapStatistics().heap_size_limit) * 100
       ),
     },
     realtime: {
@@ -246,15 +248,18 @@ function checkMemory(): {
   status: string;
   heapUsedMb: number;
   heapTotalMb: number;
+  heapLimitMb: number;
   usagePercent: number;
 } {
   const used = process.memoryUsage();
+  const heapLimit = getHeapStatistics().heap_size_limit;
   const heapUsedMb = Math.round(used.heapUsed / 1024 / 1024);
   const heapTotalMb = Math.round(used.heapTotal / 1024 / 1024);
-  const usagePercent = Math.round((used.heapUsed / used.heapTotal) * 100);
+  const heapLimitMb = Math.round(heapLimit / 1024 / 1024);
+  const usagePercent = Math.round((used.heapUsed / heapLimit) * 100);
   const status = usagePercent > 85 ? 'warning' : 'healthy';
 
-  return { status, heapUsedMb, heapTotalMb, usagePercent };
+  return { status, heapUsedMb, heapTotalMb, heapLimitMb, usagePercent };
 }
 
 export function markStartupComplete(): void {

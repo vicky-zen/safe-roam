@@ -6,11 +6,15 @@ RUN apk add --no-cache libc6-compat python3 make g++
 RUN corepack enable && corepack prepare pnpm@10.10.0 --activate
 
 WORKDIR /workspace
-COPY . .
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/ts-types/package.json ./packages/ts-types/package.json
+COPY services/core-api/package.json ./services/core-api/package.json
 
 RUN pnpm install --frozen-lockfile \
     --filter @saferoam/shared... \
     --filter @saferoam/api...
+
+COPY . .
 RUN pnpm --filter @saferoam/shared build \
     && pnpm --filter @saferoam/api build
 RUN pnpm --filter @saferoam/api deploy --prod --legacy /opt/saferoam-api

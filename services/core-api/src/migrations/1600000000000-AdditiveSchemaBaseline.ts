@@ -10,7 +10,12 @@ export class AdditiveSchemaBaseline1600000000000 implements MigrationInterface {
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     if (await queryRunner.hasTable('users')) return;
-    const applicationTables = await queryRunner.getTables();
+    const applicationTables: Array<{ name: string }> = await queryRunner.query(`
+      SELECT table_name AS name
+      FROM information_schema.tables
+      WHERE table_schema = current_schema()
+        AND table_type = 'BASE TABLE'
+    `);
     const unexpected = applicationTables.filter((table) => table.name !== 'migrations');
     if (unexpected.length > 0) {
       throw new Error(`Refusing baseline against a partial schema: ${unexpected.map((table) => table.name).join(', ')}`);

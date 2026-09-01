@@ -85,17 +85,24 @@ export class PerformanceIndexes1700000000000 implements MigrationInterface {
       WHERE "isRead" = false;
     `);
 
-    // Audit logs: Admin/User lookups with time
-    await queryRunner.query(`
-      CREATE INDEX IF NOT EXISTS "idx_audit_user_time"
-      ON "audit_logs" ("userId", "createdAt" DESC);
-    `);
-
-    await queryRunner.query(`
-      CREATE INDEX IF NOT EXISTS "idx_audit_admin_time"
-      ON "audit_logs" ("adminId", "createdAt" DESC)
-      WHERE "adminId" IS NOT NULL;
-    `);
+    // Audit logs: retain compatibility with the former plural table while
+    // indexing the current enterprise entity on fresh installations.
+    const auditTable = await queryRunner.hasTable('audit_log')
+      ? 'audit_log'
+      : (await queryRunner.hasTable('audit_logs') ? 'audit_logs' : null);
+    if (auditTable && await queryRunner.hasColumn(auditTable, 'userId')) {
+      await queryRunner.query(`
+        CREATE INDEX IF NOT EXISTS "idx_audit_user_time"
+        ON "${auditTable}" ("userId", "createdAt" DESC);
+      `);
+    }
+    if (auditTable && await queryRunner.hasColumn(auditTable, 'adminId')) {
+      await queryRunner.query(`
+        CREATE INDEX IF NOT EXISTS "idx_audit_admin_time"
+        ON "${auditTable}" ("adminId", "createdAt" DESC)
+        WHERE "adminId" IS NOT NULL;
+      `);
+    }
 
     // OTP: Phone lookup (rate limiting)
     await queryRunner.query(`
@@ -104,12 +111,11 @@ export class PerformanceIndexes1700000000000 implements MigrationInterface {
       WHERE "deletedAt" IS NULL;
     `);
 
-    // Automation rules: Non-expired active rules
+    // Automation rules: active rules (the current entity has no expiry column)
     await queryRunner.query(`
       CREATE INDEX IF NOT EXISTS "idx_rules_active"
       ON "automation_rules" ("triggerType")
-      WHERE "isActive" = true AND "deletedAt" IS NULL
-        AND ("expiresAt" IS NULL OR "expiresAt" > NOW());
+      WHERE "isActive" = true AND "deletedAt" IS NULL;
     `);
 
     // Zone votes: User vote history

@@ -54,9 +54,9 @@ export class Webhook {
   secret!: string;
 
   @Column({
-    type: 'simple-array',
+    type: 'text',
     array: true,
-    default: '',
+    default: () => "'{}'",
   })
   events!: WebhookEvent[];
 

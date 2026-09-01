@@ -34,7 +34,6 @@ public class WebhookDeliveryService {
 
     private final WebhookRepository webhookRepository;
     private final WebhookDeliveryLogRepository deliveryLogRepository;
-    private final WebhookRetryScheduler retryScheduler;
     private final ObjectMapper objectMapper;
     private final WebClient.Builder webClientBuilder;
 
@@ -94,7 +93,7 @@ public class WebhookDeliveryService {
             logEntry.setDeliveredAt(Instant.now());
 
             if (!success && attemptNumber < 3) {
-                logEntry.setNextRetryAt(retryScheduler.nextRetryTime(attemptNumber));
+                logEntry.setNextRetryAt(WebhookRetryScheduler.nextRetryTime(attemptNumber));
             }
 
             log.info("Webhook delivery: webhookId={} eventType={} attempt={} status={} success={}",
@@ -106,7 +105,7 @@ public class WebhookDeliveryService {
             logEntry.setErrorMessage(e.getMessage());
             logEntry.setSuccess(false);
             if (attemptNumber < 3) {
-                logEntry.setNextRetryAt(retryScheduler.nextRetryTime(attemptNumber));
+                logEntry.setNextRetryAt(WebhookRetryScheduler.nextRetryTime(attemptNumber));
             }
         }
 

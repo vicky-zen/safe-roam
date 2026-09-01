@@ -59,7 +59,7 @@ public class WebhookRetryScheduler {
      * Returns the Instant at which the next retry should be attempted.
      * attemptNumber is 1-indexed (attempt 1 = first failure).
      */
-    public Instant nextRetryTime(int attemptNumber) {
+    public static Instant nextRetryTime(int attemptNumber) {
         int delayIdx = Math.min(attemptNumber, RETRY_DELAYS_SECONDS.length - 1);
         int delaySec = RETRY_DELAYS_SECONDS[delayIdx];
         return Instant.now().plusSeconds(delaySec);
