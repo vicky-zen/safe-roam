@@ -1,5 +1,4 @@
 import java.util.Properties
-import java.io.FileInputStream
 
 plugins {
   alias(libs.plugins.android.application)
@@ -10,6 +9,25 @@ plugins {
   alias(libs.plugins.kotlin.kapt)
   alias(libs.plugins.google.services)
 }
+
+val localProperties = Properties().apply {
+    val localPropertiesFile = rootProject.file("local.properties")
+    if (localPropertiesFile.exists()) {
+        localPropertiesFile.inputStream().use(::load)
+    }
+}
+
+fun normalizedBaseUrl(value: String): String =
+    value.trim().trim('"').let { if (it.endsWith('/')) it else "$it/" }
+
+val releaseBaseUrl = normalizedBaseUrl(
+    System.getenv("SAFEROAM_BASE_URL")
+        ?: localProperties.getProperty("BASE_URL", "https://api.saferoam.app/")
+)
+val debugBaseUrl = normalizedBaseUrl(
+    System.getenv("SAFEROAM_DEBUG_BASE_URL")
+        ?: localProperties.getProperty("DEBUG_BASE_URL", releaseBaseUrl)
+)
 
 android {
     namespace = "com.saferoam.app"
@@ -26,14 +44,7 @@ android {
             abiFilters.add("x86_64")
         }
 
-        val localProperties = Properties()
-        val localPropertiesFile = rootProject.file("local.properties")
-        if (localPropertiesFile.exists()) {
-            localProperties.load(FileInputStream(localPropertiesFile))
-        }
-        val baseUrl = (System.getenv("SAFEROAM_BASE_URL") ?: localProperties.getProperty("BASE_URL", "https://api.saferoam.app/"))
-            .trim().trim('"').let { if (it.endsWith('/')) it else "$it/" }
-        buildConfigField("String", "BASE_URL", "\"$baseUrl\"")
+        buildConfigField("String", "BASE_URL", "\"$releaseBaseUrl\"")
         
         val mapsApiKey = System.getenv("SAFEROAM_MAPS_API_KEY") ?: localProperties.getProperty("MAPS_API_KEY", "")
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
@@ -60,6 +71,7 @@ android {
         }
         debug {
             isMinifyEnabled = false
+            buildConfigField("String", "BASE_URL", "\"$debugBaseUrl\"")
         }
     }
     compileOptions {

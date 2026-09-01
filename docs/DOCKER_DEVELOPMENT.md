@@ -37,6 +37,23 @@ API documentation is available at `http://localhost:4000/api-docs`. Java actuato
 
 Firebase, Twilio, SMTP, and S3 are intentionally omitted from the local development environment. Their adapters report unavailable or skip delivery; production startup continues to require their real credentials.
 
+## Connect an Android debug build
+
+For a USB or wireless-ADB physical device, set the following local-only value in `apps/mobile-android/local.properties`:
+
+```properties
+DEBUG_BASE_URL="http://127.0.0.1:4000/"
+```
+
+Then expose the host API through the existing ADB connection before launching SafeRoam:
+
+```powershell
+adb reverse tcp:4000 tcp:4000
+adb reverse --list
+```
+
+The debug resource configuration permits cleartext traffic only to device loopback. Release builds continue to use `BASE_URL`/`SAFEROAM_BASE_URL` and the HTTPS-only production network policy. ADB reverse rules must be recreated after the device disconnects or ADB restarts.
+
 ## Stop
 
 ```powershell

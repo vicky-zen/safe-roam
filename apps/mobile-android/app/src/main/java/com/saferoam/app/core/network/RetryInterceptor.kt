@@ -12,6 +12,15 @@ class RetryInterceptor @Inject constructor() : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
+        val methodIsSafe = request.method == "GET" || request.method == "HEAD" || request.method == "OPTIONS"
+        val hasIdempotencyKey = request.header("Idempotency-Key") != null
+
+        // Authentication and other mutating requests must not be replayed after a
+        // timeout: the server may already have committed the first attempt.
+        if (!methodIsSafe && !hasIdempotencyKey) {
+            return chain.proceed(request)
+        }
+
         var response: Response? = null
         var exception: IOException? = null
         var tryCount = 0
