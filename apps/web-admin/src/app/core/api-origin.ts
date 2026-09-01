@@ -1,16 +1,14 @@
+import { isDevMode } from '@angular/core';
+
 const PRODUCTION_API_ORIGIN = 'https://api.saferoam.app';
 
 /**
- * Use the Angular development proxy on localhost and the dedicated API
- * subdomain everywhere else. Both production hosts share the saferoam.app
- * site, so SameSite=Strict cookies remain valid while CORS still enforces the
- * exact admin origin.
+ * Development builds always use the Angular proxy, including when the dev
+ * server is opened through a LAN hostname or IP address. Production builds
+ * use the dedicated same-site API origin.
  */
 export function apiOrigin(): string {
-  if (typeof window === 'undefined') return PRODUCTION_API_ORIGIN;
-  return ['localhost', '127.0.0.1'].includes(window.location.hostname)
-    ? ''
-    : PRODUCTION_API_ORIGIN;
+  return isDevMode() ? '' : PRODUCTION_API_ORIGIN;
 }
 
 export function apiUrl(path: string): string {
