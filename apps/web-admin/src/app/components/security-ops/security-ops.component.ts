@@ -4,11 +4,12 @@ import { FormsModule } from '@angular/forms';
 import { AdminService } from '../../services/admin.service';
 import { MessageService } from 'primeng/api';
 import { TableModule } from 'primeng/table';
+import { SafeIconComponent } from '../ui/safe-icon/safe-icon.component';
 
 @Component({
   selector: 'app-security-ops',
   standalone: true,
-  imports: [CommonModule, FormsModule, TableModule],
+  imports: [CommonModule, FormsModule, TableModule, SafeIconComponent],
   templateUrl: './security-ops.component.html',
   styleUrl: './security-ops.component.scss'
 })

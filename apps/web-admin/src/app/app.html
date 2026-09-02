@@ -21,7 +21,7 @@
               [attr.aria-label]="action.ariaLabel || action.label"
             >
               @if (action.icon) {
-                <i [class]="action.icon"></i>
+                <sr-icon [name]="action.icon" />
               }
               <span>{{ action.label }}</span>
             </button>
@@ -41,7 +41,7 @@
   <div class="command-bar-overlay" (click)="isCommandBarOpen.set(false)">
     <div class="command-bar-modal" (click)="$event.stopPropagation()">
       <div class="search-wrapper">
-        <i class="pi pi-search"></i>
+        <sr-icon name="search" />
         <input 
           type="text" 
           [ngModel]="commandSearchQuery()"
@@ -65,7 +65,7 @@
               (mouseenter)="focusedItemIndex.set(idx)"
             >
               <div class="item-info">
-                <i [class]="cmd.icon"></i>
+                <sr-icon [name]="cmd.icon" />
                 <span class="title">{{ cmd.title }}</span>
               </div>
               @if (cmd.shortcut) {
@@ -75,7 +75,7 @@
           }
         } @else {
           <div class="sr-empty-state">
-            <i class="pi pi-search-plus"></i>
+            <sr-icon name="search-plus" [size]="24" />
             <h3>No results found</h3>
             <p>Try searching for "go", "logout", or specific route keywords.</p>
           </div>
@@ -94,35 +94,42 @@
   </div>
 }
 
-<!-- Floating AI Copilot Trigger Button -->
+<!-- Floating database assistant trigger -->
 @if (isAuthenticated()) {
-  <button class="copilot-float-btn" (click)="toggleCopilotDrawer()" aria-label="Open AI Copilot">
-    <i class="pi pi-sparkles"></i>
+  <button class="copilot-float-btn" (click)="toggleCopilotDrawer()" aria-label="Open operations data assistant">
+    <sr-icon name="database" />
     <span class="pulse-indicator"></span>
   </button>
 }
 
-<!-- AI Copilot Drawer Overlay -->
+<!-- Database-backed operations assistant -->
 @if (isAuthenticated() && isCopilotOpen()) {
   <div class="copilot-drawer-overlay" (click)="isCopilotOpen.set(false)">
     <div class="copilot-drawer" (click)="$event.stopPropagation()">
       <div class="drawer-header">
         <div class="header-title">
-          <i class="pi pi-sparkles color-sparkles"></i>
+          <sr-icon name="database" class="color-sparkles" />
           <div>
-            <h3>SafeRoam AI Copilot</h3>
-            <span class="status">System Telemetry Assistant</span>
+            <h3>Operations data assistant</h3>
+            <span class="status">Queries current database records</span>
           </div>
         </div>
-        <button class="close-btn" (click)="isCopilotOpen.set(false)"><i class="pi pi-times"></i></button>
+        <button class="close-btn" (click)="isCopilotOpen.set(false)" aria-label="Close data assistant"><sr-icon name="x" /></button>
       </div>
 
       <div class="drawer-messages">
+        @if (copilotMessages().length === 0 && !isCopilotLoading()) {
+          <div class="copilot-empty-state">
+            <span class="empty-icon"><sr-icon name="database" [size]="24" /></span>
+            <h4>Ask about live operations</h4>
+            <p>Query unresolved tickets, high-risk users, active incidents, or active anomalies. Results come from the current database.</p>
+          </div>
+        }
         @for (msg of copilotMessages(); track msg.timestamp) {
           <div class="message-bubble" [class.user]="msg.sender === 'user'" [class.assistant]="msg.sender === 'assistant'">
             <div class="bubble-content">
               @if (msg.sender === 'assistant') {
-                <div class="assistant-label">Copilot Assistant</div>
+                <div class="assistant-label">Database result</div>
               }
               <p class="msg-text">{{ msg.text }}</p>
 
@@ -130,7 +137,7 @@
               @if (msg.list && msg.list.length > 0) {
                 <ul class="copilot-results-list">
                   <li *ngFor="let item of msg.list">
-                    <i class="pi pi-angle-right"></i> {{ item }}
+                    <sr-icon name="angle-right" [size]="16" /> {{ item }}
                   </li>
                 </ul>
               }
@@ -154,13 +161,13 @@
           [ngModel]="copilotInput()"
           (ngModelChange)="copilotInput.set($event)"
           (keyup.enter)="sendCopilotQuery()" 
-          placeholder="Ask Copilot (e.g., 'show high risk users', 'list tickets')..." 
+          placeholder="Ask about current operations…"
           class="sr-input"
           [disabled]="isCopilotLoading()"
           autofocus
         />
         <button (click)="sendCopilotQuery()" [disabled]="isCopilotLoading() || !copilotInput().trim()" class="btn-stripe primary send-btn">
-          <i class="pi pi-send"></i>
+          <sr-icon name="send" />
         </button>
       </div>
     </div>

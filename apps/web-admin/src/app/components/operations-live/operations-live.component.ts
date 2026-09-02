@@ -7,11 +7,12 @@ import { ButtonModule } from 'primeng/button';
 import { io, Socket } from 'socket.io-client';
 import * as L from 'leaflet';
 import { apiOrigin } from '../../core/api-origin';
+import { SafeIconComponent } from '../ui/safe-icon/safe-icon.component';
 
 @Component({
   selector: 'app-operations-live',
   standalone: true,
-  imports: [CommonModule, TableModule, ButtonModule],
+  imports: [CommonModule, TableModule, ButtonModule, SafeIconComponent],
   templateUrl: './operations-live.component.html',
   styleUrl: './operations-live.component.scss'
 })

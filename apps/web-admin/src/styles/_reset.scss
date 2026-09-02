@@ -14,15 +14,50 @@ body {
   -moz-osx-font-smoothing: grayscale;
   line-height: 1.6;
   transition: background-color 250ms ease, color 250ms ease;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  touch-action: manipulation;
 }
 
 /* Accessible Focus Rings */
-button:focus-visible, 
+button:focus-visible,
+a:focus-visible,
 input:focus-visible, 
 select:focus-visible, 
 textarea:focus-visible {
   outline: 2px solid var(--primary-color);
   outline-offset: 2px;
+}
+
+::selection {
+  background: var(--primary-color-bg);
+  color: var(--text-color);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* Scrollbars overrides */
@@ -47,4 +82,3 @@ textarea:focus-visible {
 .route-container {
   scroll-behavior: smooth;
 }
-

@@ -1,67 +1,66 @@
-/* Light Theme Design Tokens – Sleek Pure Slate & Indigo/Purple Palette */
+/* Light theme mapped directly from the Android Material 3 palette. */
 :root,
 [data-theme="light"],
 body:not(.dark-theme) {
   /* Backgrounds – Sleek, clean cool gray and white */
-  --surface-ground: #F8FAFC;     /* Slate 50 */
-  --surface-section: #F8FAFC;
-  --surface-card: #FFFFFF;       /* Pure white card backgrounds */
-  --surface-overlay: #F1F5F9;    /* Slate 100 */
-  --surface-border: #E2E8F0;     /* Slate 200 */
-  --surface-hover: #F1F5F9;      /* Slate 100 on hover */
-  --surface-inset: #EFF2F7;      /* Nested content areas */
+  --surface-ground: #F8F9FA;
+  --surface-section: #F8F9FA;
+  --surface-card: #FFFFFF;
+  --surface-overlay: #F1F3F5;
+  --surface-border: rgba(0, 0, 0, 0.10);
+  --surface-hover: #F1F3F5;
+  --surface-inset: #F1F3F5;
 
   /* Typography – Deep slate charcoal, high contrast readability */
-  --text-color: #0F172A;           /* Slate 900 */
-  --text-color-secondary: #475569; /* Slate 600 */
-  --text-color-muted: #64748B;     /* Slate 500 */
+  --text-color: #1A1A24;
+  --text-color-secondary: #565661;
+  --text-color-muted: #73737D;
 
   --text-muted-rgba: var(--text-color-secondary);
   --text-label-rgba: var(--text-color-muted);
 
-  /* Primary Brand – Vibrant Slate Indigo */
-  --primary-color: #4F46E5;        /* Indigo 600 */
-  --primary-color-hover: #4338CA;  /* Indigo 700 */
-  --primary-color-active: #3730A3; /* Indigo 800 */
+  /* Android SafeRed primary */
+  --primary-color: #E8354A;
+  --primary-color-hover: #D9303F;
+  --primary-color-active: #BA2438;
   --primary-color-text: #FFFFFF;
-  --primary-color-bg: rgba(79, 70, 229, 0.08);
-  --primary-color-border: rgba(79, 70, 229, 0.20);
+  --primary-color-bg: rgba(232, 53, 74, 0.08);
+  --primary-color-border: rgba(232, 53, 74, 0.22);
 
   /* Status Colors – Clean, high-impact colors */
-  --color-success: #10B981;        /* Emerald 500 */
-  --color-success-bg: rgba(16, 185, 129, 0.08);
-  --color-success-border: rgba(16, 185, 129, 0.16);
-  --color-success-text: #047857;   /* Emerald 700 */
+  --color-success: #00D97E;
+  --color-success-bg: rgba(0, 217, 126, 0.08);
+  --color-success-border: rgba(0, 217, 126, 0.20);
+  --color-success-text: #087A4D;
 
   --color-warning: #F59E0B;        /* Amber 500 */
   --color-warning-bg: rgba(245, 158, 11, 0.08);
   --color-warning-border: rgba(245, 158, 11, 0.16);
   --color-warning-text: #B45309;   /* Amber 700 */
 
-  --color-danger: #EF4444;         /* Red 500 */
-  --color-danger-bg: rgba(239, 68, 68, 0.08);
-  --color-danger-border: rgba(239, 68, 68, 0.16);
-  --color-danger-text: #B91C1C;    /* Red 700 */
+  --color-danger: #E8354A;
+  --color-danger-bg: rgba(232, 53, 74, 0.08);
+  --color-danger-border: rgba(232, 53, 74, 0.20);
+  --color-danger-text: #B42338;
 
-  --color-info: #3B82F6;           /* Blue 500 */
-  --color-info-bg: rgba(59, 130, 246, 0.08);
-  --color-info-border: rgba(59, 130, 246, 0.16);
-  --color-info-text: #1D4ED8;      /* Blue 700 */
+  --color-info: #3D8BFF;
+  --color-info-bg: rgba(61, 139, 255, 0.08);
+  --color-info-border: rgba(61, 139, 255, 0.20);
+  --color-info-text: #1D5FC4;
 
-  /* Accent – Sophisticated Lavender Violet */
-  --color-accent: #8B5CF6;         /* Violet 500 */
-  --color-accent-bg: rgba(139, 92, 246, 0.08);
-  --color-accent-border: rgba(139, 92, 246, 0.16);
-  --color-accent-text: #6D28D9;    /* Violet 700 */
+  --color-accent: #A855F7;
+  --color-accent-bg: rgba(168, 85, 247, 0.08);
+  --color-accent-border: rgba(168, 85, 247, 0.18);
+  --color-accent-text: #7E22CE;
 
   /* Risk Color System – SafeRoam Operational States */
-  --color-risk-safe: #10B981;
-  --color-risk-safe-bg: rgba(16, 185, 129, 0.08);
-  --color-risk-safe-text: #047857;
+  --color-risk-safe: #00D97E;
+  --color-risk-safe-bg: rgba(0, 217, 126, 0.08);
+  --color-risk-safe-text: #087A4D;
 
-  --color-risk-low: #3B82F6;
-  --color-risk-low-bg: rgba(59, 130, 246, 0.08);
-  --color-risk-low-text: #1D4ED8;
+  --color-risk-low: #3D8BFF;
+  --color-risk-low-bg: rgba(61, 139, 255, 0.08);
+  --color-risk-low-text: #1D5FC4;
 
   --color-risk-medium: #F59E0B;
   --color-risk-medium-bg: rgba(245, 158, 11, 0.08);
@@ -71,13 +70,13 @@ body:not(.dark-theme) {
   --color-risk-high-bg: rgba(249, 115, 22, 0.08);
   --color-risk-high-text: #C2410C;
 
-  --color-risk-critical: #EF4444;
-  --color-risk-critical-bg: rgba(239, 68, 68, 0.10);
-  --color-risk-critical-text: #B91C1C;
+  --color-risk-critical: #E8354A;
+  --color-risk-critical-bg: rgba(232, 53, 74, 0.10);
+  --color-risk-critical-text: #B42338;
 
   /* Glassmorphic values */
   --profile-bg-glass: rgba(255, 255, 255, 0.90);
-  --bg-ivory-glass: rgba(248, 250, 252, 0.90);
+  --bg-ivory-glass: rgba(248, 249, 250, 0.92);
 
   /* Elevation Shadows – Soft, cool, professional depth */
   --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.03);

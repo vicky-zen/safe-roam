@@ -2,14 +2,14 @@
 
   @if (isLoading() && escalations().length === 0) {
     <div class="sr-empty-state">
-      <i class="pi pi-spin pi-spinner"></i>
+      <sr-icon name="loader" class="spinning" [size]="24" />
       <h3>Syncing dispatch paths...</h3>
     </div>
   }
 
   @if (!isLoading() && escalations().length === 0) {
     <div class="sr-empty-state empty-pad">
-      <i class="pi pi-check-circle alarm-cleared-icon"></i>
+      <sr-icon name="check-circle" class="alarm-cleared-icon" [size]="24" />
       <h3>No Active Escalations</h3>
       <p>All emergency tracking cycles and notification dispatches are reporting normal statuses.</p>
     </div>
@@ -33,7 +33,7 @@
                 <span class="pulse-dot-red"></span>
                 <h3 class="card-title-text">Distress: {{ e.alert?.triggerType || 'Automatic Timeout' }}</h3>
               </div>
-              <span class="sr-badge apricot"><i class="pi pi-bolt"></i> Tier {{ e.session?.escalationLevel || 1 }}</span>
+              <span class="sr-badge apricot"><sr-icon name="bolt" [size]="16" /> Tier {{ e.session?.escalationLevel ?? '—' }}</span>
             </div>
 
             <!-- Card Split Info Grid -->
@@ -43,10 +43,10 @@
                 <span class="section-col-label">Traveling Citizen</span>
                 <div class="avatar-name-row">
                   <div class="avatar-round-sm">
-                    {{ (e.session?.user?.name || 'C').charAt(0) }}
+                    {{ (e.session?.user?.name || '—').charAt(0) }}
                   </div>
                   <div>
-                    <div class="citizen-name">{{ e.session?.user?.name || 'Anonymous' }}</div>
+                    <div class="citizen-name">{{ e.session?.user?.name || 'Identity unavailable' }}</div>
                     <div class="citizen-email">{{ e.session?.user?.email }}</div>
                   </div>
                 </div>
@@ -60,10 +60,10 @@
                 <span class="section-col-label">Emergency Route Dispatch</span>
                 <div class="avatar-name-row">
                   <div class="avatar-phone-icon">
-                    <i class="pi pi-phone"></i>
+                    <sr-icon name="phone" />
                   </div>
                   <div>
-                    <div class="citizen-name">{{ e.contact?.name || 'Primary Contact Loop' }}</div>
+                    <div class="citizen-name">{{ e.contact?.name || 'Contact unavailable' }}</div>
                     <div class="citizen-email">{{ e.contact?.phone }}</div>
                   </div>
                 </div>
@@ -91,10 +91,10 @@
             <!-- Actions -->
             <div class="actions-row">
               <button (click)="forceEscalate(e.id)" class="sr-btn sr-btn-secondary action-btn-secondary" [disabled]="(e.session?.escalationLevel || 1) >= 3">
-                <i class="pi pi-angle-double-up"></i> Force Upgrade
+                <sr-icon name="angle-double-up" /> Force Upgrade
               </button>
               <button (click)="resolveEscalation(e.id)" class="sr-btn sr-btn-sage action-btn-sage">
-                <i class="pi pi-check-circle"></i> Clear Alarm
+                <sr-icon name="check-circle" /> Clear Alarm
               </button>
             </div>
 

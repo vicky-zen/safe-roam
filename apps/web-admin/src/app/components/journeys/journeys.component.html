@@ -2,7 +2,7 @@
 
   @if (isLoading() && journeys().length === 0) {
     <div class="sr-empty-state">
-      <i class="pi pi-spin pi-spinner"></i>
+      <sr-icon name="loader" class="spinning" [size]="24" />
       <h3>Loading travel telemetry...</h3>
     </div>
   }
@@ -32,15 +32,15 @@
                       {{ j.status | uppercase }}
                     </span>
                     <span class="battery-status">
-                      <i class="pi pi-bolt"></i> Guard Active
+                      <sr-icon name="bolt" [size]="16" /> Guard Active
                     </span>
                   </div>
                   
                   <div class="patrol-card-body">
-                    <div class="citizen-avatar">{{ j.user?.name?.charAt(0) || 'C' }}</div>
+                    <div class="citizen-avatar">{{ j.user?.name?.charAt(0) || '—' }}</div>
                     <div class="citizen-details">
-                      <span class="citizen-name">{{ j.user?.name || 'Anonymous Citizen' }}</span>
-                      <span class="citizen-email">{{ j.user?.email || 'No email node' }}</span>
+                      <span class="citizen-name">{{ j.user?.name || 'Identity unavailable' }}</span>
+                      <span class="citizen-email">{{ j.user?.email || 'Email unavailable' }}</span>
                     </div>
                   </div>
 
@@ -55,7 +55,7 @@
                     </div>
                     <div class="meta-row">
                       <label>Escalation Index</label>
-                      <span class="escalation-val">Tier {{ j.escalationLevel || 1 }}</span>
+                      <span class="escalation-val">Tier {{ j.escalationLevel ?? '—' }}</span>
                     </div>
                   </div>
 
@@ -70,7 +70,7 @@
           </div>
         } @else {
           <div class="no-active-patrols">
-            <i class="pi pi-shield"></i>
+            <img class="sr-brand-state-icon" src="/saferoam-logo.svg" alt="" />
             <p>No citizens are currently traveling under secure network loops.</p>
           </div>
         }
@@ -79,7 +79,7 @@
       <!-- Lower Section: Historical Log -->
       <div>
         <h2 class="section-title">
-          <i class="pi pi-history"></i>
+          <sr-icon name="history" />
           <span>Historical Safety Logs ({{ totalJourneys() }})</span>
         </h2>
 
@@ -107,28 +107,28 @@
               <tr>
                 <td>
                   <div class="history-citizen-cell">
-                    <div class="avatar-small">{{ j.user?.name?.charAt(0) || 'C' }}</div>
+                    <div class="avatar-small">{{ j.user?.name?.charAt(0) || '—' }}</div>
                     <div>
-                      <div class="name">{{ j.user?.name || 'Anonymous' }}</div>
+                      <div class="name">{{ j.user?.name || 'Identity unavailable' }}</div>
                       <div class="email">{{ j.user?.email || 'Unavailable' }}</div>
                     </div>
                   </div>
                 </td>
                 <td>
                   <span class="history-status-pill" [class.completed]="j.status === 'completed'" [class.expired]="j.status === 'expired'">
-                    {{ j.status || 'Completed' }}
+                    {{ j.status || 'Unavailable' }}
                   </span>
                 </td>
                 <td>
                   <span class="duration-badge">
-                    <i class="pi pi-clock"></i> {{ j.durationMinutes }} Min
+                    <sr-icon name="clock" [size]="16" /> {{ j.durationMinutes }} Min
                   </span>
                 </td>
                 <td>
                   <span class="time-stamp">{{ j.startedAt | date:'medium' }}</span>
                 </td>
                 <td>
-                  <span class="time-stamp">{{ j.endedAt ? (j.endedAt | date:'medium') : 'Expired' }}</span>
+                  <span class="time-stamp">{{ j.endedAt ? (j.endedAt | date:'medium') : 'Not ended' }}</span>
                 </td>
               </tr>
             </ng-template>
@@ -136,7 +136,7 @@
               <tr>
                 <td colspan="5">
                   <div class="sr-empty-state">
-                    <i class="pi pi-database"></i>
+                    <sr-icon name="database" [size]="24" />
                     <h3>No historical records</h3>
                     <p>No historical logs could be verified on database nodes.</p>
                   </div>

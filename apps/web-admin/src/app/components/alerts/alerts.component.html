@@ -2,7 +2,7 @@
 
   @if (isLoading() && alerts().length === 0) {
     <div class="sr-empty-state">
-      <i class="pi pi-spin pi-spinner"></i>
+      <sr-icon name="loader" class="spinning" [size]="24" />
       <h3>Synchronizing distress feed...</h3>
       <p>Please wait while we query live anomaly telemetry.</p>
     </div>
@@ -10,7 +10,7 @@
 
   @if (!isLoading() && alerts().length === 0) {
     <div class="sr-empty-state alerts-empty-pad">
-      <i class="pi pi-check-circle cleared-icon"></i>
+      <sr-icon name="check-circle" class="cleared-icon" [size]="24" />
       <h3>All Distress Alarms Cleared</h3>
       <p>No active anomalies or citizen emergency requests are registered in the queue.</p>
     </div>
@@ -41,7 +41,7 @@
                 <span class="type">{{ a.triggerType | uppercase }}</span>
                 <span class="time">{{ a.createdAt | date:'shortTime' }}</span>
               </div>
-              <div class="ticket-title">{{ a.user?.name || 'Anonymous Citizen' }}</div>
+              <div class="ticket-title">{{ a.user?.name || 'Identity unavailable' }}</div>
               <div class="ticket-bottom">
                 <span class="sr-badge" [class.crimson]="a.status === 'active'" [class.graphite]="a.status !== 'active'">
                   {{ a.status | uppercase }}
@@ -60,7 +60,7 @@
           <div class="incident-header">
             <div class="incident-status-row">
               <span class="sr-badge" [class.crimson]="alert.status === 'active'" [class.graphite]="alert.status !== 'active'">
-                <i class="pi pi-shield"></i> {{ alert.status | uppercase }} SIGNAL
+                <sr-icon name="bell" [size]="16" /> {{ alert.status | uppercase }} SIGNAL
               </span>
               <span class="incident-uid">UID: <code>{{ alert.id }}</code></span>
             </div>
@@ -77,7 +77,7 @@
             <!-- Profile Card -->
             <div class="triage-card">
               <h3 class="triage-card-header">
-                <i class="pi pi-user card-header-icon"></i> Citizen Identity
+                <sr-icon name="user" class="card-header-icon" /> Citizen Identity
               </h3>
               <div class="dossier-grid-single">
                 <div class="triage-field">
@@ -104,7 +104,7 @@
             <!-- Travel Timer Context -->
             <div class="triage-card">
               <h3 class="triage-card-header">
-                <i class="pi pi-map card-header-icon"></i> Travel Session Context
+                <sr-icon name="map" class="card-header-icon" /> Travel Session Context
               </h3>
               <div class="dossier-grid-single">
                 <div class="triage-field">
@@ -122,7 +122,7 @@
                   </div>
                   <div class="triage-field">
                     <label>Escalation Levels Reached</label>
-                    <span class="escalation-value">Level {{ session.escalationLevel || 1 }}</span>
+                    <span class="escalation-value">{{ session.escalationLevel == null ? 'Unavailable' : 'Level ' + session.escalationLevel }}</span>
                   </div>
                 } @else {
                   <div class="no-session-fallback">
@@ -136,19 +136,18 @@
           <!-- Location Indicator -->
           <div class="triage-card location-bar">
             <h3 class="triage-card-header">
-              <i class="pi pi-map-marker card-header-icon"></i> Anomaly Location Coordinates
+              <sr-icon name="map-marker" class="card-header-icon" /> Anomaly Location Coordinates
             </h3>
             <div class="coords-wrapper">
               <div>
-                <strong>Latitude:</strong> <code>{{ alert.session?.user?.id ? 'Tracking Live...' : 'Pending Ping' }}</code>
-                <strong class="lng-label">Longitude:</strong> <code>{{ alert.session?.user?.id ? 'Tracking Live...' : 'Pending Ping' }}</code>
+                <strong>Coordinates:</strong> <code>Not included in this alert response</code>
               </div>
-              <span class="sr-badge sage"><i class="pi pi-check"></i> Map verified</span>
+              <span class="sr-badge graphite">Restricted telemetry</span>
             </div>
           </div>
         } @else {
           <div class="sr-empty-state">
-            <i class="pi pi-inbox"></i>
+            <sr-icon name="inbox" [size]="24" />
             <h3>Select alert</h3>
             <p>Select an alert from the queue to view triage controls.</p>
           </div>
@@ -160,7 +159,7 @@
         @if (selectedAlert(); as alert) {
           <div class="command-card ops-card">
             <h3 class="card-title">
-              <i class="pi pi-check-circle ops-icon"></i> Operational Controls
+              <sr-icon name="check-circle" class="ops-icon" /> Operational Controls
             </h3>
             
             @if (alert.status === 'active') {

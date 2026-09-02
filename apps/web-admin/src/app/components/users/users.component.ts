@@ -11,6 +11,7 @@ import { DialogModule } from 'primeng/dialog';
 import { SkeletonModule } from 'primeng/skeleton';
 import { SelectModule } from 'primeng/select';
 import { ConfirmationService, MessageService } from 'primeng/api';
+import { SafeIconComponent } from '../ui/safe-icon/safe-icon.component';
 
 type DetailTab = 'profile' | 'journeys' | 'alerts' | 'contacts' | 'zones' | 'evidence';
 
@@ -26,7 +27,8 @@ type DetailTab = 'profile' | 'journeys' | 'alerts' | 'contacts' | 'zones' | 'evi
     InputTextModule,
     DialogModule,
     SkeletonModule,
-    SelectModule
+    SelectModule,
+    SafeIconComponent
   ],
   templateUrl: './users.component.html',
   styleUrl: './users.component.scss'
@@ -41,11 +43,11 @@ export class UsersComponent implements OnInit {
   suspendedFilter = signal('all'); // 'all' | 'true' | 'false'
   isLoading = signal(false);
 
-  // Computed signal to feed dummy data to PrimeNG table during loading
-  dummyUsers = Array(10).fill({ isSkeleton: true });
+  // Visual-only loading rows; operational records always come from the API.
+  loadingRows = Array(10).fill({ isSkeleton: true });
   displayUsers = computed(() => {
     if (this.isLoading() && this.users().length === 0) {
-      return this.dummyUsers;
+      return this.loadingRows;
     }
     return this.users();
   });
@@ -93,7 +95,7 @@ export class UsersComponent implements OnInit {
     this.headerService.actions.set([
       {
         label: 'Export Database',
-        icon: 'pi pi-download',
+        icon: 'download',
         action: () => this.exportUsers(),
         ariaLabel: 'Export citizen database records'
       }
@@ -256,7 +258,6 @@ export class UsersComponent implements OnInit {
       this.confirmationService.confirm({
         message: 'Unsuspend this user?',
         header: 'Confirm Unsuspend',
-        icon: 'pi pi-exclamation-triangle',
         accept: () => {
           this.adminService.suspendUser(user.id, false, '').subscribe({
             next: (res) => {
@@ -299,7 +300,6 @@ export class UsersComponent implements OnInit {
     this.confirmationService.confirm({
       message: `Are you absolutely sure you want to delete ${user.name}? This is soft delete and preserves system records.`,
       header: 'Confirm Delete',
-      icon: 'pi pi-exclamation-triangle',
       accept: () => {
         this.adminService.deleteUser(user.id).subscribe({
           next: (res) => {

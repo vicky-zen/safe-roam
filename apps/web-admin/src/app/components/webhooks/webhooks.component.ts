@@ -18,6 +18,7 @@ import { TooltipModule } from 'primeng/tooltip';
 import { SkeletonModule } from 'primeng/skeleton';
 import { BadgeModule } from 'primeng/badge';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { SafeIconComponent } from '../ui/safe-icon/safe-icon.component';
 
 interface WebhookEvent {
   value: string;
@@ -46,6 +47,7 @@ interface WebhookEvent {
     SkeletonModule,
     BadgeModule,
     ConfirmDialogModule,
+    SafeIconComponent,
   ],
   templateUrl: './webhooks.component.html',
   styleUrl: './webhooks.component.scss',
@@ -111,14 +113,14 @@ export class WebhooksComponent implements OnInit {
     this.headerService.actions.set([
       {
         label: 'Create Webhook',
-        icon: 'pi pi-plus',
+        icon: 'plus',
         class: 'sr-btn-sm',
         action: () => this.openCreateDialog(),
         ariaLabel: 'Create new webhook',
       },
       {
         label: 'Refresh',
-        icon: 'pi pi-refresh',
+        icon: 'refresh',
         class: 'sr-btn-sm',
         action: () => this.loadData(),
         ariaLabel: 'Refresh webhooks',
@@ -366,7 +368,6 @@ export class WebhooksComponent implements OnInit {
     this.confirmationService.confirm({
       message: 'Regenerate the webhook secret? The old secret will stop working immediately.',
       header: 'Confirm Secret Regeneration',
-      icon: 'pi pi-exclamation-triangle',
       accept: () => {
         this.adminService.regenerateWebhookSecret(webhook.id).subscribe({
           next: (res) => {
@@ -389,7 +390,6 @@ export class WebhooksComponent implements OnInit {
     this.confirmationService.confirm({
       message: `Delete webhook "${webhook.name}"? This cannot be undone.`,
       header: 'Confirm Deletion',
-      icon: 'pi pi-exclamation-triangle',
       acceptButtonStyleClass: 'sr-btn sr-btn-danger',
       accept: () => {
         this.adminService.deleteWebhook(webhook.id).subscribe({

@@ -5,10 +5,84 @@
    ───────────────────────────────────────────────────────────── */
 .filters-row {
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--spacing-md);
+}
+
+.overview-strip {
+  display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--spacing-sm);
+  gap: var(--spacing-lg);
+  padding: var(--spacing-lg);
+  background: linear-gradient(120deg, var(--surface-card), color-mix(in srgb, var(--primary-color-bg) 45%, var(--surface-card)));
+  border: 1px solid var(--surface-border);
+  border-radius: var(--border-radius-card);
+  box-shadow: var(--shadow-sm);
+}
+
+.overview-copy {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-lg);
+  min-width: 0;
+
+  h2 { margin: 0; font-size: 18px; letter-spacing: -.02em; }
+  p { margin: 3px 0 0; color: var(--text-color-secondary); font-size: 12.5px; }
+}
+
+.live-workspace-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  padding: 7px 10px;
+  color: var(--color-success-text);
+  background: var(--color-success-bg);
+  border: 1px solid var(--color-success-border);
+  border-radius: var(--border-radius-pill);
+  font-size: 9.5px;
+  font-weight: 750;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+
+  span { width: 7px; height: 7px; border-radius: 50%; background: var(--color-success); box-shadow: 0 0 0 3px var(--color-success-bg); }
+}
+
+.overview-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+}
+
+.sync-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  white-space: nowrap;
+
+  span { color: var(--text-color); font-size: 11.5px; font-weight: 650; }
+  small { color: var(--text-color-muted); font-size: 10px; }
+}
+
+.export-btn {
+  min-height: 40px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-color);
+  background: var(--surface-card);
+  border: 1px solid var(--surface-border);
+  border-radius: 11px;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  transition: var(--transition-fast);
+
+  &:hover { background: var(--surface-hover); border-color: var(--primary-color-border); }
 }
 
 .date-picker-wrap {
@@ -72,7 +146,7 @@
    CRITICAL ALERT BROADCAST BAR
    ───────────────────────────────────────────────────────────── */
 .live-threat-broadcast-container {
-  flex: 1;
+  width: 100%;
 
   .live-threat-broadcast {
     background: linear-gradient(135deg, var(--color-danger-bg) 0%, color-mix(in srgb, var(--color-danger-bg) 60%, transparent) 100%);
@@ -177,8 +251,11 @@
    ───────────────────────────────────────────────────────────── */
 .executive-pillars {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--spacing-md);
+
+  @media (max-width: 1180px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @media (max-width: 580px) { grid-template-columns: 1fr; }
 }
 
 .pillar-card {
@@ -192,6 +269,7 @@
   transition: var(--transition-smooth);
   position: relative;
   overflow: hidden;
+  min-height: 150px;
 
   /* Subtle top accent line */
   &::before {
@@ -403,6 +481,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--spacing-md);
+  min-width: 0;
 
   &.mt-card {
     margin-top: var(--spacing-lg);
@@ -793,4 +872,22 @@
    ───────────────────────────────────────────────────────────── */
 .mb-md {
   margin-bottom: var(--spacing-md);
+}
+
+@media (max-width: 720px) {
+  .overview-strip,
+  .overview-copy,
+  .overview-actions {
+    align-items: flex-start;
+  }
+
+  .overview-strip { flex-direction: column; padding: var(--spacing-md); }
+  .overview-copy { flex-direction: column; gap: var(--spacing-sm); }
+  .overview-actions { width: 100%; justify-content: space-between; align-items: center; }
+  .sync-status { align-items: flex-start; }
+  .live-threat-broadcast { align-items: flex-start !important; flex-direction: column; }
+  .live-threat-broadcast .sr-btn { width: 100%; }
+  .quick-actions-grid { grid-template-columns: 1fr 1fr; }
+  .ticker-item { align-items: flex-start; gap: var(--spacing-sm); }
+  .ticker-item-meta { min-width: 0; }
 }

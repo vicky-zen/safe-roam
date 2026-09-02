@@ -5,10 +5,6 @@
   font-family: var(--font-body) !important;
 }
 
-.pi {
-  font-family: 'primeicons' !important;
-}
-
 /* Flatten all PrimeNG default shadows and use design tokens */
 .p-overlaypanel, .p-datepicker, .p-select-panel, .p-dialog, .p-sidebar, .p-menu {
   box-shadow: var(--shadow-md) !important;

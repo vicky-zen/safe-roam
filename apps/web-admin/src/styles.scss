@@ -15,7 +15,4 @@
 /* 3. Reusable Shared UI Components */
 @use 'styles/primitives';
 @use 'styles/timeline';
-
-
-/* 4. External Fonts */
-@import 'primeicons/primeicons.css';
+@use 'styles/premium';

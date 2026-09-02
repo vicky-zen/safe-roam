@@ -82,6 +82,12 @@ export interface EscalationLog {
   contact?: any;
 }
 
+export interface AdminRole {
+  id: string;
+  name: string;
+  description?: string | null;
+}
+
 export interface ApiResponse<T> {
   success: boolean;
   status: number;
@@ -316,6 +322,10 @@ export class AdminService {
     return this.http.get<PaginatedApiResponse<AdminAuditLog>>('/api/admin/audit-logs', { params: params as any });
   }
 
+  getRoles(): Observable<ApiResponse<AdminRole[]>> {
+    return this.http.get<ApiResponse<AdminRole[]>>('/api/admin/roles');
+  }
+
   // ── Admin Evolution Endpoints ─────────────────────────────────
 
   getLiveOperations(): Observable<any> {
@@ -416,6 +426,10 @@ export class AdminService {
 
   executeExplorerQuery(data: any): Observable<any> {
     return this.http.post<any>('/api/admin/reports/query', data);
+  }
+
+  getExplorerMetadata(): Observable<any> {
+    return this.http.get<any>('/api/admin/reports/metadata');
   }
 
   getAutomations(params: { page?: number; limit?: number }): Observable<any> {

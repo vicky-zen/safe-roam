@@ -10,6 +10,7 @@ import { SkeletonModule } from 'primeng/skeleton';
 import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageService } from 'primeng/api';
+import { SafeIconComponent } from '../ui/safe-icon/safe-icon.component';
 
 @Component({
   selector: 'app-alerts',
@@ -22,7 +23,8 @@ import { MessageService } from 'primeng/api';
     TagModule,
     SkeletonModule,
     DialogModule,
-    InputTextModule
+    InputTextModule,
+    SafeIconComponent
   ],
   templateUrl: './alerts.component.html',
   styleUrl: './alerts.component.scss'
@@ -39,10 +41,10 @@ export class AlertsComponent implements OnInit {
   selectedAlert = signal<Alert | null>(null);
 
   // Computed data feed for PrimeNG table loading skeletons
-  dummyAlerts = Array(10).fill({ isSkeleton: true });
+  loadingRows = Array(10).fill({ isSkeleton: true });
   displayAlerts = computed(() => {
     if (this.isLoading() && this.alerts().length === 0) {
-      return this.dummyAlerts;
+      return this.loadingRows;
     }
     return this.alerts();
   });
@@ -61,7 +63,7 @@ export class AlertsComponent implements OnInit {
     this.headerService.actions.set([
       {
         label: 'Sync alerts',
-        icon: 'pi pi-refresh',
+        icon: 'refresh',
         action: () => this.loadAlerts(),
         ariaLabel: 'Sync alerts feed'
       }

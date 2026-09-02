@@ -40,7 +40,7 @@
               <span class="feed-meta">{{ s.startedAt | date:'shortTime' }} • {{ s.sosMessage }}</span>
             </div>
             <button class="btn-ops locate" (click)="locateSession(s.lastLat, s.lastLng)">
-              <i class="pi pi-map-marker"></i> Track
+              <sr-icon name="map-marker" [size]="16" /> Track
             </button>
           </div>
         </div>
@@ -56,7 +56,7 @@
               <span class="feed-meta">Started at {{ s.startedAt | date:'shortTime' }}</span>
             </div>
             <button class="btn-ops locate" (click)="locateSession(s.lastLat, s.lastLng)">
-              <i class="pi pi-map-marker"></i> Loc
+              <sr-icon name="map-marker" [size]="16" /> Locate
             </button>
           </div>
           <div class="empty-list-info" *ngIf="activeSessions().length === 0">

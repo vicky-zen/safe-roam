@@ -42,7 +42,7 @@
             </div>
           </div>
           <div class="empty-feed" *ngIf="!events().length">
-            <i class="pi pi-check-circle"></i>
+            <sr-icon name="check-circle" />
             <p>No anomalous security events detected within routing logs.</p>
           </div>
         </div>
@@ -82,10 +82,10 @@
                 </td>
                 <td>
                   <button *ngIf="item.status !== 'under_investigation'" (click)="investigate(item)" class="sr-btn danger-btn small">
-                    <i class="pi pi-search"></i> Investigate
+                    <sr-icon name="search" [size]="16" /> Investigate
                   </button>
                   <button *ngIf="item.status === 'under_investigation'" (click)="reopen(item)" class="sr-btn secondary small">
-                    <i class="pi pi-refresh"></i> Reopen
+                    <sr-icon name="refresh" [size]="16" /> Reopen
                   </button>
                 </td>
               </tr>

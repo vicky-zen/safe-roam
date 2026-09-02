@@ -19,11 +19,11 @@
         <ng-template pTemplate="body" let-item>
           <tr>
             <td>
-              <strong>{{ item.adminUser?.name || 'Administrator' }}</strong>
+              <strong>{{ item.adminUser?.name || 'Requester unavailable' }}</strong>
               <span class="sub-text">{{ item.adminUser?.email }}</span>
             </td>
             <td>
-              <span class="role-badge">{{ item.roleId === '1' ? 'Super Admin' : item.roleId === '3' ? 'Support Lead' : 'Compliance Officer' }}</span>
+              <span class="role-badge">{{ roleName(item) }}</span>
             </td>
             <td>
               <span class="reason-text" [title]="item.reason">{{ item.reason }}</span>
@@ -44,10 +44,10 @@
             <td>
               <div class="action-buttons" *ngIf="item.status === 'pending'">
                 <button (click)="approveGrant(item.id)" class="sr-btn success-btn small">
-                  <i class="pi pi-check"></i> Grant
+                  <sr-icon name="check" [size]="16" /> Grant
                 </button>
                 <button (click)="rejectGrant(item.id)" class="sr-btn danger-btn small">
-                  <i class="pi pi-times"></i> Deny
+                  <sr-icon name="x" [size]="16" /> Deny
                 </button>
               </div>
               <span class="completed-label" *ngIf="item.status !== 'pending'">
@@ -73,7 +73,8 @@
     <div class="dialog-body">
       <div class="dialog-form-group">
         <label for="roleSelect" class="dialog-label">Requested Target Role</label>
-        <select id="roleSelect" [(ngModel)]="selectedRoleId" class="sr-input">
+        <select id="roleSelect" [(ngModel)]="selectedRoleId" class="sr-input" [disabled]="rolesLoading() || availableRoles().length === 0">
+          <option value="" disabled>{{ rolesLoading() ? 'Loading roles…' : 'No roles available' }}</option>
           <option *ngFor="let role of availableRoles()" [value]="role.id">{{ role.name }}</option>
         </select>
       </div>
@@ -95,7 +96,7 @@
 
       <div class="dialog-actions">
         <button (click)="isRequestDialogOpen.set(false)" class="sr-btn secondary">Cancel</button>
-        <button (click)="submitRequest()" class="sr-btn primary">Submit Request</button>
+        <button (click)="submitRequest()" class="sr-btn primary" [disabled]="rolesLoading() || !selectedRoleId()">Submit Request</button>
       </div>
     </div>
   </p-dialog>

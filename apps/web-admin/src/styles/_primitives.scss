@@ -10,7 +10,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-md);
+  gap: var(--spacing-lg);
   width: 100%;
   flex-grow: 1;
 
@@ -45,9 +45,7 @@
   padding: var(--spacing-lg);
   transition: var(--transition-smooth);
 
-  &:hover {
-    box-shadow: var(--shadow-md);
-  }
+  box-shadow: var(--shadow-sm);
 }
 
 .sr-card-sheet {
@@ -63,6 +61,17 @@
   border: 1px solid var(--surface-border);
   border-radius: var(--border-radius-lg); /* 12px for inner cards */
   padding: var(--spacing-md);
+}
+
+.sr-brand-state-icon {
+  width: 32px;
+  height: 32px;
+  display: block;
+  object-fit: contain;
+  padding: 5px;
+  background: var(--surface-card);
+  border: 1px solid var(--primary-color-border);
+  border-radius: var(--border-radius-md);
 }
 
 .sr-card-metric {
@@ -101,6 +110,7 @@
   outline: none;
   width: 100%;
   transition: var(--transition-fast);
+  min-height: 44px;
 
   &:focus {
     border-color: var(--primary-color);
@@ -152,7 +162,7 @@
   background-color: var(--primary-color);
   color: var(--primary-color-text);
   border: 1px solid var(--primary-color);
-  border-radius: var(--border-radius-pill);
+  border-radius: var(--border-radius-sheet);
   padding: 0.625rem 1.4rem;
   font-family: var(--font-body);
   font-weight: 500;
@@ -166,11 +176,16 @@
   box-shadow: var(--shadow-sm);
   white-space: nowrap;
   text-decoration: none;
+  min-height: 44px;
 
   &:hover {
     background-color: var(--primary-color-hover);
     border-color: var(--primary-color-hover);
     transform: translateY(-1px);
+  }
+
+  i {
+    line-height: 1;
   }
 
   &:focus-visible {
@@ -259,13 +274,15 @@
   &.sr-btn-sm {
     padding: 0.35rem 0.875rem;
     font-size: 12px;
-    height: 30px;
+    min-height: 36px;
+    height: 36px;
   }
 
   &.sr-btn-lg {
     padding: 0.875rem 2rem;
     font-size: 15px;
-    height: 48px;
+    min-height: 52px;
+    height: 52px;
   }
 
   &.sr-btn-icon {

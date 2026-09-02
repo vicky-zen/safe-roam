@@ -18,7 +18,7 @@
             aria-label="Search citizens"
           />
           <button (click)="onSearch()" class="sr-btn search-bar-btn" aria-label="Run search">
-            <i class="pi pi-search"></i>
+            <sr-icon name="search" />
           </button>
         </div>
 
@@ -74,7 +74,7 @@
               (click)="changePage(page() - 1)"
               class="sr-btn sr-btn-secondary pagination-btn"
             >
-              <i class="pi pi-chevron-left"></i> Prev
+              <sr-icon name="chevron-left" [size]="16" /> Prev
             </button>
             <span class="pagination-text">{{ page() }} / {{ Math.ceil(totalUsers() / limit()) }}</span>
             <button
@@ -82,7 +82,7 @@
               (click)="changePage(page() + 1)"
               class="sr-btn sr-btn-secondary pagination-btn"
             >
-              Next <i class="pi pi-chevron-right"></i>
+              Next <sr-icon name="chevron-right" [size]="16" />
             </button>
           </div>
         }
@@ -123,7 +123,7 @@
               {{ user.isSuspended ? 'Unsuspend' : 'Suspend' }}
             </button>
             <button (click)="deleteUser(user)" class="sr-btn sr-btn-secondary action-btn delete-btn">
-              <i class="pi pi-trash"></i>
+              <sr-icon name="trash" [size]="16" />
             </button>
           </div>
         </div>
@@ -131,22 +131,22 @@
         <!-- Tab Switcher -->
         <div class="modal-tabs dossier-tabs">
           <button (click)="switchTab('profile')"  [class.active]="activeTab() === 'profile'"  class="tab-btn">
-            <i class="pi pi-id-card"></i> Profile
+            <sr-icon name="id-card" [size]="16" /> Profile
           </button>
           <button (click)="switchTab('journeys')" [class.active]="activeTab() === 'journeys'" class="tab-btn">
-            <i class="pi pi-map"></i> Travel Logs
+            <sr-icon name="map" [size]="16" /> Travel Logs
           </button>
           <button (click)="switchTab('alerts')"   [class.active]="activeTab() === 'alerts'"   class="tab-btn">
-            <i class="pi pi-bell"></i> Distress Logs
+            <sr-icon name="bell" [size]="16" /> Distress Logs
           </button>
           <button (click)="switchTab('contacts')" [class.active]="activeTab() === 'contacts'" class="tab-btn">
-            <i class="pi pi-users"></i> Contacts
+            <sr-icon name="users" [size]="16" /> Contacts
           </button>
           <button (click)="switchTab('zones')"    [class.active]="activeTab() === 'zones'"    class="tab-btn">
-            <i class="pi pi-map-marker"></i> Danger Reports
+            <sr-icon name="map-marker" [size]="16" /> Danger Reports
           </button>
           <button (click)="switchTab('evidence')" [class.active]="activeTab() === 'evidence'" class="tab-btn">
-            <i class="pi pi-folder"></i> Evidence
+            <sr-icon name="folder" [size]="16" /> Evidence
           </button>
         </div>
 
@@ -228,7 +228,7 @@
                   <div class="section-title">Administrative Overrides</div>
                   @if (!isEditMode()) {
                     <button (click)="isEditMode.set(true)" class="sr-btn sr-btn-secondary edit-params-btn">
-                      <i class="pi pi-pencil"></i> Edit Citizen
+                      <sr-icon name="pencil" [size]="16" /> Edit Citizen
                     </button>
                   } @else {
                     <div class="edit-form-container">
@@ -279,7 +279,7 @@
                   }
                 } @else {
                   <div class="sr-empty-state tab-empty-state">
-                    <i class="pi pi-map"></i>
+                    <sr-icon name="map" [size]="24" />
                     <h3>No travel records</h3>
                     <p>This citizen has not logged any travel sessions under tracking guard.</p>
                   </div>
@@ -315,7 +315,7 @@
                   }
                 } @else {
                   <div class="sr-empty-state tab-empty-state">
-                    <i class="pi pi-bell"></i>
+                    <sr-icon name="bell" [size]="24" />
                     <h3>All clear</h3>
                     <p>No distress signals or anomaly triggers logged for this citizen.</p>
                   </div>
@@ -338,7 +338,7 @@
                   }
                 } @else {
                   <div class="sr-empty-state tab-empty-state">
-                    <i class="pi pi-users"></i>
+                    <sr-icon name="users" [size]="24" />
                     <h3>No contacts configured</h3>
                     <p>Citizen has not registered any emergency contacts in their profile.</p>
                   </div>
@@ -368,7 +368,7 @@
                   }
                 } @else {
                   <div class="sr-empty-state tab-empty-state">
-                    <i class="pi pi-map-marker"></i>
+                    <sr-icon name="map-marker" [size]="24" />
                     <h3>No zone reports</h3>
                     <p>This citizen has not submitted any safety geofence reports.</p>
                   </div>
@@ -389,13 +389,13 @@
                         </div>
                       </div>
                       <a [href]="ev.fileUrl" target="_blank" class="sr-btn sr-btn-secondary evidence-action-btn">
-                        <i class="pi pi-external-link"></i> View
+                        <sr-icon name="external-link" [size]="16" /> View
                       </a>
                     </div>
                   }
                 } @else {
                   <div class="sr-empty-state tab-empty-state">
-                    <i class="pi pi-shield"></i>
+                    <sr-icon name="folder" [size]="24" />
                     <h3>No evidence uploaded</h3>
                     <p>No recordings or location tracks are stored for this profile.</p>
                   </div>
@@ -408,7 +408,7 @@
 
       } @else {
         <div class="sr-empty-state dossier-empty-state">
-          <i class="pi pi-inbox"></i>
+          <sr-icon name="inbox" [size]="24" />
           <h3>No citizen selected</h3>
           <p>Select a citizen profile from the list to view their security dossier.</p>
         </div>

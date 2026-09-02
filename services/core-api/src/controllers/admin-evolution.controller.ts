@@ -695,13 +695,47 @@ export async function listAccessGrants(req: any, res: Response, next: NextFuncti
   } catch (err) { next(err); }
 }
 
-// ── 11. Stripe-Sigma Data Explorer ───────────────────────────────
+// ── 11. Data Explorer ─────────────────────────────────────────────
+const explorerEntities = ['User', 'TravelSession', 'Alert', 'Incident', 'SupportTicket', 'AuditLog'] as const;
+
+const explorerTemplates = [
+  { name: 'Suspended citizens', table: 'User', filterField: 'isSuspended', filterOperator: 'equals', filterValue: true, columns: ['id', 'name', 'email', 'createdAt'] },
+  { name: 'Critical incidents', table: 'Incident', filterField: 'severity', filterOperator: 'equals', filterValue: 'P1', columns: ['id', 'title', 'status', 'createdAt'] },
+  { name: 'Open support tickets', table: 'SupportTicket', filterField: 'status', filterOperator: 'equals', filterValue: 'open', columns: ['id', 'subject', 'priority', 'status'] },
+  { name: 'Active alerts', table: 'Alert', filterField: 'status', filterOperator: 'equals', filterValue: 'active', columns: ['id', 'userId', 'sessionId', 'createdAt'] },
+];
+
+export async function getExplorerMetadata(_req: any, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const entities = explorerEntities.map((name) => ({
+      name,
+      label: name.replace(/([a-z])([A-Z])/g, '$1 $2'),
+      columns: AppDataSource.getMetadata(name).columns
+        .filter((column) => column.isSelect)
+        .map((column) => column.propertyName),
+    }));
+
+    res.json({
+      success: true,
+      status: 200,
+      data: {
+        entities,
+        operators: [
+          { value: 'equals', label: 'Equals' },
+          { value: 'contains', label: 'Contains' },
+        ],
+        limits: [5, 10, 25, 50],
+        templates: explorerTemplates,
+      },
+    });
+  } catch (err) { next(err); }
+}
+
 export async function executeExplorerQuery(req: any, res: Response, next: NextFunction): Promise<void> {
   try {
     const { entity, limit = 50, filters } = req.body;
 
-    const validEntities = ['User', 'TravelSession', 'Alert', 'Incident', 'SupportTicket', 'AuditLog'];
-    if (!validEntities.includes(entity)) {
+    if (!explorerEntities.includes(entity)) {
       next(makeHttpError(400, 'Unauthorized explorer query entity specified.'));
       return;
     }
@@ -709,10 +743,14 @@ export async function executeExplorerQuery(req: any, res: Response, next: NextFu
     // Dynamic builder safety checks
     const repo = AppDataSource.getRepository(entity);
     const queryBuilder = repo.createQueryBuilder('e');
+    const validFields = new Set(repo.metadata.columns.map((column) => column.propertyName));
 
     // Parse filters
     if (filters && Array.isArray(filters)) {
       filters.forEach((f: any, idx: number) => {
+        if (!validFields.has(f.field)) {
+          throw makeHttpError(400, 'Unauthorized explorer filter field specified.');
+        }
         const parameterName = `param_${idx}`;
         if (f.operator === 'equals') {
           queryBuilder.andWhere(`e.${f.field} = :${parameterName}`, { [parameterName]: f.value });

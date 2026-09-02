@@ -2,7 +2,7 @@
 
   @if (isLoading()) {
     <div class="sr-empty-state">
-      <i class="pi pi-spin pi-spinner"></i>
+      <sr-icon name="loader" class="spinning" [size]="24" />
       <h3>Analyzing behavioral streams...</h3>
     </div>
   }
@@ -74,7 +74,7 @@
               @for (event of timeline(); track event.date) {
                 <div class="timeline-node">
                   <div class="node-icon-wrap" [class]="event.type">
-                    <i class="pi" [class.pi-play]="event.type === 'trip_started'" [class.pi-check]="event.type === 'trip_ended'" [class.pi-bell]="event.type === 'alert_triggered'" [class.pi-shield]="event.type === 'fraud_detected'" [class.pi-envelope]="event.type === 'ticket_created'"></i>
+                    <sr-icon [name]="event.type === 'trip_started' ? 'play' : event.type === 'trip_ended' ? 'check' : event.type === 'alert_triggered' ? 'bell' : event.type === 'fraud_detected' ? 'lock' : 'envelope'" [size]="16" />
                   </div>
                   <div class="node-content">
                     <div class="node-header">
@@ -87,7 +87,7 @@
               }
             } @else {
               <div class="empty-feed">
-                <i class="pi pi-calendar-plus"></i>
+                <sr-icon name="calendar-plus" />
                 <p>No safety telemetry events recorded for this citizen.</p>
               </div>
             }

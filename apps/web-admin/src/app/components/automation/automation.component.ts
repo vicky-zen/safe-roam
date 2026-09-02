@@ -39,7 +39,7 @@ export class AutomationComponent implements OnInit {
     this.headerService.actions.set([
       {
         label: 'Create Rule',
-        icon: 'pi pi-bolt',
+        icon: 'bolt',
         class: 'sr-btn-sm',
         action: () => this.openCreateDialog(),
         ariaLabel: 'Create new automation rule'

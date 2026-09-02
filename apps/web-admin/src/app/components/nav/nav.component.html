@@ -1,6 +1,6 @@
 <!-- Mobile Floating Toggle Button -->
 <button class="mobile-toggle-btn" (click)="toggleMobileMenu()" type="button" aria-label="Toggle Navigation Menu">
-  <i [class]="isMobileMenuOpen() ? 'pi pi-times' : 'pi pi-bars'"></i>
+  <sr-icon [name]="isMobileMenuOpen() ? 'x' : 'menu'" />
 </button>
 
 <!-- Backdrop Blur Overlay -->
@@ -14,37 +14,56 @@
        role="navigation" 
        aria-label="Main Navigation">
   
-  <!-- Sidebar Header (Toggles collapse state on click) -->
-  <div class="sidebar-header" (click)="toggleSidebarCollapse()" role="button" tabindex="0" (keydown.enter)="toggleSidebarCollapse()" aria-label="Toggle sidebar menu">
+  <div class="sidebar-header">
     <div class="logo-area">
       <div class="logo-icon-wrap">
-        <i class="pi pi-shield"></i>
+        <img src="/saferoam-logo.svg" alt="" />
       </div>
-      <span class="logo-text" *ngIf="!sidebarService.isCollapsed()">SafeRoam</span>
+      <div class="logo-copy">
+        <span class="logo-text">SafeRoam</span>
+        <span class="logo-caption">Operations console</span>
+      </div>
     </div>
   </div>
 
   <!-- Sidebar Menu Stream -->
   <nav class="sidebar-menu">
-    <ul class="menu-list">
-      @for (item of menuItems(); track item.label) {
-        <li>
-          <a [routerLink]="item.route" 
-             routerLinkActive="active"
-             class="menu-link" 
-             [attr.data-title]="sidebarService.isCollapsed() ? item.title : ''" 
-             (click)="closeMobileMenu()" 
-             [attr.aria-label]="item.ariaLabel">
-            <span class="link-content">
-              <i [class]="item.icon + ' menu-icon'"></i>
-              <span class="menu-label" *ngIf="!sidebarService.isCollapsed()">{{ item.label }}</span>
-            </span>
-          </a>
-        </li>
-      }
-    </ul>
+    @for (group of navigationGroups(); track group.label) {
+      <section class="menu-group" [attr.aria-label]="group.label">
+        <h2 class="menu-group-label">{{ group.label }}</h2>
+        <ul class="menu-list">
+          @for (item of group.items; track item.route) {
+            <li>
+              <a [routerLink]="item.route"
+                 routerLinkActive="active"
+                 class="menu-link"
+                 [attr.data-title]="sidebarService.isCollapsed() ? item.title : ''"
+                 (click)="closeMobileMenu()"
+                 [attr.aria-label]="item.ariaLabel">
+                <span class="link-content">
+                  <sr-icon [name]="item.icon" class="menu-icon" />
+                  <span class="menu-label">{{ item.label }}</span>
+                </span>
+              </a>
+            </li>
+          }
+        </ul>
+      </section>
+    }
   </nav>
 
-
-
+  <div class="sidebar-footer">
+    <div class="region-chip">
+      <span class="region-dot"></span>
+      <span class="region-copy">
+        <strong>India operations</strong>
+        <small>Human-led 112 handoff</small>
+      </span>
+    </div>
+    <button class="collapse-toggle" (click)="toggleSidebarCollapse()" type="button"
+            [attr.aria-label]="sidebarService.isCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
+            [title]="sidebarService.isCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'">
+      <sr-icon [name]="sidebarService.isCollapsed() ? 'angle-right' : 'angle-left'" />
+    </button>
+  </div>
 </aside>

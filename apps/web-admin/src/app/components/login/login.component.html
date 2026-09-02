@@ -1,153 +1,150 @@
-<div class="login-wrapper">
-  <div class="login-container">
-    
-    <!-- Branding Header -->
-    <div class="login-brand">
-      <div class="brand-shield-wrap">
-        <i class="pi pi-shield"></i>
+<main class="login-wrapper">
+  <div class="login-shell">
+    <section class="login-story" aria-label="SafeRoam operations console">
+      <div class="story-top">
+        <div class="story-brand">
+          <span class="brand-mark"><img src="/saferoam-logo.svg" alt="" /></span>
+          <span>SafeRoam</span>
+        </div>
+        <span class="region-badge"><span></span> India safety operations</span>
       </div>
-      <h1 class="brand-title">SafeRoam Console</h1>
-      <p class="brand-subtitle">
-        {{ !isForgotPasswordMode() ? 'Administrative Access Portal' : 'Access Recovery Gate' }}
-      </p>
-    </div>
 
-    <!-- Login Card -->
-    <div class="command-card login-card">
-      
-      <!-- Login Form Mode -->
-      @if (!isForgotPasswordMode()) {
-        <form [formGroup]="loginForm" (submit)="onSubmit($event)" class="login-form-body fade-in">
-          
-          <div class="form-group">
-            <label for="loginEmailInput" class="form-label">Email ID</label>
-            <input 
-              id="loginEmailInput" 
-              type="email" 
-              formControlName="email" 
-              placeholder="e.g. admin@saferoam.com" 
-              class="sr-input login-input" 
-            />
-            @if (loginForm.get('email')?.invalid && loginForm.get('email')?.touched) {
-              <small class="validation-error">
-                <i class="pi pi-exclamation-triangle"></i>
-                @if (loginForm.get('email')?.errors?.['required']) { Email ID is required. }
-                @else if (loginForm.get('email')?.errors?.['email']) { Enter a valid email address. }
-              </small>
-            }
-          </div>
-          
-          <div class="form-group">
-            <label for="loginPasswordInput" class="form-label">Password</label>
-            <input 
-              id="loginPasswordInput" 
-              type="password" 
-              formControlName="password" 
-              placeholder="••••••••" 
-              class="sr-input login-input" 
-            />
-            @if (loginForm.get('password')?.invalid && loginForm.get('password')?.touched) {
-              <small class="validation-error">
-                <i class="pi pi-exclamation-triangle"></i> Password is required.
-              </small>
-            }
-          </div>
+      <div class="story-content">
+        <p class="story-kicker">One operating picture</p>
+        <h1>Coordinate every safety response with clarity.</h1>
+        <p class="story-lead">
+          Monitor active journeys, triage distress signals, and keep every operator action accountable from one secure workspace.
+        </p>
 
-          <div class="forgot-link-row">
-            <a href="#" (click)="toggleMode(); $event.preventDefault()" class="text-link-subtle">
-              Forgot Password?
-            </a>
+        <div class="story-points">
+          <div class="story-point">
+            <span class="point-icon"><sr-icon name="bolt" /></span>
+            <div><strong>Live incident visibility</strong><small>Prioritised alerts and escalation context.</small></div>
           </div>
+          <div class="story-point">
+            <span class="point-icon"><sr-icon name="phone" /></span>
+            <div><strong>Human-led emergency handoff</strong><small>Trusted contacts and explicit 112 actions.</small></div>
+          </div>
+          <div class="story-point">
+            <span class="point-icon"><sr-icon name="history" /></span>
+            <div><strong>Auditable by default</strong><small>Administrative actions remain traceable.</small></div>
+          </div>
+        </div>
+      </div>
 
-          <!-- Message Alerts -->
-          @if (errorMessage()) {
-            <div class="alert-box error-alert">
-              <i class="pi pi-exclamation-circle"></i>
-              <span>{{ errorMessage() }}</span>
+      <div class="story-footnote">
+        <sr-icon name="lock" />
+        Restricted operations environment
+      </div>
+    </section>
+
+    <section class="login-panel">
+      <div class="mobile-brand">
+        <span class="brand-mark"><img src="/saferoam-logo.svg" alt="" /></span>
+        <div><strong>SafeRoam</strong><small>Operations console</small></div>
+      </div>
+
+      <div class="login-card">
+        <header class="form-heading">
+          <span class="form-icon"><sr-icon [name]="isForgotPasswordMode() ? 'key' : 'user'" /></span>
+          <div>
+            <p class="form-kicker">Administrator access</p>
+            <h2>{{ isForgotPasswordMode() ? 'Recover access' : 'Welcome back' }}</h2>
+            <p>{{ isForgotPasswordMode() ? 'We will send recovery instructions to your registered address.' : 'Sign in to continue to the operations workspace.' }}</p>
+          </div>
+        </header>
+
+        @if (!isForgotPasswordMode()) {
+          <form [formGroup]="loginForm" (submit)="onSubmit($event)" class="login-form" novalidate>
+            <div class="form-group">
+              <label for="loginEmailInput" class="form-label">Work email</label>
+              <div class="input-shell">
+                <sr-icon name="envelope" class="input-leading" [size]="18" />
+                <input id="loginEmailInput" type="email" formControlName="email"
+                       placeholder="admin@saferoam.com" autocomplete="username"
+                       class="sr-input login-input"
+                       [class.sr-input-invalid]="loginForm.get('email')?.invalid && loginForm.get('email')?.touched" />
+              </div>
+              @if (loginForm.get('email')?.invalid && loginForm.get('email')?.touched) {
+                <small class="validation-error">
+                  <sr-icon name="exclamation-circle" [size]="16" />
+                  @if (loginForm.get('email')?.errors?.['required']) { Work email is required. }
+                  @else if (loginForm.get('email')?.errors?.['email']) { Enter a valid email address. }
+                </small>
+              }
             </div>
-          }
-          @if (successMessage()) {
-            <div class="alert-box success-alert">
-              <i class="pi pi-check-circle"></i>
-              <span>{{ successMessage() }}</span>
-            </div>
-          }
 
-          <div class="submit-btn-row">
+            <div class="form-group">
+              <div class="label-row">
+                <label for="loginPasswordInput" class="form-label">Password</label>
+                <a href="#" (click)="toggleMode(); $event.preventDefault()" class="text-link">Forgot password?</a>
+              </div>
+              <div class="input-shell">
+                <sr-icon name="lock" class="input-leading" [size]="18" />
+                <input id="loginPasswordInput" [type]="showPassword() ? 'text' : 'password'"
+                       formControlName="password" placeholder="Enter your password"
+                       autocomplete="current-password" class="sr-input login-input password-input"
+                       [class.sr-input-invalid]="loginForm.get('password')?.invalid && loginForm.get('password')?.touched" />
+                <button type="button" class="password-toggle" (click)="showPassword.update(value => !value)"
+                        [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'">
+                  <sr-icon [name]="showPassword() ? 'eye-slash' : 'eye'" [size]="18" />
+                </button>
+              </div>
+              @if (loginForm.get('password')?.invalid && loginForm.get('password')?.touched) {
+                <small class="validation-error"><sr-icon name="exclamation-circle" [size]="16" /> Password is required.</small>
+              }
+            </div>
+
+            @if (errorMessage()) {
+              <div class="alert-box error-alert" role="alert"><sr-icon name="exclamation-circle" /><span>{{ errorMessage() }}</span></div>
+            }
+            @if (successMessage()) {
+              <div class="alert-box success-alert" role="status"><sr-icon name="check-circle" /><span>{{ successMessage() }}</span></div>
+            }
+
             <button type="submit" [disabled]="isLoading()" class="sr-btn login-submit-btn">
-              @if (isLoading()) { <i class="pi pi-spin pi-spinner"></i> }
-              @else { Login }
+              @if (isLoading()) { <sr-icon name="loader" class="spinning" /><span>Signing in…</span> }
+              @else { <span>Continue to console</span><sr-icon name="arrow-right" /> }
             </button>
-          </div>
+          </form>
+        }
 
-        </form>
-      }
+        @if (isForgotPasswordMode()) {
+          <form [formGroup]="forgotPasswordForm" (submit)="onForgotPasswordSubmit($event)" class="login-form" novalidate>
+            <div class="form-group">
+              <label for="recoveryEmailInput" class="form-label">Registered work email</label>
+              <div class="input-shell">
+                <sr-icon name="envelope" class="input-leading" [size]="18" />
+                <input id="recoveryEmailInput" type="email" formControlName="email"
+                       placeholder="admin@saferoam.com" autocomplete="email"
+                       class="sr-input login-input"
+                       [class.sr-input-invalid]="forgotPasswordForm.get('email')?.invalid && forgotPasswordForm.get('email')?.touched" />
+              </div>
+              @if (forgotPasswordForm.get('email')?.invalid && forgotPasswordForm.get('email')?.touched) {
+                <small class="validation-error"><sr-icon name="exclamation-circle" [size]="16" /> Enter a valid registered email.</small>
+              }
+            </div>
 
-      <!-- Recovery Form Mode -->
-      @if (isForgotPasswordMode()) {
-        <form [formGroup]="forgotPasswordForm" (submit)="onForgotPasswordSubmit($event)" class="login-form-body fade-in">
-          
-          <p class="recovery-desc">
-            Enter your registered admin email address below to dispatch a recovery link.
-          </p>
-
-          <div class="form-group">
-            <label for="recoveryEmailInput" class="form-label">Email ID</label>
-            <input 
-              id="recoveryEmailInput" 
-              type="email" 
-              formControlName="email" 
-              placeholder="e.g. admin@saferoam.com" 
-              class="sr-input login-input" 
-            />
-            @if (forgotPasswordForm.get('email')?.invalid && forgotPasswordForm.get('email')?.touched) {
-              <small class="validation-error">
-                <i class="pi pi-exclamation-triangle"></i>
-                @if (forgotPasswordForm.get('email')?.errors?.['required']) { Email ID is required. }
-                @else if (forgotPasswordForm.get('email')?.errors?.['email']) { Enter a valid email address. }
-              </small>
+            @if (errorMessage()) {
+              <div class="alert-box error-alert" role="alert"><sr-icon name="exclamation-circle" /><span>{{ errorMessage() }}</span></div>
             }
-          </div>
+            @if (successMessage()) {
+              <div class="alert-box success-alert" role="status"><sr-icon name="check-circle" /><span>{{ successMessage() }}</span></div>
+            }
 
-          <div class="forgot-link-row">
-            <a href="#" (click)="toggleMode(); $event.preventDefault()" class="text-link-subtle">
-              Back to Login
-            </a>
-          </div>
-
-          <!-- Message Alerts -->
-          @if (errorMessage()) {
-            <div class="alert-box error-alert">
-              <i class="pi pi-exclamation-circle"></i>
-              <span>{{ errorMessage() }}</span>
-            </div>
-          }
-          @if (successMessage()) {
-            <div class="alert-box success-alert">
-              <i class="pi pi-check-circle"></i>
-              <span>{{ successMessage() }}</span>
-            </div>
-          }
-
-          <div class="submit-btn-row">
             <button type="submit" [disabled]="isLoading()" class="sr-btn login-submit-btn">
-              @if (isLoading()) { <i class="pi pi-spin pi-spinner"></i> }
-              @else { Send Reset Link }
+              @if (isLoading()) { <sr-icon name="loader" class="spinning" /><span>Sending…</span> }
+              @else { <span>Send recovery link</span><sr-icon name="send" /> }
             </button>
-          </div>
+            <button type="button" (click)="toggleMode()" class="back-link"><sr-icon name="arrow-left" [size]="16" /> Back to sign in</button>
+          </form>
+        }
 
-        </form>
-      }
-
-    </div>
-
-    <!-- Security Duress Warning Notice -->
-    <div class="security-warning-notice">
-      <span class="sr-badge apricot security-badge">Compliance Monitor</span>
-      <p class="security-notice-text">
-        Console access calls are monitored and logged. Real-time and duress authentication attempts trigger immediate telemetry alerts.
-      </p>
-    </div>
-
+        <footer class="security-note">
+          <span class="security-icon"><sr-icon name="lock" /></span>
+          <p><strong>Protected access</strong><span>Sign-in attempts and operator actions are securely audited.</span></p>
+        </footer>
+      </div>
+    </section>
   </div>
-</div>
+</main>

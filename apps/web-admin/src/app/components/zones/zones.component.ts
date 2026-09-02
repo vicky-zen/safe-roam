@@ -7,11 +7,12 @@ import { ButtonModule } from 'primeng/button';
 import { TagModule } from 'primeng/tag';
 import { SkeletonModule } from 'primeng/skeleton';
 import { ConfirmationService, MessageService } from 'primeng/api';
+import { SafeIconComponent } from '../ui/safe-icon/safe-icon.component';
 
 @Component({
   selector: 'app-zones',
   standalone: true,
-  imports: [CommonModule, TableModule, ButtonModule, TagModule, SkeletonModule],
+  imports: [CommonModule, TableModule, ButtonModule, TagModule, SkeletonModule, SafeIconComponent],
   templateUrl: './zones.component.html',
   styleUrl: './zones.component.scss'
 })
@@ -20,10 +21,10 @@ export class ZonesComponent implements OnInit {
   zones = signal<UnsafeZone[]>([]);
   isLoading = signal(false);
 
-  dummyZones = Array(10).fill({ isSkeleton: true });
+  loadingRows = Array(10).fill({ isSkeleton: true });
   displayZones = computed(() => {
     if (this.isLoading() && this.zones().length === 0) {
-      return this.dummyZones;
+      return this.loadingRows;
     }
     return this.zones();
   });
@@ -47,7 +48,7 @@ export class ZonesComponent implements OnInit {
     this.headerService.actions.set([
       {
         label: 'Sync geofences',
-        icon: 'pi pi-refresh',
+        icon: 'refresh',
         action: () => this.loadZones(),
         ariaLabel: 'Refresh zones list'
       }
@@ -73,7 +74,6 @@ export class ZonesComponent implements OnInit {
     this.confirmationService.confirm({
       message: `Are you sure you want to ${actionText} this reported zone?`,
       header: 'Confirm Moderation',
-      icon: 'pi pi-exclamation-triangle',
       accept: () => {
         this.adminService.verifyZone(id, status).subscribe({
           next: (res) => {
@@ -92,7 +92,6 @@ export class ZonesComponent implements OnInit {
     this.confirmationService.confirm({
       message: 'Are you sure you want to delete/purge this unsafe zone report from the database? This is soft remove.',
       header: 'Confirm Deletion',
-      icon: 'pi pi-exclamation-triangle',
       accept: () => {
         this.adminService.deleteZone(id).subscribe({
           next: (res) => {

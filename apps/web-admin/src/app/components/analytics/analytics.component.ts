@@ -4,6 +4,7 @@ import { HeaderService } from '../../services/header.service';
 import { ChartModule } from 'primeng/chart';
 import { CardModule } from 'primeng/card';
 import { ButtonModule } from 'primeng/button';
+import { SafeIconComponent } from '../ui/safe-icon/safe-icon.component';
 
 interface DataPoint {
   date: string;
@@ -19,7 +20,7 @@ interface BreakdownPoint {
 @Component({
   selector: 'app-analytics',
   standalone: true,
-  imports: [ChartModule, CardModule, ButtonModule],
+  imports: [ChartModule, CardModule, ButtonModule, SafeIconComponent],
   templateUrl: './analytics.component.html',
   styleUrl: './analytics.component.scss'
 })
@@ -82,7 +83,7 @@ export class AnalyticsComponent implements OnInit {
     this.headerService.actions.set([
       {
         label: 'Refresh Insights',
-        icon: 'pi pi-refresh',
+        icon: 'refresh',
         action: () => this.loadAnalytics(),
         ariaLabel: 'Refresh database analytics data'
       }

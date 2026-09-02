@@ -2,14 +2,14 @@
 
   @if (isLoading() && logs().length === 0) {
     <div class="sr-empty-state">
-      <i class="pi pi-spin pi-spinner"></i>
+      <sr-icon name="loader" class="spinning" [size]="24" />
       <h3>Reading compliance records...</h3>
     </div>
   }
 
   @if (!isLoading() && logs().length === 0) {
     <div class="sr-empty-state empty-pad">
-      <i class="pi pi-shield"></i>
+      <img class="sr-brand-state-icon" src="/saferoam-logo.svg" alt="" />
       <h3>Compliance Trail Empty</h3>
       <p>No administrative adjustments or override actions have been logged yet.</p>
     </div>
@@ -57,7 +57,7 @@
                     @if (log.admin) {
                       <span>{{ log.admin.name }} <code class="daemon-code">{{ log.admin.email }}</code></span>
                     } @else {
-                      <span><i class="pi pi-cog"></i> System Daemon</span>
+                      <span><sr-icon name="cog" [size]="16" /> System process</span>
                     }
                   </div>
                   <div class="triage-field">
@@ -66,7 +66,7 @@
                   </div>
                   <div class="triage-field">
                     <label>Operator Node</label>
-                    <span><i class="pi pi-desktop screen-icon"></i> {{ log.ipAddress || 'Internal Loop' }}</span>
+                    <span><sr-icon name="desktop" class="screen-icon" [size]="16" /> {{ log.ipAddress || 'Not recorded' }}</span>
                   </div>
                 </div>
 
@@ -93,7 +93,7 @@
             (click)="page.set(page() - 1); loadLogs()" 
             class="sr-btn sr-btn-secondary pagination-btn"
           >
-            <i class="pi pi-angle-left"></i>
+            <sr-icon name="angle-left" />
           </button>
           <span class="pagination-text">
             Page {{ page() }} of {{ Math.ceil(totalLogs() / limit()) }}
@@ -103,7 +103,7 @@
             (click)="page.set(page() + 1); loadLogs()" 
             class="sr-btn sr-btn-secondary pagination-btn"
           >
-            <i class="pi pi-angle-right"></i>
+            <sr-icon name="angle-right" />
           </button>
         </div>
       }

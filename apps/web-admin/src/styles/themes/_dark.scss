@@ -1,66 +1,65 @@
-/* Dark Theme Design Tokens – Obsidian Space & Periwinkle Palette */
+/* Dark theme mapped directly from the Android Material 3 palette. */
 [data-theme="dark"],
 body.dark-theme {
   /* Backgrounds – Premium deep obsidian and zinc palette */
-  --surface-ground: #0A0A0C;     /* GitHub Dark / Linear deep black */
-  --surface-section: #0A0A0C;
-  --surface-card: #111113;       /* Elevated dark card */
-  --surface-overlay: #18181B;    /* Popovers, modals, drop downs */
-  --surface-border: rgba(255, 255, 255, 0.06); /* Subtler premium borders */
+  --surface-ground: #09090E;
+  --surface-section: #0F0F17;
+  --surface-card: #181826;
+  --surface-overlay: #1D1D2E;
+  --surface-border: rgba(255, 255, 255, 0.07);
   --surface-hover: rgba(255, 255, 255, 0.04);
-  --surface-inset: #070708;      /* Deep inset */
+  --surface-inset: #0F0F17;
 
   /* Typography – High contrast readable white & zinc secondary text */
-  --text-color: #F4F4F5;           /* Zinc 50 */
-  --text-color-secondary: #A1A1AA; /* Zinc 400 */
-  --text-color-muted: #71717A;     /* Zinc 500 */
+  --text-color: #DDDDF0;
+  --text-color-secondary: rgba(221, 221, 240, 0.80);
+  --text-color-muted: rgba(255, 255, 255, 0.42);
 
   --text-muted-rgba: var(--text-color-secondary);
   --text-label-rgba: var(--text-color-muted);
 
-  /* Primary Brand – Periwinkle Indigo */
-  --primary-color: #818CF8;        /* Indigo 400 */
-  --primary-color-hover: #A5B4FC;  /* Indigo 300 */
-  --primary-color-active: #6366F1; /* Indigo 500 */
-  --primary-color-text: #09090B;   /* High contrast dark text */
-  --primary-color-bg: rgba(129, 140, 248, 0.12);
-  --primary-color-border: rgba(129, 140, 248, 0.24);
+  /* Android SafeRed primary */
+  --primary-color: #E8354A;
+  --primary-color-hover: #FF5366;
+  --primary-color-active: #C92A3E;
+  --primary-color-text: #FFFFFF;
+  --primary-color-bg: rgba(232, 53, 74, 0.15);
+  --primary-color-border: rgba(232, 53, 74, 0.32);
 
   /* Status Colors – High contrast bright tones */
-  --color-success: #34D399;        /* Emerald 400 */
-  --color-success-bg: rgba(52, 211, 153, 0.08);
-  --color-success-border: rgba(52, 211, 153, 0.16);
-  --color-success-text: #6EE7B7;   /* Emerald 300 */
+  --color-success: #00D97E;
+  --color-success-bg: rgba(0, 217, 126, 0.15);
+  --color-success-border: rgba(0, 217, 126, 0.28);
+  --color-success-text: #55EAA8;
 
   --color-warning: #FBBF24;        /* Amber 400 */
   --color-warning-bg: rgba(251, 191, 36, 0.08);
   --color-warning-border: rgba(251, 191, 36, 0.16);
   --color-warning-text: #FDE047;   /* Amber 300 */
 
-  --color-danger: #F87171;         /* Red 400 */
-  --color-danger-bg: rgba(248, 113, 113, 0.08);
-  --color-danger-border: rgba(248, 113, 113, 0.16);
-  --color-danger-text: #FCA5A5;    /* Red 300 */
+  --color-danger: #E8354A;
+  --color-danger-bg: rgba(232, 53, 74, 0.15);
+  --color-danger-border: rgba(232, 53, 74, 0.28);
+  --color-danger-text: #FF7C8B;
 
-  --color-info: #60A5FA;           /* Blue 400 */
-  --color-info-bg: rgba(96, 165, 250, 0.08);
-  --color-info-border: rgba(96, 165, 250, 0.16);
-  --color-info-text: #93C5FD;      /* Blue 300 */
+  --color-info: #3D8BFF;
+  --color-info-bg: rgba(61, 139, 255, 0.15);
+  --color-info-border: rgba(61, 139, 255, 0.28);
+  --color-info-text: #82B4FF;
 
-  /* Accent – Lavender Violet */
-  --color-accent: #C084FC;         /* Purple 400 */
-  --color-accent-bg: rgba(192, 132, 252, 0.08);
-  --color-accent-border: rgba(192, 132, 252, 0.16);
-  --color-accent-text: #D8B4FE;    /* Purple 300 */
+  --color-accent: #A855F7;
+  --color-accent-bg: rgba(168, 85, 247, 0.15);
+  --color-accent-border: rgba(168, 85, 247, 0.28);
+  --color-accent-text: #D2A5FF;
 
   /* Risk Color System – SafeRoam Operational States (dark) */
-  --color-risk-safe: #34D399;
-  --color-risk-safe-bg: rgba(52, 211, 153, 0.08);
-  --color-risk-safe-text: #6EE7B7;
+  --color-risk-safe: #00D97E;
+  --color-risk-safe-bg: rgba(0, 217, 126, 0.15);
+  --color-risk-safe-text: #55EAA8;
 
-  --color-risk-low: #60A5FA;
-  --color-risk-low-bg: rgba(96, 165, 250, 0.08);
-  --color-risk-low-text: #93C5FD;
+  --color-risk-low: #3D8BFF;
+  --color-risk-low-bg: rgba(61, 139, 255, 0.15);
+  --color-risk-low-text: #82B4FF;
 
   --color-risk-medium: #FBBF24;
   --color-risk-medium-bg: rgba(251, 191, 36, 0.08);
@@ -70,13 +69,13 @@ body.dark-theme {
   --color-risk-high-bg: rgba(251, 146, 60, 0.08);
   --color-risk-high-text: #FDBA74;
 
-  --color-risk-critical: #F87171;
-  --color-risk-critical-bg: rgba(248, 113, 113, 0.10);
-  --color-risk-critical-text: #FCA5A5;
+  --color-risk-critical: #E8354A;
+  --color-risk-critical-bg: rgba(232, 53, 74, 0.15);
+  --color-risk-critical-text: #FF7C8B;
 
   /* Glassmorphic values */
-  --profile-bg-glass: rgba(10, 10, 12, 0.85);
-  --bg-ivory-glass: rgba(10, 10, 12, 0.80);
+  --profile-bg-glass: rgba(24, 24, 38, 0.92);
+  --bg-ivory-glass: rgba(9, 9, 14, 0.88);
 
   /* Elevation Shadows – Muted obsidian overlays */
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);

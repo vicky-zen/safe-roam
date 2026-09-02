@@ -1,16 +1,17 @@
 import { Component, OnInit, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { AdminService } from '../../services/admin.service';
+import { AdminService, AdminRole } from '../../services/admin.service';
 import { HeaderService } from '../../services/header.service';
 import { MessageService } from 'primeng/api';
 import { TableModule } from 'primeng/table';
 import { DialogModule } from 'primeng/dialog';
+import { SafeIconComponent } from '../ui/safe-icon/safe-icon.component';
 
 @Component({
   selector: 'app-governance',
   standalone: true,
-  imports: [CommonModule, FormsModule, TableModule, DialogModule],
+  imports: [CommonModule, FormsModule, TableModule, DialogModule, SafeIconComponent],
   templateUrl: './governance.component.html',
   styleUrl: './governance.component.scss'
 })
@@ -20,31 +21,48 @@ export class GovernanceComponent implements OnInit {
   private messageService = inject(MessageService);
 
   isLoading = signal(true);
+  rolesLoading = signal(true);
   grants = signal<any[]>([]);
   isRequestDialogOpen = signal(false);
 
   // New Request Form fields
   requestReason = signal('');
   requestDurationHours = signal(1);
-  // Default selections for the temporary-access request form.
-  availableRoles = signal([
-    { id: '1', name: 'Super Admin' },
-    { id: '2', name: 'Compliance Officer' },
-    { id: '3', name: 'Support Lead' }
-  ]);
-  selectedRoleId = signal('2');
+  availableRoles = signal<AdminRole[]>([]);
+  selectedRoleId = signal('');
 
   ngOnInit(): void {
     this.headerService.actions.set([
       {
         label: 'Request Role Elevation',
-        icon: 'pi pi-shield',
+        icon: 'lock-open',
         class: 'sr-btn-sm',
         action: () => this.openRequestDialog(),
         ariaLabel: 'Request temporary access elevation'
       }
     ]);
+    this.loadRoles();
     this.loadGrants();
+  }
+
+  loadRoles(): void {
+    this.rolesLoading.set(true);
+    this.adminService.getRoles().subscribe({
+      next: (res) => {
+        const roles = res.data ?? [];
+        this.availableRoles.set(roles);
+        if (!roles.some(role => role.id === this.selectedRoleId())) {
+          this.selectedRoleId.set(roles[0]?.id ?? '');
+        }
+        this.rolesLoading.set(false);
+      },
+      error: () => {
+        this.availableRoles.set([]);
+        this.selectedRoleId.set('');
+        this.rolesLoading.set(false);
+        this.messageService.add({ severity: 'error', summary: 'Error', detail: 'Failed to retrieve available roles.' });
+      }
+    });
   }
 
   loadGrants(): void {
@@ -69,7 +87,15 @@ export class GovernanceComponent implements OnInit {
     this.isRequestDialogOpen.set(true);
   }
 
+  roleName(item: any): string {
+    return item.role?.name || this.availableRoles().find(role => role.id === item.roleId)?.name || 'Role unavailable';
+  }
+
   submitRequest(): void {
+    if (!this.selectedRoleId()) {
+      this.messageService.add({ severity: 'warn', summary: 'Role unavailable', detail: 'No database role is available for this request.' });
+      return;
+    }
     if (!this.requestReason().trim()) {
       this.messageService.add({ severity: 'warn', summary: 'Warning', detail: 'Please specify a reason.' });
       return;

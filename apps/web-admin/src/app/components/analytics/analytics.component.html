@@ -2,7 +2,7 @@
 
   @if (isLoading()) {
     <div class="sr-empty-state">
-      <i class="pi pi-spin pi-spinner"></i>
+      <sr-icon name="loader" class="spinning" [size]="24" />
       <h3>Compiling telemetry insights...</h3>
     </div>
   }
@@ -15,28 +15,28 @@
           <span class="label">New Registrations</span>
           <span class="value">{{ totalSignups() }}</span>
         </div>
-        <div class="gauge-visual"><i class="pi pi-user-plus"></i></div>
+        <div class="gauge-visual"><sr-icon name="user-plus" /></div>
       </div>
       <div class="metric-gauge active-guard">
         <div class="gauge-meta">
           <span class="label">Sessions Completed</span>
           <span class="value">{{ totalJourneys() }}</span>
         </div>
-        <div class="gauge-visual"><i class="pi pi-map"></i></div>
+        <div class="gauge-visual"><sr-icon name="map" /></div>
       </div>
       <div class="metric-gauge critical-sos">
         <div class="gauge-meta">
           <span class="label">Distress Triggers</span>
           <span class="value distress">{{ totalAlerts() }}</span>
         </div>
-        <div class="gauge-visual"><i class="pi pi-bell"></i></div>
+        <div class="gauge-visual"><sr-icon name="bell" /></div>
       </div>
       <div class="metric-gauge moderation-queue">
         <div class="gauge-meta">
           <span class="label">Dangerous Zones Reported</span>
           <span class="value unsafe">{{ totalZones() }}</span>
         </div>
-        <div class="gauge-visual"><i class="pi pi-map-marker"></i></div>
+        <div class="gauge-visual"><sr-icon name="map-marker" /></div>
       </div>
     </div>
 
@@ -113,7 +113,7 @@
       </div>
     } @placeholder {
       <div class="sr-empty-state">
-        <i class="pi pi-chart-line"></i>
+        <sr-icon name="chart-line" [size]="24" />
         <h3>Rendering visualizations...</h3>
       </div>
     }
@@ -121,7 +121,7 @@
 
   @if (errorMessage()) {
     <div class="error-msg-box">
-      <i class="pi pi-exclamation-circle"></i>
+      <sr-icon name="exclamation-circle" />
       <span>{{ errorMessage() }}</span>
     </div>
   }

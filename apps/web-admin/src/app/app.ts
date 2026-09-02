@@ -12,6 +12,7 @@ import { SidebarService } from './services/sidebar.service';
 import { ToastModule } from 'primeng/toast';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { slideInAnimation } from './app.animations';
+import { SafeIconComponent } from './components/ui/safe-icon/safe-icon.component';
 
 interface CommandItem {
   icon: string;
@@ -31,7 +32,8 @@ interface CommandItem {
     NavComponent,
     PageHeaderComponent,
     ToastModule,
-    ConfirmDialogModule
+    ConfirmDialogModule,
+    SafeIconComponent
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss',
@@ -85,112 +87,112 @@ export class App {
   private readonly rawCommands = computed<CommandItem[]>(() => [
     // 1. Navigation Commands
     {
-      icon: 'pi pi-chart-bar',
+      icon: 'chart-bar',
       title: 'Go to Overview',
       category: 'Navigation',
       shortcut: 'G O',
       action: () => this.navigate('/dashboard')
     },
     {
-      icon: 'pi pi-bell',
+      icon: 'bell',
       title: 'Go to Alerts',
       category: 'Navigation',
       shortcut: 'G D',
       action: () => this.navigate('/alerts')
     },
     {
-      icon: 'pi pi-map',
+      icon: 'map',
       title: 'Go to Travel',
       category: 'Navigation',
       shortcut: 'G T',
       action: () => this.navigate('/journeys')
     },
     {
-      icon: 'pi pi-map-marker',
+      icon: 'map-marker',
       title: 'Go to Zones',
       category: 'Navigation',
       shortcut: 'G Z',
       action: () => this.navigate('/zones')
     },
     {
-      icon: 'pi pi-users',
+      icon: 'users',
       title: 'Go to Citizens',
       category: 'Navigation',
       shortcut: 'G C',
       action: () => this.navigate('/users')
     },
     {
-      icon: 'pi pi-bolt',
+      icon: 'bolt',
       title: 'Go to Escalations',
       category: 'Navigation',
       shortcut: 'G E',
       action: () => this.navigate('/escalations')
     },
     {
-      icon: 'pi pi-chart-line',
+      icon: 'chart-line',
       title: 'Go to Analytics',
       category: 'Navigation',
       shortcut: 'G A',
       action: () => this.navigate('/analytics')
     },
     {
-      icon: 'pi pi-shield',
+      icon: 'history',
       title: 'Go to Audit Logs',
       category: 'Navigation',
       shortcut: 'G L',
       action: () => this.navigate('/audit-logs')
     },
     {
-      icon: 'pi pi-map',
+      icon: 'globe',
       title: 'Go to Live Ops',
       category: 'Navigation',
       shortcut: 'G M',
       action: () => this.navigate('/operations-live')
     },
     {
-      icon: 'pi pi-exclamation-triangle',
+      icon: 'exclamation-triangle',
       title: 'Go to Risk',
       category: 'Navigation',
       shortcut: 'G F',
       action: () => this.navigate('/risk-fraud')
     },
     {
-      icon: 'pi pi-briefcase',
+      icon: 'briefcase',
       title: 'Go to Incidents',
       category: 'Navigation',
       shortcut: 'G I',
       action: () => this.navigate('/incidents')
     },
     {
-      icon: 'pi pi-key',
+      icon: 'key',
       title: 'Go to Governance',
       category: 'Navigation',
       shortcut: 'G G',
       action: () => this.navigate('/governance')
     },
     {
-      icon: 'pi pi-sliders-h',
+      icon: 'sliders-horizontal',
       title: 'Go to Flags',
       category: 'Navigation',
       shortcut: 'G P',
       action: () => this.navigate('/feature-flags')
     },
     {
-      icon: 'pi pi-database',
+      icon: 'database',
       title: 'Go to Explorer',
       category: 'Navigation',
       shortcut: 'G S',
       action: () => this.navigate('/data-explorer')
     },
     {
-      icon: 'pi pi-cog',
+      icon: 'cog',
       title: 'Go to Automation',
       category: 'Navigation',
       shortcut: 'G U',
       action: () => this.navigate('/automation')
     },
     {
-      icon: 'pi pi-lock',
+      icon: 'lock',
       title: 'Go to Security',
       category: 'Navigation',
       shortcut: 'G Y',
@@ -199,28 +201,28 @@ export class App {
 
     // 2. Operator Actions
     {
-      icon: 'pi pi-plus-circle',
+      icon: 'plus-circle',
       title: 'Create New Support Incident Ticket',
       category: 'Operations',
       shortcut: 'C I',
       action: () => this.navigate('/incidents')
     },
     {
-      icon: 'pi pi-user-plus',
+      icon: 'user-plus',
       title: 'Request Temporary Access Elevation Grant',
       category: 'Operations',
       shortcut: 'R A',
       action: () => this.navigate('/governance')
     },
     {
-      icon: 'pi pi-eye-slash',
+      icon: 'eye-slash',
       title: 'Review Risk Anomalies',
       category: 'Operations',
       shortcut: 'R R',
       action: () => this.navigate('/risk-fraud')
     },
     {
-      icon: 'pi pi-cog',
+      icon: 'cog',
       title: 'Trigger Background Jobs Audit Sync',
       category: 'Operations',
       shortcut: 'T B',
@@ -229,21 +231,21 @@ export class App {
 
     // 3. System Actions
     {
-      icon: 'pi pi-sun',
+      icon: 'sun',
       title: 'Toggle Visual Theme (Light/Dark)',
       category: 'System',
       shortcut: 'T T',
       action: () => this.toggleTheme()
     },
     {
-      icon: 'pi pi-download',
+      icon: 'download',
       title: 'Download Recent Audit Records',
       category: 'System',
       shortcut: 'D D',
       action: () => this.onExportCsv()
     },
     {
-      icon: 'pi pi-sign-out',
+      icon: 'logout',
       title: 'Logout Securely',
       category: 'System',
       shortcut: 'Q Q',
@@ -337,17 +339,11 @@ export class App {
     this.router.navigate(['/login']);
   }
 
-  // AI Copilot Drawer State
+  // Database-backed operational query drawer
   isCopilotOpen = signal(false);
   copilotInput = signal('');
   isCopilotLoading = signal(false);
-  copilotMessages = signal<any[]>([
-    {
-      sender: 'assistant',
-      text: 'Hello! I am your SafeRoam AI Assistant. Ask me about "unresolved tickets", "high risk users", "active incidents" or "active anomalies". How can I assist you today?',
-      timestamp: new Date()
-    }
-  ]);
+  copilotMessages = signal<any[]>([]);
 
   toggleCopilotDrawer(): void {
     this.isCopilotOpen.update(v => !v);

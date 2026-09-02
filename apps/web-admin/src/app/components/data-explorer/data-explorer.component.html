@@ -2,14 +2,25 @@
 
   <!-- Template shortcuts bar -->
   <div class="template-bar">
-    <span class="template-label"><i class="pi pi-bookmark"></i> Quick Reports:</span>
+    <span class="template-label"><sr-icon name="bookmark" [size]="16" /> Quick Reports:</span>
     <button *ngFor="let tpl of templates()" (click)="applyTemplate(tpl)" class="sr-btn secondary small">
       {{ tpl.name }}
     </button>
+    <span *ngIf="metadataLoading()" class="template-label"><sr-icon name="loader" class="spinning" [size]="16" /> Loading schema…</span>
   </div>
 
+  @if (metadataError()) {
+    <div class="sr-empty-state" role="alert">
+      <sr-icon name="cloud-off" [size]="24" />
+      <h3>Explorer schema unavailable</h3>
+      <p>{{ metadataError() }}</p>
+      <button class="sr-btn secondary" (click)="loadMetadata()">Try again</button>
+    </div>
+  }
+
   <!-- Workspace Grid split -->
-  <div class="exp-workspace">
+  @if (!metadataError()) {
+  <div class="exp-workspace" [attr.aria-busy]="metadataLoading()">
     <!-- Left Panel: Query Customizer -->
     <div class="exp-panel-left">
       <div class="exp-card">
@@ -17,13 +28,9 @@
 
         <div class="builder-group">
           <label for="tableSelect" class="group-label">Target Entity Table</label>
-          <select id="tableSelect" [(ngModel)]="targetTable" (change)="onTableChange()" class="sr-input">
-            <option value="User">User (Citizens)</option>
-            <option value="TravelSession">TravelSession</option>
-            <option value="Alert">Alert (Anomalies)</option>
-            <option value="Incident">Incident</option>
-            <option value="SupportTicket">SupportTicket</option>
-            <option value="AuditLog">AuditLog</option>
+          <select id="tableSelect" [(ngModel)]="targetTable" (change)="onTableChange()" class="sr-input" [disabled]="metadataLoading()">
+            <option value="" disabled>{{ metadataLoading() ? 'Loading entities…' : 'No entities available' }}</option>
+            <option *ngFor="let entity of entities()" [value]="entity.name">{{ entity.label }}</option>
           </select>
         </div>
 
@@ -47,8 +54,7 @@
             </select>
             
             <select id="filterOperatorSelect" [(ngModel)]="filterOperator" class="sr-input select-xs operator-select" *ngIf="filterField()">
-              <option value="equals">equals</option>
-              <option value="contains">contains</option>
+              <option *ngFor="let operator of operators()" [value]="operator.value">{{ operator.label }}</option>
             </select>
             
             <input id="filterValueInput" type="text" [(ngModel)]="filterValue" placeholder="Value..." class="sr-input input-xs" *ngIf="filterField()">
@@ -59,15 +65,12 @@
         <div class="builder-group">
           <label for="queryLimitInput" class="group-label">Max Projected Rows (LIMIT)</label>
           <select id="queryLimitInput" [(ngModel)]="queryLimit" class="sr-input select-xs">
-            <option [value]="5">5 rows</option>
-            <option [value]="10">10 rows</option>
-            <option [value]="25">25 rows</option>
-            <option [value]="50">50 rows</option>
+            <option *ngFor="let limit of limits()" [value]="limit">{{ limit }} rows</option>
           </select>
         </div>
 
         <button (click)="runQuery()" [disabled]="isLoading()" class="sr-btn primary execute-btn">
-          <i class="pi" [class.pi-spin]="isLoading()" [class.pi-play]="!isLoading()"></i> Compile & Run Query
+          <sr-icon [name]="isLoading() ? 'loader' : 'play'" [class.spinning]="isLoading()" /> Compile & Run Query
         </button>
       </div>
     </div>
@@ -83,7 +86,7 @@
             </span>
           </div>
           <button (click)="exportCsv()" [disabled]="queryResults().length === 0" class="sr-btn secondary">
-            <i class="pi pi-download"></i> Export CSV
+            <sr-icon name="download" /> Export CSV
           </button>
         </div>
 
@@ -125,11 +128,12 @@
           </p-table>
 
           <div class="empty-results-placeholder" *ngIf="queryResults().length === 0 && !isLoading()">
-            <i class="pi pi-database"></i>
+            <sr-icon name="database" [size]="24" />
             <p>No results compiled. Change filter inputs or adjust target table to project data logs.</p>
           </div>
         </div>
       </div>
     </div>
   </div>
+  }
 </div>

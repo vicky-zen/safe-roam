@@ -1,12 +1,28 @@
 <div class="page-container">
 
-  <!-- Toolbar Row -->
-  <div class="filters-row mb-md">
+  <div class="filters-row">
+    <div class="overview-strip">
+      <div class="overview-copy">
+        <span class="live-workspace-badge"><span></span> Live workspace</span>
+        <div>
+          <h2>Operational pulse</h2>
+          <p>Current safety demand, platform load, and response readiness.</p>
+        </div>
+      </div>
+      <div class="overview-actions">
+        <div class="sync-status">
+          <span>Queue {{ stats().queueHealth | titlecase }}</span>
+          <small>Updated {{ lastUpdated() }}</small>
+        </div>
+        <button class="export-btn" (click)="exportReport()" type="button" aria-label="Export dashboard CSV report">
+          <sr-icon name="download" /><span>Export CSV</span>
+        </button>
+      </div>
+    </div>
 
-    <!-- Critical Distress Alert Bar -->
-    <div class="live-threat-broadcast-container">
-      @if (!isLoading() && stats().activeSos > 0) {
-        <div class="live-threat-broadcast">
+    @if (!isLoading() && stats().activeSos > 0) {
+      <div class="live-threat-broadcast-container">
+        <div class="live-threat-broadcast" role="alert">
           <div class="broadcast-left-wrap">
             <span class="broadcast-pulse broadcast-pulse-dot"></span>
             <div>
@@ -18,21 +34,11 @@
             </div>
           </div>
           <button class="sr-btn sr-btn-danger sr-btn-sm" routerLink="/alerts">
-            Triage Alerts <i class="pi pi-arrow-right"></i>
+            Triage Alerts <sr-icon name="arrow-right" />
           </button>
         </div>
-      }
-    </div>
-
-    <div class="stats-container">
-
-      <div class="date-picker-wrap">
-        <span class="status-label">Live totals and seven-day registration trend</span>
-        <button class="export-btn" (click)="exportReport()" type="button" aria-label="Export CSV report">
-          <i class="pi pi-file-excel"></i> CSV
-        </button>
       </div>
-    </div>
+    }
   </div>
 
   @if (isLoading()) {
@@ -86,54 +92,54 @@
     <!-- Pillar 1: User Engagement -->
     <div class="pillar-card pillar-blue">
       <div class="pillar-header">
-        <span class="pillar-label">User Engagement</span>
-        <i class="pi pi-users pillar-icon blue"></i>
+        <span class="pillar-label">Protected citizens</span>
+        <sr-icon name="users" class="pillar-icon blue" />
       </div>
       <div class="pillar-value">{{ stats().totalUsers }}</div>
 
       <div class="pillar-sub">
-        <span class="growth-label" [class.positive]="stats().growthRate >= 0" [class.negative]="stats().growthRate < 0">{{ stats().growthRate }}% vs yesterday</span>
-        <span class="sub-text">Active: <strong>{{ stats().activeUsers }}</strong></span>
+        <span class="growth-label" [class.positive]="stats().growthRate >= 0" [class.negative]="stats().growthRate < 0">{{ stats().growthRate }}%</span>
+        <span class="sub-text"><strong>{{ stats().activeUsers }}</strong> active now</span>
       </div>
     </div>
 
     <!-- Pillar 2: Distress Alerts -->
     <div class="pillar-card pillar-red" [class.sos-active]="stats().activeSos > 0">
       <div class="pillar-header">
-        <span class="pillar-label">Distress Alerts</span>
-        <i class="pi pi-bell pillar-icon red"></i>
+        <span class="pillar-label">Active distress</span>
+        <sr-icon name="bell" class="pillar-icon red" />
       </div>
       <div class="pillar-value" [class.red-txt]="stats().activeSos > 0">{{ stats().activeSos }}</div>
 
       <div class="pillar-sub">
-        <span class="sub-text">Open Incidents: <strong>{{ stats().openIncidents }}</strong></span>
+        <span class="sub-text"><strong>{{ stats().openIncidents }}</strong> open incidents</span>
       </div>
     </div>
 
     <!-- Pillar 3: API Gateway -->
     <div class="pillar-card pillar-green">
       <div class="pillar-header">
-        <span class="pillar-label">API Gateway</span>
-        <i class="pi pi-server pillar-icon green"></i>
+        <span class="pillar-label">Platform traffic</span>
+        <sr-icon name="server" class="pillar-icon green" />
       </div>
       <div class="pillar-value">{{ stats().apiTraffic | number }}</div>
 
       <div class="pillar-sub">
-        <span class="growth-label negative">{{ stats().errorRatePct }}% err</span>
-        <span class="sub-text">Status: <strong>{{ stats().queueHealth }}</strong></span>
+        <span class="growth-label" [class.positive]="stats().errorRatePct === 0" [class.negative]="stats().errorRatePct > 0">{{ stats().errorRatePct }}% errors</span>
+        <span class="sub-text"><strong>{{ stats().activeJobs }}</strong> active jobs</span>
       </div>
     </div>
 
     <!-- Pillar 4: Trips & Geofences -->
     <div class="pillar-card pillar-orange">
       <div class="pillar-header">
-        <span class="pillar-label">Trips &amp; Geofences</span>
-        <i class="pi pi-map pillar-icon orange"></i>
+        <span class="pillar-label">Journeys today</span>
+        <sr-icon name="map" class="pillar-icon orange" />
       </div>
       <div class="pillar-value">{{ stats().tripsToday }}</div>
 
       <div class="pillar-sub">
-        <span class="sub-text">High Risk Zones: <strong>{{ stats().highRiskAreaCount }}</strong></span>
+        <span class="sub-text"><strong>{{ stats().highRiskAreaCount }}</strong> high-risk zones</span>
       </div>
     </div>
 
@@ -168,7 +174,7 @@
           @for (act of recentActivities(); track act.text) {
           <div class="activity-log-item" [class]="act.type">
             <div class="activity-icon-wrap" [class]="act.type">
-              <i [class]="act.icon"></i>
+              <sr-icon [name]="act.icon" />
             </div>
             <div class="activity-details">
               <span class="activity-text">{{ act.text }}</span>
@@ -192,19 +198,19 @@
         <h3 class="card-title">Quick Actions</h3>
         <div class="quick-actions-grid">
           <a routerLink="/alerts" class="action-tile">
-            <i class="pi pi-bell text-red"></i>
+            <sr-icon name="bell" class="text-red" />
             <span>SOS Alerts</span>
           </a>
           <a routerLink="/operations-live" class="action-tile">
-            <i class="pi pi-globe text-blue"></i>
+            <sr-icon name="globe" class="text-blue" />
             <span>Live Ops</span>
           </a>
           <a routerLink="/feature-flags" class="action-tile">
-            <i class="pi pi-sliders-h text-orange"></i>
+            <sr-icon name="sliders-horizontal" class="text-orange" />
             <span>Feature Flags</span>
           </a>
           <a routerLink="/data-explorer" class="action-tile">
-            <i class="pi pi-database text-green"></i>
+            <sr-icon name="database" class="text-green" />
             <span>SQL Explorer</span>
           </a>
         </div>
@@ -214,7 +220,7 @@
       <div class="dashboard-card">
         <div class="card-header-row">
           <h3 class="card-title">Dispatch Queue</h3>
-          <a routerLink="/alerts" class="sr-link">View All <i class="pi pi-arrow-right"></i></a>
+          <a routerLink="/alerts" class="sr-link">View All <sr-icon name="arrow-right" [size]="16" /></a>
         </div>
 
         <div class="ticker-list">
@@ -223,12 +229,12 @@
           <div class="ticker-item">
             <div class="ticker-item-meta">
               <div class="avatar-circle">
-                {{ (alert.user?.name || 'C').charAt(0) }}
+                {{ (alert.user?.name || '—').charAt(0) }}
               </div>
               <div>
-                <div class="ticker-item-text">{{ alert.user?.name || 'Anonymous Citizen' }}</div>
+                <div class="ticker-item-text">{{ alert.user?.name || 'Identity unavailable' }}</div>
                 <div class="ticker-item-sub">
-                  <i class="pi pi-bolt text-red"></i> {{ alert.triggerType | titlecase }} • {{ alert.createdAt |
+                  <sr-icon name="bolt" class="text-red" [size]="16" /> {{ alert.triggerType | titlecase }} • {{ alert.createdAt |
                   date:'shortTime' }}
                 </div>
               </div>
@@ -244,7 +250,7 @@
           }
           } @else {
           <div class="empty-feed">
-            <i class="pi pi-shield"></i>
+            <img class="sr-brand-state-icon" src="/saferoam-logo.svg" alt="" />
             <p>No active anomalies or user alarms.</p>
           </div>
           }
@@ -255,7 +261,7 @@
       <div class="dashboard-card">
         <div class="card-header-row">
           <h3 class="card-title">Geofence Moderation</h3>
-          <a routerLink="/zones" class="sr-link">View All <i class="pi pi-arrow-right"></i></a>
+          <a routerLink="/zones" class="sr-link">View All <sr-icon name="arrow-right" [size]="16" /></a>
         </div>
 
         <div class="mod-list">
@@ -267,7 +273,7 @@
                 <span class="sr-badge sr-badge-warning">{{ zone.category }}</span>
                 <h4 class="mod-title">{{ zone.title || 'Unlabeled Threat' }}</h4>
               </div>
-              <span class="mod-votes"><i class="pi pi-thumbs-up"></i> {{ zone.voteCount }}</span>
+              <span class="mod-votes"><sr-icon name="thumbs-up" [size]="16" /> {{ zone.voteCount }}</span>
             </div>
             <p class="mod-desc">{{ zone.description }}</p>
             <div class="mod-actions">
@@ -279,7 +285,7 @@
           }
           } @else {
           <div class="empty-feed">
-            <i class="pi pi-check-circle"></i>
+            <sr-icon name="check-circle" />
             <p>Moderation queue is clean.</p>
           </div>
           }

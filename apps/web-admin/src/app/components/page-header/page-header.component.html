@@ -1,9 +1,13 @@
 <header class="page-header" role="banner">
   
-  <!-- Left Side: Breadcrumb trail & Title description -->
+  <!-- Product context and current page -->
   <div class="header-left">
+    <div class="header-breadcrumb" aria-label="Current console section">
+      <span>SafeRoam console</span>
+      <sr-icon name="angle-right" [size]="14" />
+      <strong>{{ sectionLabel() }}</strong>
+    </div>
 
-    <!-- Title & Subtitle Badge -->
     <div class="title-row">
       <h1>{{ title }}</h1>
       <span *ngIf="badgeText" class="sr-badge title-badge" [class]="badgeClass">{{ badgeText }}</span>
@@ -14,15 +18,23 @@
   <!-- Right Side: Search chip, Actions, Theme, Notifications, User Profile -->
   <div class="header-right">
 
+    <div class="operations-state" aria-live="polite">
+      <span class="operations-state-dot"></span>
+      <span class="operations-state-copy">
+        <strong>Live operations</strong>
+        <small>{{ activeAlertCount() > 0 ? activeAlertCount() + ' active alerts' : 'Alert feed clear' }}</small>
+      </span>
+    </div>
+
     <!-- Global command search toggle trigger -->
     <button class="search-hint-chip"
             type="button"
             aria-label="Open global search (Ctrl+K)"
             (click)="openCommandBar()">
-      <i class="pi pi-search search-hint-icon"></i>
-      <span class="search-hint-label">Search</span>
+      <sr-icon name="search" class="search-hint-icon" [size]="18" />
+      <span class="search-hint-label">Search console</span>
       <span class="search-hint-kbd">
-        <kbd>⌘</kbd><kbd>K</kbd>
+        <kbd>Ctrl</kbd><kbd>K</kbd>
       </span>
     </button>
 
@@ -31,14 +43,15 @@
       <ng-content select="[actions]"></ng-content>
     </div>
 
-    <div class="divider-line"></div>
+    <div class="utility-cluster">
 
     <!-- Visual theme switch trigger -->
     <button class="topbar-icon-btn theme-switcher" 
             (click)="toggleTheme()" 
             type="button" 
-            [title]="isDarkMode() ? 'Switch to Light Theme' : 'Switch to Dark Theme'">
-      <i class="pi" [class.pi-sun]="isDarkMode()" [class.pi-moon]="!isDarkMode()"></i>
+            [title]="isDarkMode() ? 'Switch to Light Theme' : 'Switch to Dark Theme'"
+            [attr.aria-label]="isDarkMode() ? 'Switch to light theme' : 'Switch to dark theme'">
+      <sr-icon [name]="isDarkMode() ? 'sun' : 'moon'" />
     </button>
 
     <!-- System Notifications Center -->
@@ -46,33 +59,54 @@
       <button class="topbar-icon-btn notifications-trigger" 
               (click)="toggleNotifications($event)" 
               type="button" 
-              [title]="'Notifications (' + unreadCount() + ' unread)'"
+              [title]="activeAlertCount() + ' active alerts in the recent feed'"
               [attr.aria-expanded]="isNotificationsOpen()">
-        <i class="pi pi-bell"></i>
-        <span class="unread-indicator-badge" *ngIf="unreadCount() > 0"></span>
+        <sr-icon name="bell" />
+        <span class="unread-indicator-badge" *ngIf="activeAlertCount() > 0"></span>
       </button>
 
       @if (isNotificationsOpen()) {
         <div class="notifications-dropdown-backdrop" (click)="isNotificationsOpen.set(false)"></div>
         <div class="notifications-dropdown-menu" (click)="$event.stopPropagation()" role="menu">
           <div class="dropdown-header">
-            <h3>Operations Feed</h3>
-            <button (click)="markAllRead()" class="mark-read-btn" *ngIf="unreadCount() > 0" type="button">
-              Clear Unread
+            <div>
+              <h3>Latest alerts</h3>
+              <span>Live data from PostgreSQL</span>
+            </div>
+            <button (click)="loadNotifications()" class="mark-read-btn" type="button" [disabled]="notificationsLoading()">
+              <sr-icon name="refresh" [class.spinning]="notificationsLoading()" [size]="16" /> Refresh
             </button>
           </div>
           
           <div class="dropdown-divider"></div>
           
           <div class="dropdown-items-list">
-            @for (notif of notifications(); track notif.id) {
-              <div class="notification-item" [class.unread]="notif.unread">
+            @if (notificationsLoading() && notifications().length === 0) {
+              <div class="feed-state" aria-live="polite">
+                <sr-icon name="loader" class="spinning" />
+                <span>Loading current alert records…</span>
+              </div>
+            } @else if (notificationsError()) {
+              <div class="feed-state error" role="alert">
+                <sr-icon name="cloud-off" />
+                <span>{{ notificationsError() }}</span>
+              </div>
+            } @else if (notifications().length === 0) {
+              <div class="feed-state">
+                <sr-icon name="check-circle" />
+                <strong>No recent alerts</strong>
+                <span>The database has no alert records to show.</span>
+              </div>
+            } @else {
+              @for (notif of notifications(); track notif.id) {
+              <a routerLink="/alerts" (click)="isNotificationsOpen.set(false)" class="notification-item" [class.unread]="notif.active">
                 <div class="notif-header">
                   <span class="notif-title">{{ notif.title }}</span>
                   <span class="notif-time">{{ notif.time }}</span>
                 </div>
                 <p class="notif-desc">{{ notif.desc }}</p>
-              </div>
+              </a>
+              }
             }
           </div>
           
@@ -80,7 +114,7 @@
           
           <div class="dropdown-footer">
             <a routerLink="/alerts" (click)="isNotificationsOpen.set(false)" class="view-all-link">
-              Open Alerts Console <i class="pi pi-arrow-right"></i>
+              Open Alerts Console <sr-icon name="arrow-right" [size]="16" />
             </a>
           </div>
         </div>
@@ -97,7 +131,7 @@
                 title="Profile Details">
           <div class="trigger-avatar">{{ displayUser().name.charAt(0) }}</div>
           <span class="trigger-name">{{ displayUser().name }}</span>
-          <i class="pi pi-chevron-down trigger-arrow" [class.rotated]="isProfileMenuOpen()"></i>
+          <sr-icon name="chevron-down" class="trigger-arrow" [class.rotated]="isProfileMenuOpen()" [size]="16" />
         </button>
 
         @if (isProfileMenuOpen()) {
@@ -116,12 +150,13 @@
 
 
             <button class="dropdown-menu-item logout" role="menuitem" (click)="onLogout(); closeProfileMenu($event)" type="button">
-              <i class="pi pi-sign-out"></i>
+              <sr-icon name="logout" />
               <span>Sign Out</span>
             </button>
           </div>
         }
       </div>
     }
+    </div>
   </div>
 </header>

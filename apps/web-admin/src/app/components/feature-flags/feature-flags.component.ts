@@ -6,11 +6,12 @@ import { HeaderService } from '../../services/header.service';
 import { MessageService } from 'primeng/api';
 import { TableModule } from 'primeng/table';
 import { DialogModule } from 'primeng/dialog';
+import { SafeIconComponent } from '../ui/safe-icon/safe-icon.component';
 
 @Component({
   selector: 'app-feature-flags',
   standalone: true,
-  imports: [CommonModule, FormsModule, TableModule, DialogModule],
+  imports: [CommonModule, FormsModule, TableModule, DialogModule, SafeIconComponent],
   templateUrl: './feature-flags.component.html',
   styleUrl: './feature-flags.component.scss'
 })
@@ -41,7 +42,7 @@ export class FeatureFlagsComponent implements OnInit {
     this.headerService.actions.set([
       {
         label: 'Create Flag',
-        icon: 'pi pi-plus',
+        icon: 'plus',
         class: 'sr-btn-sm',
         action: () => this.openCreateDialog(),
         ariaLabel: 'Create new feature flag'

@@ -7,11 +7,12 @@ import { ButtonModule } from 'primeng/button';
 import { TagModule } from 'primeng/tag';
 import { SkeletonModule } from 'primeng/skeleton';
 import { ConfirmationService, MessageService } from 'primeng/api';
+import { SafeIconComponent } from '../ui/safe-icon/safe-icon.component';
 
 @Component({
   selector: 'app-escalations',
   standalone: true,
-  imports: [CommonModule, TableModule, ButtonModule, TagModule, SkeletonModule],
+  imports: [CommonModule, TableModule, ButtonModule, TagModule, SkeletonModule, SafeIconComponent],
   templateUrl: './escalations.component.html',
   styleUrl: './escalations.component.scss'
 })
@@ -20,10 +21,10 @@ export class EscalationsComponent implements OnInit {
   escalations = signal<EscalationLog[]>([]);
   isLoading = signal(false);
 
-  dummyEscalations = Array(10).fill({ isSkeleton: true });
+  loadingRows = Array(10).fill({ isSkeleton: true });
   displayEscalations = computed(() => {
     if (this.isLoading() && this.escalations().length === 0) {
-      return this.dummyEscalations;
+      return this.loadingRows;
     }
     return this.escalations();
   });
@@ -38,7 +39,7 @@ export class EscalationsComponent implements OnInit {
     this.headerService.actions.set([
       {
         label: 'Refresh pathway matrix',
-        icon: 'pi pi-refresh',
+        icon: 'refresh',
         action: () => this.loadEscalations(),
         ariaLabel: 'Sync response escalations feed'
       }
@@ -63,7 +64,6 @@ export class EscalationsComponent implements OnInit {
     this.confirmationService.confirm({
       message: 'Force-increase the escalation tier level for this traveling session? This will send additional alerts to priority contacts.',
       header: 'Confirm Escalation',
-      icon: 'pi pi-exclamation-triangle',
       accept: () => {
         this.adminService.forceEscalate(id).subscribe({
           next: (res) => {
@@ -82,7 +82,6 @@ export class EscalationsComponent implements OnInit {
     this.confirmationService.confirm({
       message: 'Mark parent alarm for this escalation chain as resolved? This terminates current SOS event and stops further notifications.',
       header: 'Confirm Resolution',
-      icon: 'pi pi-check-circle',
       accept: () => {
         this.adminService.resolveEscalation(id).subscribe({
           next: (res) => {

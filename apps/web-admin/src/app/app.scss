@@ -7,7 +7,9 @@
   display: flex;
   height: 100vh;
   overflow: hidden;
-  background-color: var(--surface-ground);
+  background:
+    radial-gradient(circle at 92% 0%, var(--primary-color-bg), transparent 28rem),
+    var(--surface-ground);
   color: var(--text-color);
 }
 
@@ -65,11 +67,13 @@
   overflow-x: hidden;
   padding: var(--route-padding);
   box-sizing: border-box;
+  scrollbar-gutter: stable;
 
   @media (max-width: 768px) {
     --route-padding: var(--spacing-md);
     padding: var(--route-padding);
-    padding-bottom: 80px; /* Padding for bottom nav */
+    padding-top: var(--spacing-md);
+    padding-bottom: calc(80px + env(safe-area-inset-bottom));
   }
 }
 
@@ -252,6 +256,12 @@
 .header-actions-container {
   display: flex;
   gap: var(--spacing-xs);
+  align-items: center;
+
+  @media (max-width: 860px) {
+    .header-action-btn span { display: none; }
+    .header-action-btn { width: 40px; padding-inline: 0; }
+  }
 }
 
 .header-action-btn {
@@ -263,8 +273,8 @@
    ───────────────────────────────────────────────────────────── */
 .copilot-float-btn {
   position: fixed;
-  bottom: 24px;
-  right: 24px;
+  bottom: max(24px, calc(env(safe-area-inset-bottom) + 16px));
+  right: max(24px, calc(env(safe-area-inset-right) + 16px));
   width: 52px;
   height: 52px;
   border-radius: 50%;
@@ -476,6 +486,31 @@
 
     .send-btn { padding: 0 16px; height: 38px; }
   }
+}
+
+.copilot-empty-state {
+  min-height: 100%;
+  padding: 48px 26px;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  text-align: center;
+  color: var(--text-color-secondary);
+
+  .empty-icon {
+    width: 50px;
+    height: 50px;
+    display: grid;
+    place-items: center;
+    margin-bottom: 14px;
+    color: var(--primary-color);
+    background: var(--primary-color-bg);
+    border: 1px solid var(--primary-color-border);
+    border-radius: 15px;
+  }
+
+  h4 { margin: 0; color: var(--text-color); font-size: 15px; }
+  p { max-width: 290px; margin: 8px 0 0; font-size: 12px; line-height: 1.55; }
 }
 
 /* Typing dots loader */

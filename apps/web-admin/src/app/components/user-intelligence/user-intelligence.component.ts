@@ -6,6 +6,7 @@ import { HeaderService } from '../../services/header.service';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { TableModule } from 'primeng/table';
+import { SafeIconComponent } from '../ui/safe-icon/safe-icon.component';
 
 interface TimelineEvent {
   date: Date;
@@ -17,7 +18,7 @@ interface TimelineEvent {
 @Component({
   selector: 'app-user-intelligence',
   standalone: true,
-  imports: [CommonModule, RouterModule, ButtonModule, TableModule],
+  imports: [CommonModule, RouterModule, ButtonModule, TableModule, SafeIconComponent],
   templateUrl: './user-intelligence.component.html',
   styleUrl: './user-intelligence.component.scss'
 })
@@ -153,7 +154,7 @@ export class UserIntelligenceComponent implements OnInit {
     this.headerService.actions.set([
       {
         label: p.isSuspended ? 'Reactivate Profile' : 'Suspend Profile',
-        icon: p.isSuspended ? 'pi pi-check' : 'pi pi-ban',
+        icon: p.isSuspended ? 'check' : 'ban',
         class: p.isSuspended ? 'sr-btn-success sr-btn-sm' : 'sr-btn-danger sr-btn-sm',
         action: () => this.toggleSuspension(),
         ariaLabel: p.isSuspended ? 'Reactivate citizen profile' : 'Suspend citizen profile'

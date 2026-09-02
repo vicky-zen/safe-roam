@@ -2,7 +2,7 @@
 
   @if (isLoading() && zones().length === 0) {
     <div class="sr-empty-state">
-      <i class="pi pi-spin pi-spinner"></i>
+      <sr-icon name="loader" class="spinning" [size]="24" />
       <h3>Synchronizing geofences...</h3>
     </div>
   }
@@ -35,7 +35,7 @@
             <div class="command-card elevation-hover geofence-card">
               <div class="card-header-row">
                 <span class="sr-badge apricot">{{ z.category }}</span>
-                <span class="votes-count"><i class="pi pi-thumbs-up"></i> {{ z.voteCount }} Votes</span>
+                <span class="votes-count"><sr-icon name="thumbs-up" [size]="16" /> {{ z.voteCount }} Votes</span>
               </div>
               
               <div>
@@ -63,14 +63,14 @@
               <div class="card-actions-row">
                 @if (z.verificationStatus === 'pending') {
                   <button (click)="verifyZone(z.id, 'verified')" class="sr-btn sr-btn-sage action-btn-wide">
-                    <i class="pi pi-check"></i> Verify
+                    <sr-icon name="check" [size]="16" /> Verify
                   </button>
                   <button (click)="verifyZone(z.id, 'rejected')" class="sr-btn sr-btn-secondary action-btn-narrow">
-                    <i class="pi pi-times"></i> Reject
+                    <sr-icon name="x" [size]="16" /> Reject
                   </button>
                 }
                 <button (click)="deleteZone(z.id)" class="sr-btn sr-btn-secondary action-btn-danger" title="Delete Zone Report">
-                  <i class="pi pi-trash"></i>
+                  <sr-icon name="trash" [size]="16" />
                 </button>
               </div>
             </div>
@@ -79,7 +79,7 @@
       </div>
     } @else {
       <div class="sr-empty-state zones-empty-pad">
-        <i class="pi pi-map-marker"></i>
+        <sr-icon name="map-marker" [size]="24" />
         <h3>Moderation deck clear</h3>
         <p>No safety geofence reports found matching this verification status.</p>
       </div>

@@ -6,11 +6,12 @@ import { InputTextModule } from 'primeng/inputtext';
 import { PasswordModule } from 'primeng/password';
 import { ButtonModule } from 'primeng/button';
 import { FloatLabelModule } from 'primeng/floatlabel';
+import { SafeIconComponent } from '../ui/safe-icon/safe-icon.component';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [ReactiveFormsModule, InputTextModule, PasswordModule, ButtonModule, FloatLabelModule],
+  imports: [ReactiveFormsModule, InputTextModule, PasswordModule, ButtonModule, FloatLabelModule, SafeIconComponent],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss'
 })
@@ -22,6 +23,7 @@ export class LoginComponent {
   errorMessage = signal<string | null>(null);
   successMessage = signal<string | null>(null);
   isLoading = signal(false);
+  showPassword = signal(false);
 
   constructor(
     private fb: FormBuilder,
@@ -111,5 +113,6 @@ export class LoginComponent {
     this.successMessage.set(null);
     this.loginForm.reset();
     this.forgotPasswordForm.reset();
+    this.showPassword.set(false);
   }
 }

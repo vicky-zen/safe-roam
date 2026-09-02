@@ -7,11 +7,12 @@ import { ButtonModule } from 'primeng/button';
 import { TagModule } from 'primeng/tag';
 import { SkeletonModule } from 'primeng/skeleton';
 import { ConfirmationService, MessageService } from 'primeng/api';
+import { SafeIconComponent } from '../ui/safe-icon/safe-icon.component';
 
 @Component({
   selector: 'app-journeys',
   standalone: true,
-  imports: [CommonModule, TableModule, ButtonModule, TagModule, SkeletonModule],
+  imports: [CommonModule, TableModule, ButtonModule, TagModule, SkeletonModule, SafeIconComponent],
   templateUrl: './journeys.component.html',
   styleUrl: './journeys.component.scss'
 })
@@ -23,10 +24,10 @@ export class JourneysComponent implements OnInit {
   limit = signal(10);
   isLoading = signal(false);
 
-  dummyJourneys = Array(10).fill({ isSkeleton: true });
+  loadingRows = Array(10).fill({ isSkeleton: true });
   displayJourneys = computed(() => {
     if (this.isLoading() && this.journeys().length === 0) {
-      return this.dummyJourneys;
+      return this.loadingRows;
     }
     return this.journeys();
   });
@@ -44,7 +45,7 @@ export class JourneysComponent implements OnInit {
     this.headerService.actions.set([
       {
         label: 'Refresh Guards',
-        icon: 'pi pi-refresh',
+        icon: 'refresh',
         action: () => this.loadJourneys(),
         ariaLabel: 'Refresh travel sessions telemetry'
       }
@@ -77,7 +78,6 @@ export class JourneysComponent implements OnInit {
     this.confirmationService.confirm({
       message: 'Force-close this journey session? Any active timers will stop immediately.',
       header: 'Confirm Termination',
-      icon: 'pi pi-exclamation-triangle',
       accept: () => {
         this.adminService.endJourney(id).subscribe({
           next: (res) => {

@@ -1,9 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  BellRing,
+  Camera,
+  CircleCheck,
+  Ellipsis,
+  House,
+  Map,
+  Mic,
+  Phone,
+  Route,
+  Settings as SettingsIcon,
+  Share2,
+  ShieldCheck,
+  Users,
+  Wrench,
+  type LucideIcon,
+} from 'lucide-react';
 import { api, ApiError, login, logout } from './lib/api';
 import { queuePing, queuedPings, removePing } from './lib/pingQueue';
 import type { LiveLocation } from './lib/tracking';
+import saferoamLogo from './assets/safe-roam.svg';
 
 type View = 'home' | 'journeys' | 'contacts' | 'checkins' | 'zones' | 'alerts' | 'tools' | 'settings';
+type AppIconName = 'home' | 'journey' | 'contacts' | 'checkin' | 'map' | 'alerts' | 'tools' | 'settings' | 'phone' | 'camera' | 'audio' | 'share' | 'shield' | 'more';
 type User = { id: string; name: string; email: string; phone?: string };
 type Session = { sessionId: string; status: string; startedAt: string; expectedEndAt: string | null; destAddress?: string | null; lastPingAt?: string | null };
 type Contact = { id: string; contactName: string; contactPhone: string | null; contactEmail: string | null; priorityLevel: number };
@@ -14,14 +33,49 @@ type Zone = { id: string; lat: string; lng: string; radiusMeters: number; title:
 type TrackingPage = { sessionId: string; userName: string; status: string; lastLat: string | null; lastLng: string | null; lastPingAt: string | null; destAddress: string | null; hasAlert: boolean };
 type EmergencyPage = { alertId: string; userName: string; alertType: string; severity: string; triggeredAt: string; lastLat: string | null; lastLng: string | null; sessionId: string | null };
 
-const nav: Array<{ id: View; label: string; glyph: string }> = [
-  { id: 'home', label: 'Home', glyph: '⌂' }, { id: 'journeys', label: 'Journeys', glyph: '↗' },
-  { id: 'contacts', label: 'Contacts', glyph: '♢' }, { id: 'checkins', label: 'Check-ins', glyph: '✓' },
-  { id: 'zones', label: 'Unsafe zones', glyph: '◎' }, { id: 'alerts', label: 'Alerts', glyph: '!' },
-  { id: 'tools', label: 'Tools', glyph: '+' },
+const nav: Array<{ id: View; label: string; icon: AppIconName }> = [
+  { id: 'home', label: 'Home', icon: 'home' }, { id: 'journeys', label: 'Journeys', icon: 'journey' },
+  { id: 'contacts', label: 'Contacts', icon: 'contacts' }, { id: 'checkins', label: 'Check-ins', icon: 'checkin' },
+  { id: 'zones', label: 'Community', icon: 'map' }, { id: 'alerts', label: 'Alerts', icon: 'alerts' },
+  { id: 'tools', label: 'Safety tools', icon: 'tools' },
 ];
 
+const viewMeta: Record<View, { eyebrow: string; title: string; description: string }> = {
+  home: { eyebrow: 'Personal safety', title: 'Home', description: 'Start, monitor, and share a protected journey.' },
+  journeys: { eyebrow: 'Travel history', title: 'Journeys', description: 'Your private record of monitored travel.' },
+  contacts: { eyebrow: 'Trusted circle', title: 'Contacts', description: 'People SafeRoam can notify when you need support.' },
+  checkins: { eyebrow: 'Safety schedule', title: 'Check-ins', description: 'Plan a deadline and let people know you are safe.' },
+  zones: { eyebrow: 'Community intelligence', title: 'Community', description: 'Review and report nearby safety information.' },
+  alerts: { eyebrow: 'Safety activity', title: 'Alerts', description: 'A clear history of safety signals and outcomes.' },
+  tools: { eyebrow: 'Safety toolkit', title: 'Safety tools', description: 'Discreet utilities for evidence, sharing, and assistance.' },
+  settings: { eyebrow: 'Your account', title: 'Settings', description: 'Control notifications, privacy, and device access.' },
+};
+
 function message(error: unknown): string { return error instanceof Error ? error.message : 'Something went wrong.'; }
+function BrandMark({ small = false }: { small?: boolean }) {
+  return <span className={`mark${small ? ' small' : ''}`}><img src={saferoamLogo} alt="" /></span>;
+}
+
+function AppIcon({ name }: { name: AppIconName }) {
+  const icons: Record<AppIconName, LucideIcon> = {
+    home: House,
+    journey: Route,
+    contacts: Users,
+    checkin: CircleCheck,
+    map: Map,
+    alerts: BellRing,
+    tools: Wrench,
+    settings: SettingsIcon,
+    phone: Phone,
+    camera: Camera,
+    audio: Mic,
+    share: Share2,
+    shield: ShieldCheck,
+    more: Ellipsis,
+  };
+  const Icon = icons[name];
+  return <Icon aria-hidden="true" size={20} strokeWidth={1.8} />;
+}
 
 function Auth({ onReady }: { onReady: () => void }) {
   const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
@@ -38,20 +92,20 @@ function Auth({ onReady }: { onReady: () => void }) {
     } catch (reason) { setError(message(reason)); } finally { setBusy(false); }
   }
   return <main className="auth-shell">
-    <section className="brand-panel"><div className="mark">SR</div><p className="eyebrow">INDIA-FIRST PERSONAL SAFETY</p><h1>Move freely.<br />Stay connected.</h1><p>SafeRoam watches the journey you choose to share and brings trusted people in when something looks wrong.</p></section>
-    <form className="auth-card" onSubmit={submit}><span className="status-dot" /> Secure account access<h2>{registering ? 'Create your account' : 'Welcome back'}</h2>
+    <section className="brand-panel"><div className="brand-lockup"><BrandMark /><div><strong>SafeRoam</strong><small>Personal safety, thoughtfully connected</small></div></div><p className="eyebrow">INDIA-FIRST PERSONAL SAFETY</p><h1>Move freely.<br />Stay connected.</h1><p>SafeRoam watches the journey you choose to share and brings trusted people in when something looks wrong.</p><div className="trust-row"><span><AppIcon name="shield" /> Private by design</span><span><AppIcon name="contacts" /> Human-led response</span></div></section>
+    <form className="auth-card" onSubmit={submit}><div className="auth-card-brand"><BrandMark /><div><strong>SafeRoam</strong><small>Personal safety companion</small></div></div><div className="secure-label"><span className="status-dot" /> Secure account access</div><h2>{registering ? 'Create your account' : 'Welcome back'}</h2>
       {registering && <><label>Name<input autoComplete="name" required value={name} onChange={(e) => setName(e.target.value)} /></label><label>Mobile number<input type="tel" autoComplete="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} /></label></>}
       <label>Email<input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
       <label>Password<input type="password" autoComplete={registering ? 'new-password' : 'current-password'} minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
       {registering && <><label className="choice"><input type="checkbox" required checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} /> I accept the Terms and Conditions.</label><label className="choice"><input type="checkbox" required checked={privacyAccepted} onChange={(event) => setPrivacyAccepted(event.target.checked)} /> I accept the Privacy Policy.</label><p className="fine">Use at least eight characters, one uppercase letter, and one number.</p></>}
       {error && <p className="error" role="alert">{error}</p>}<button className="primary" disabled={busy}>{busy ? 'Please wait…' : registering ? 'Create account securely' : 'Sign in safely'}</button>
-      <button type="button" onClick={() => { setRegistering((value) => !value); setError(''); }}>{registering ? 'I already have an account' : 'Create a SafeRoam account'}</button>
+      <button className="auth-secondary" type="button" onClick={() => { setRegistering((value) => !value); setError(''); }}>{registering ? 'I already have an account' : 'Create a SafeRoam account'}</button>
       <p className="fine">Credentials are exchanged only through secure, HTTP-only cookies and never stored by this app.</p>
     </form>
   </main>;
 }
 
-function Empty({ title, detail }: { title: string; detail: string }) { return <div className="empty"><span>◇</span><h3>{title}</h3><p>{detail}</p></div>; }
+function Empty({ title, detail }: { title: string; detail: string }) { return <div className="empty"><BrandMark small /><span className="empty-kicker">SafeRoam</span><h3>{title}</h3><p>{detail}</p></div>; }
 
 export default function App() {
   const match = location.pathname.match(/^\/(track|respond)\/([^/]+)\/?$/);
@@ -63,6 +117,7 @@ export default function App() {
 function AuthenticatedApp() {
   const [user, setUser] = useState<User | null>(null); const [booting, setBooting] = useState(true);
   const [view, setView] = useState<View>((new URLSearchParams(location.search).get('view') as View) || 'home');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [active, setActive] = useState<Session | null>(null); const [online, setOnline] = useState(navigator.onLine);
   const [notice, setNotice] = useState(''); const [error, setError] = useState(''); const [installEvent, setInstallEvent] = useState<any>(null);
   const [pendingSos, setPendingSos] = useState<number | null>(null); const [fakeCall, setFakeCall] = useState(false);
@@ -151,25 +206,32 @@ function AuthenticatedApp() {
   }
   useEffect(() => () => { if (shakeListener.current) removeEventListener('devicemotion', shakeListener.current); }, []);
 
-  if (booting) return <div className="splash"><div className="mark">SR</div><p>Opening your secure space…</p></div>;
+  if (booting) return <div className="splash"><BrandMark /><p>Opening your secure space…</p></div>;
   if (!user) return <Auth onReady={() => void bootstrap()} />;
+  const meta = viewMeta[view];
+  const navigate = (nextView: View) => { setView(nextView); setMobileMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const mobileNav = nav.filter((item) => ['home', 'journeys', 'contacts', 'alerts'].includes(item.id));
   return <div className="app-shell">
-    <aside><div className="logo"><div className="mark small">SR</div><strong>SafeRoam</strong></div><nav>{nav.map((item) => <button key={item.id} className={view === item.id ? 'active' : ''} onClick={() => setView(item.id)}><span>{item.glyph}</span>{item.label}</button>)}</nav>
-      <div className="sidebar-bottom"><button onClick={() => setView('settings')}>⚙ Settings</button><div className="profile"><span>{user.name?.[0] ?? 'S'}</span><div><strong>{user.name}</strong><small>{user.email}</small></div></div></div>
+    <aside className="app-sidebar"><div className="logo"><BrandMark small /><div><strong>SafeRoam</strong><small>Personal safety</small></div></div><p className="nav-section-label">Workspace</p><nav>{nav.map((item) => <button key={item.id} className={view === item.id ? 'active' : ''} aria-current={view === item.id ? 'page' : undefined} onClick={() => navigate(item.id)}><span className="nav-icon"><AppIcon name={item.icon} /></span><span>{item.label}</span></button>)}</nav>
+      <div className="sidebar-bottom"><button className={view === 'settings' ? 'active' : ''} onClick={() => navigate('settings')}><span className="nav-icon"><AppIcon name="settings" /></span><span>Settings</span></button><div className="profile"><span>{user.name?.[0] ?? 'S'}</span><div><strong>{user.name}</strong><small>{user.email}</small></div><i className="profile-status" aria-label="Account active" /></div></div>
     </aside>
-    <main className="content"><header><div><p className="eyebrow">{online ? '● CONNECTED' : '○ OFFLINE — PINGS WILL QUEUE'}</p><h1>{view === 'home' ? `Good ${new Date().getHours() < 12 ? 'morning' : 'evening'}, ${user.name?.split(' ')[0]}` : view[0].toUpperCase() + view.slice(1)}</h1></div><div className="header-actions">{installEvent && <button onClick={() => void installEvent.prompt()}>Install app</button>}<a className="dial" href="tel:112">Call 112</a></div></header>
+    <main className="content"><header className="app-header"><div className="page-heading"><span className="mobile-app-mark"><BrandMark small /></span><div className="page-copy"><div className="header-breadcrumb"><span>SafeRoam</span><i>/</i><strong>{meta.eyebrow}</strong></div><h1>{view === 'home' ? `Good ${new Date().getHours() < 12 ? 'morning' : 'evening'}, ${user.name?.split(' ')[0]}` : meta.title}</h1><p className="page-description">{meta.description}</p></div></div><div className="header-actions"><div className={`protection-state ${active ? 'active' : ''}`}><span className="protection-icon"><AppIcon name="shield" /></span><span><strong>{active ? 'Journey protected' : 'Protection ready'}</strong><small>{active ? 'Monitoring every 30 seconds' : 'Start when you are ready'}</small></span></div><span className={`network-pill ${online ? 'online' : 'offline'}`}><i />{online ? 'Connected' : 'Offline · queuing'}</span>{installEvent && <button className="install-action" onClick={() => void installEvent.prompt()}>Install app</button>}<a className="dial" href="tel:112"><AppIcon name="phone" /> <span>Call 112</span></a></div></header>
       {(notice || error) && <div className={error ? 'banner danger' : 'banner'} role="status">{error || notice}<button onClick={() => { setError(''); setNotice(''); }}>×</button></div>}
       {pendingSos && <div className="sos-cancel"><strong>Shake SOS detected</strong><span>Sending in two seconds…</span><button onClick={() => { clearTimeout(pendingSos); setPendingSos(null); }}>Cancel SOS</button></div>}
-      {view === 'home' && <Home active={active} onChanged={loadSession} onShareToken={setShareToken} onSos={() => void triggerSos()} setNotice={setNotice} />}
-      {view === 'journeys' && <Journeys />}
-      {view === 'contacts' && <Contacts />}
-      {view === 'checkins' && <Checkins />}
-      {view === 'zones' && <UnsafeZones setNotice={setNotice} />}
-      {view === 'alerts' && <Alerts />}
-      {view === 'tools' && <Tools active={active} shareToken={shareToken} setShareToken={setShareToken} enableShake={enableShake} setFakeCall={setFakeCall} setNotice={setNotice} />}
-      {view === 'settings' && <Settings user={user} setNotice={setNotice} onLogout={async () => { const { disablePushNotifications } = await import('./lib/push'); await disablePushNotifications().catch(() => undefined); await logout(); setUser(null); }} />}
+      <div className="view-stage" key={view}>
+        {view === 'home' && <Home active={active} onChanged={loadSession} onShareToken={setShareToken} onSos={() => void triggerSos()} setNotice={setNotice} />}
+        {view === 'journeys' && <Journeys />}
+        {view === 'contacts' && <Contacts />}
+        {view === 'checkins' && <Checkins />}
+        {view === 'zones' && <UnsafeZones setNotice={setNotice} />}
+        {view === 'alerts' && <Alerts />}
+        {view === 'tools' && <Tools active={active} shareToken={shareToken} setShareToken={setShareToken} enableShake={enableShake} setFakeCall={setFakeCall} setNotice={setNotice} />}
+        {view === 'settings' && <Settings user={user} setNotice={setNotice} onLogout={async () => { const { disablePushNotifications } = await import('./lib/push'); await disablePushNotifications().catch(() => undefined); await logout(); setUser(null); }} />}
+      </div>
     </main>
-    {fakeCall && <div className="call-screen"><p>Incoming call</p><h2>Home</h2><div><button className="decline" onClick={() => setFakeCall(false)}>✕</button><button className="accept" onClick={() => setFakeCall(false)}>●</button></div></div>}
+    <nav className="mobile-nav" aria-label="Primary navigation">{mobileNav.map((item) => <button key={item.id} className={view === item.id ? 'active' : ''} aria-current={view === item.id ? 'page' : undefined} onClick={() => navigate(item.id)}><span className="nav-icon"><AppIcon name={item.icon} /></span><span>{item.label}</span></button>)}<button className={mobileMenuOpen || ['checkins', 'zones', 'tools', 'settings'].includes(view) ? 'active' : ''} aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen((open) => !open)}><span className="nav-icon"><AppIcon name="more" /></span><span>More</span></button></nav>
+    {mobileMenuOpen && <><button className="mobile-sheet-backdrop" aria-label="Close navigation" onClick={() => setMobileMenuOpen(false)} /><section className="mobile-sheet" role="dialog" aria-modal="true" aria-label="More SafeRoam features"><div className="sheet-handle" /><div className="sheet-heading"><div><p className="eyebrow">MORE</p><h2>Your safety workspace</h2></div><button aria-label="Close" onClick={() => setMobileMenuOpen(false)}>×</button></div><div className="mobile-sheet-grid">{nav.filter((item) => ['checkins', 'zones', 'tools'].includes(item.id)).map((item) => <button key={item.id} onClick={() => navigate(item.id)}><span className="nav-icon"><AppIcon name={item.icon} /></span><span><strong>{item.label}</strong><small>{viewMeta[item.id].description}</small></span></button>)}<button onClick={() => navigate('settings')}><span className="nav-icon"><AppIcon name="settings" /></span><span><strong>Settings</strong><small>{viewMeta.settings.description}</small></span></button></div></section></>}
+    {fakeCall && <div className="call-screen"><div className="call-avatar"><BrandMark /></div><p>Incoming SafeRoam call</p><h2>Home</h2><span className="call-subtitle">Mobile</span><div><button className="decline" aria-label="Decline call" onClick={() => setFakeCall(false)}><AppIcon name="phone" /></button><button className="accept" aria-label="Accept call" onClick={() => setFakeCall(false)}><AppIcon name="phone" /></button></div></div>}
   </div>;
 }
 
@@ -350,7 +412,7 @@ function Tools({ active, shareToken, setShareToken, enableShake, setFakeCall, se
       else setNotice(`Journey link: ${shareUrl}`);
     } catch (reason) { if ((reason as DOMException)?.name !== 'AbortError') setNotice(message(reason)); }
   }
-  return <div className="tool-grid"><article><span className="tool-icon">≈</span><h3>Shake SOS</h3><p>Three acceleration spikes over 25 m/s² within 1.5 seconds. A two-second cancellation window prevents mistakes.</p><button onClick={() => void enableShake()}>Enable from this gesture</button></article><article><span className="tool-icon">☎</span><h3>Fake call</h3><p>Create a discreet reason to step away. This stays on your device.</p><select value={callDelay} onChange={(e) => setCallDelay(Number(e.target.value))}><option value={5}>In 5 seconds</option><option value={10}>In 10 seconds</option><option value={30}>In 30 seconds</option></select><button onClick={scheduleCall}>Schedule fake call</button></article><article className="wide"><span className="tool-icon">□</span><h3>Private evidence</h3><p>Text and media are encrypted with AES-256-GCM before durable storage.</p><textarea value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder="Record dates, details, vehicle information, or anything you may need later." /><div className="row"><button disabled={evidenceBusy} onClick={() => void saveEvidence()}>Save encrypted note</button><label className="button-file">Add photo<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={evidenceBusy} onChange={(event) => { void addPhoto(event.target.files?.[0]); event.target.value = ''; }} /></label><button disabled={evidenceBusy} onClick={recording ? stopAudio : () => void startAudio()}>{recording ? 'Stop audio recording' : 'Record foreground audio'}</button><button onClick={() => void exportEvidence()}>Export PDF on this device</button></div></article><article><span className="tool-icon">↗</span><h3>Share journey</h3><p>{active ? 'This one-session link expires as soon as the journey ends.' : 'Start a journey to create a live one-session link.'}</p><button disabled={!active} onClick={() => void shareJourney()}>{typeof navigator.share === 'function' ? 'Open Web Share' : 'Copy journey link'}</button></article></div>;
+  return <div className="tool-grid"><article><span className="tool-icon"><AppIcon name="shield" /></span><span className="tool-kicker">Device gesture</span><h3>Shake SOS</h3><p>Three acceleration spikes over 25 m/s² within 1.5 seconds. A two-second cancellation window prevents mistakes.</p><button onClick={() => void enableShake()}>Enable from this gesture</button></article><article><span className="tool-icon"><AppIcon name="phone" /></span><span className="tool-kicker">Discreet exit</span><h3>Fake call</h3><p>Create a discreet reason to step away. This stays on your device.</p><select value={callDelay} onChange={(e) => setCallDelay(Number(e.target.value))}><option value={5}>In 5 seconds</option><option value={10}>In 10 seconds</option><option value={30}>In 30 seconds</option></select><button onClick={scheduleCall}>Schedule fake call</button></article><article className="wide"><span className="tool-icon"><AppIcon name="camera" /></span><span className="tool-kicker">Encrypted vault</span><h3>Private evidence</h3><p>Text and media are encrypted with AES-256-GCM before durable storage.</p><textarea value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder="Record dates, details, vehicle information, or anything you may need later." /><div className="row"><button disabled={evidenceBusy} onClick={() => void saveEvidence()}>Save encrypted note</button><label className="button-file"><AppIcon name="camera" /> Add photo<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={evidenceBusy} onChange={(event) => { void addPhoto(event.target.files?.[0]); event.target.value = ''; }} /></label><button disabled={evidenceBusy} onClick={recording ? stopAudio : () => void startAudio()}><AppIcon name="audio" /> {recording ? 'Stop recording' : 'Record audio'}</button><button onClick={() => void exportEvidence()}>Export PDF</button></div></article><article><span className="tool-icon"><AppIcon name="share" /></span><span className="tool-kicker">Trusted circle</span><h3>Share journey</h3><p>{active ? 'This one-session link expires as soon as the journey ends.' : 'Start a journey to create a live one-session link.'}</p><button disabled={!active} onClick={() => void shareJourney()}>{typeof navigator.share === 'function' ? 'Open Web Share' : 'Copy journey link'}</button></article></div>;
 }
 
 function PublicTracking({ token }: { token: string }) {
@@ -364,11 +426,11 @@ function PublicTracking({ token }: { token: string }) {
   useEffect(() => { void load(); const timer = window.setInterval(() => void load(), 15_000); return () => clearInterval(timer); }, [load]);
   useEffect(() => { let stop: () => void = () => {}; void import('./lib/tracking').then(({ connectLiveTracking }) => connectLiveTracking(token, setLive)).then((cleanup) => { stop = cleanup; }).catch(() => undefined); return () => stop(); }, [token]);
 
-  if (error) return <main className="auth-shell"><section className="auth-card"><div className="mark">SR</div><h2>Journey link unavailable</h2><p className="error">{error}</p><p>This link expires immediately when the journey ends.</p></section></main>;
-  if (!tracking) return <div className="splash"><div className="mark">SR</div><p>Opening live journey…</p></div>;
+  if (error) return <main className="auth-shell"><section className="auth-card"><BrandMark /><h2>Journey link unavailable</h2><p className="error">{error}</p><p>This link expires immediately when the journey ends.</p></section></main>;
+  if (!tracking) return <div className="splash"><BrandMark /><p>Opening live journey…</p></div>;
   const lat = live?.lat ?? tracking.lastLat; const lng = live?.lng ?? tracking.lastLng;
   const mapsUrl = lat && lng ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}` : null;
-  return <main className="auth-shell"><section className="brand-panel"><div className="mark">SR</div><p className="eyebrow">LIVE JOURNEY · {tracking.status.toUpperCase()}</p><h1>{tracking.userName} is sharing a journey.</h1><p>Destination: {tracking.destAddress ?? 'Not provided'}</p><a className="dial" href="tel:112">Dial 112</a></section><section className="auth-card"><span className="status-dot" /><h2>{tracking.hasAlert ? 'Safety attention requested' : 'Journey monitoring active'}</h2><dl><div><dt>Last update</dt><dd>{(live?.pingedAt ?? tracking.lastPingAt) ? new Date(live?.pingedAt ?? tracking.lastPingAt!).toLocaleString() : 'Waiting for location'}</dd></div><div><dt>Coordinates</dt><dd>{lat && lng ? `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}` : 'Not available yet'}</dd></div></dl>{mapsUrl && <a className="primary" href={mapsUrl} target="_blank" rel="noreferrer">Open current location on map</a>}<p className="fine">This page reveals only the active journey. It cannot show previous travel and stops working when the journey ends. SafeRoam does not call 112 automatically.</p></section></main>;
+  return <main className="auth-shell"><section className="brand-panel"><BrandMark /><p className="eyebrow">LIVE JOURNEY · {tracking.status.toUpperCase()}</p><h1>{tracking.userName} is sharing a journey.</h1><p>Destination: {tracking.destAddress ?? 'Not provided'}</p><a className="dial" href="tel:112">Dial 112</a></section><section className="auth-card"><span className="status-dot" /><h2>{tracking.hasAlert ? 'Safety attention requested' : 'Journey monitoring active'}</h2><dl><div><dt>Last update</dt><dd>{(live?.pingedAt ?? tracking.lastPingAt) ? new Date(live?.pingedAt ?? tracking.lastPingAt!).toLocaleString() : 'Waiting for location'}</dd></div><div><dt>Coordinates</dt><dd>{lat && lng ? `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}` : 'Not available yet'}</dd></div></dl>{mapsUrl && <a className="primary" href={mapsUrl} target="_blank" rel="noreferrer">Open current location on map</a>}<p className="fine">This page reveals only the active journey. It cannot show previous travel and stops working when the journey ends. SafeRoam does not call 112 automatically.</p></section></main>;
 }
 
 function ContactResponse({ token }: { token: string }) {
@@ -378,10 +440,10 @@ function ContactResponse({ token }: { token: string }) {
     try { await api(`/alerts/emergency/${encodeURIComponent(token)}/acknowledge`, { method: 'POST', body: JSON.stringify({ outcome }) }); setDone(true); }
     catch (reason) { setError(message(reason)); }
   }
-  if (error) return <main className="auth-shell"><section className="auth-card"><div className="mark">SR</div><h2>Response link unavailable</h2><p className="error">{error}</p></section></main>;
-  if (!alert) return <div className="splash"><div className="mark">SR</div><p>Verifying secure response link…</p></div>;
+  if (error) return <main className="auth-shell"><section className="auth-card"><BrandMark /><h2>Response link unavailable</h2><p className="error">{error}</p></section></main>;
+  if (!alert) return <div className="splash"><BrandMark /><p>Verifying secure response link…</p></div>;
   const mapsUrl = alert.lastLat && alert.lastLng ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${alert.lastLat},${alert.lastLng}`)}` : null;
-  return <main className="auth-shell"><section className="brand-panel"><div className="mark">SR</div><p className="eyebrow">TRUSTED CONTACT ALERT</p><h1>{alert.userName} may need you.</h1><p>{alert.alertType.replace(/_/g, ' ')} · {alert.severity}</p><a className="dial" href="tel:112">Dial 112 yourself</a></section><section className="auth-card"><h2>{done ? 'Response recorded' : 'Can you contact them now?'}</h2><p>Triggered {new Date(alert.triggeredAt).toLocaleString()}.</p>{mapsUrl && <a href={mapsUrl} target="_blank" rel="noreferrer">Open last known location</a>}{!done && <div className="row"><button className="primary" onClick={() => void acknowledge()}>I’m responding — stop later levels</button><button onClick={() => void acknowledge('called_emergency')}>I called 112 — record handoff</button></div>}<p className="fine">Acknowledging cancels pending escalation levels. It does not place an emergency call. Dial 112 only if you decide it is necessary.</p></section></main>;
+  return <main className="auth-shell"><section className="brand-panel"><BrandMark /><p className="eyebrow">TRUSTED CONTACT ALERT</p><h1>{alert.userName} may need you.</h1><p>{alert.alertType.replace(/_/g, ' ')} · {alert.severity}</p><a className="dial" href="tel:112">Dial 112 yourself</a></section><section className="auth-card"><h2>{done ? 'Response recorded' : 'Can you contact them now?'}</h2><p>Triggered {new Date(alert.triggeredAt).toLocaleString()}.</p>{mapsUrl && <a href={mapsUrl} target="_blank" rel="noreferrer">Open last known location</a>}{!done && <div className="row"><button className="primary" onClick={() => void acknowledge()}>I’m responding — stop later levels</button><button onClick={() => void acknowledge('called_emergency')}>I called 112 — record handoff</button></div>}<p className="fine">Acknowledging cancels pending escalation levels. It does not place an emergency call. Dial 112 only if you decide it is necessary.</p></section></main>;
 }
 function Settings({ user, setNotice, onLogout }: { user: User; setNotice: (value: string) => void; onLogout: () => Promise<void> }) {
   async function enablePush() {
@@ -390,5 +452,5 @@ function Settings({ user, setNotice, onLogout }: { user: User; setNotice: (value
     setNotice(result === 'enabled' ? 'Safety notifications enabled on this device.' : result === 'denied' ? 'Notification permission is blocked in browser settings.' : 'Web push is unavailable or Firebase configuration is incomplete.');
   }
   async function disablePush() { const { disablePushNotifications } = await import('./lib/push'); await disablePushNotifications(); setNotice('Safety notifications disabled on this device.'); }
-  return <section className="panel settings"><h2>Account and safety</h2><dl><div><dt>Name</dt><dd>{user.name}</dd></div><div><dt>Email</dt><dd>{user.email}</dd></div><div><dt>Emergency number</dt><dd>112 · person-initiated only</dd></div><div><dt>Credential storage</dt><dd>Secure HTTP-only cookies</dd></div></dl><div className="row"><button onClick={() => void enablePush()}>Enable safety notifications</button><button onClick={() => void disablePush()}>Disable notifications</button></div><button onClick={() => void onLogout()}>Sign out on this device</button><p className="fine">SafeRoam never calls emergency services unattended. Contacts and operations receive a manual handoff prompt; a person decides whether to dial 112.</p></section>;
+  return <section className="panel settings"><div className="settings-heading"><span className="tool-icon"><AppIcon name="settings" /></span><div><span className="tool-kicker">Account protection</span><h2>Account and safety</h2><p>Manage how this device communicates with SafeRoam.</p></div></div><dl><div><dt>Name</dt><dd>{user.name}</dd></div><div><dt>Email</dt><dd>{user.email}</dd></div><div><dt>Emergency number</dt><dd>112 · person-initiated only</dd></div><div><dt>Credential storage</dt><dd>Secure HTTP-only cookies</dd></div></dl><div className="settings-actions"><div><strong>Safety notifications</strong><span>Receive journey and trusted-contact updates on this device.</span></div><div className="row"><button onClick={() => void enablePush()}>Enable</button><button onClick={() => void disablePush()}>Disable</button></div></div><button className="signout-button" onClick={() => void onLogout()}>Sign out on this device</button><p className="fine">SafeRoam never calls emergency services unattended. Contacts and operations receive a manual handoff prompt; a person decides whether to dial 112.</p></section>;
 }

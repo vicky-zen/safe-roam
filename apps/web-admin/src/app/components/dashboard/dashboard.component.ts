@@ -14,6 +14,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { SkeletonModule } from 'primeng/skeleton';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import Chart from 'chart.js/auto';
+import { SafeIconComponent } from '../ui/safe-icon/safe-icon.component';
 
 interface ExecutiveStats {
   // Users
@@ -52,7 +53,8 @@ interface ExecutiveStats {
     TooltipModule,
     DialogModule,
     InputTextModule,
-    SkeletonModule
+    SkeletonModule,
+    SafeIconComponent
   ],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss'
@@ -68,6 +70,7 @@ export class DashboardComponent implements OnInit, AfterViewInit {
 
   isLoading = signal(true);
   errorMessage = signal<string | null>(null);
+  lastUpdated = signal('just now');
 
   // Executive dashboard states
   stats = signal<ExecutiveStats>({
@@ -102,7 +105,7 @@ export class DashboardComponent implements OnInit, AfterViewInit {
     this.headerService.actions.set([
       {
         label: 'Refresh',
-        icon: 'pi pi-refresh',
+        icon: 'refresh',
         class: 'sr-btn-sm',
         action: () => this.loadData(),
         ariaLabel: 'Sync System telemetry data'
@@ -173,9 +176,13 @@ export class DashboardComponent implements OnInit, AfterViewInit {
         if (res.success) {
           this.pendingZones.set(res.data);
         }
+        this.lastUpdated.set(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
         this.isLoading.set(false);
       },
-      error: () => this.isLoading.set(false)
+      error: () => {
+        this.lastUpdated.set(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+        this.isLoading.set(false);
+      }
     });
 
     this.adminService.getAuditLogs({ page: 1, limit: 5 }).subscribe({
@@ -185,7 +192,7 @@ export class DashboardComponent implements OnInit, AfterViewInit {
           text: `${row.admin?.name ?? 'System'} · ${String(row.action).replace(/[._]/g, ' ')}${row.actionTarget ? ` · ${row.actionTarget}` : ''}`,
           type: String(row.action).includes('security') || String(row.action).includes('login') ? 'security' : 'governance',
           time: new Date(row.createdAt).toLocaleString(),
-          icon: String(row.action).includes('security') ? 'pi pi-lock' : 'pi pi-history'
+          icon: String(row.action).includes('security') ? 'lock' : 'history'
         })));
       },
       error: () => this.recentActivities.set([])
@@ -211,12 +218,12 @@ export class DashboardComponent implements OnInit, AfterViewInit {
         datasets: [{
           label: 'New Signups',
           data,
-          borderColor: '#818CF8',
-          backgroundColor: 'rgba(129, 140, 248, 0.05)',
+          borderColor: '#E8354A',
+          backgroundColor: 'rgba(232, 53, 74, 0.08)',
           fill: true,
           tension: 0.4,
           borderWidth: 2,
-          pointBackgroundColor: '#818CF8',
+          pointBackgroundColor: '#E8354A',
           pointBorderColor: '#FAFAFA'
         }]
       },
@@ -279,7 +286,6 @@ export class DashboardComponent implements OnInit, AfterViewInit {
     this.confirmationService.confirm({
       message: msg,
       header: 'Confirm Moderation',
-      icon: 'pi pi-exclamation-triangle',
       accept: () => {
         this.adminService.verifyZone(id, status).subscribe({
           next: (res) => {

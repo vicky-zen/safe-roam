@@ -12,21 +12,21 @@
   @if (!isLoading() && stats()) {
   <div class="webhook-stats-row">
     <div class="stat-card">
-      <div class="stat-icon"><i class="pi pi-link"></i></div>
+      <div class="stat-icon"><sr-icon name="link" /></div>
       <div class="stat-content">
         <div class="stat-value">{{ stats().total || 0 }}</div>
         <div class="stat-label">Total Webhooks</div>
       </div>
     </div>
     <div class="stat-card">
-      <div class="stat-icon active"><i class="pi pi-check-circle"></i></div>
+      <div class="stat-icon active"><sr-icon name="check-circle" /></div>
       <div class="stat-content">
         <div class="stat-value">{{ stats().active || 0 }}</div>
         <div class="stat-label">Active</div>
       </div>
     </div>
     <div class="stat-card">
-      <div class="stat-icon"><i class="pi pi-send"></i></div>
+      <div class="stat-icon"><sr-icon name="send" /></div>
       <div class="stat-content">
         <div class="stat-value">{{ stats().totalDeliveries || 0 }}</div>
         <div class="stat-label">Deliveries (7d)</div>
@@ -34,7 +34,7 @@
     </div>
     <div class="stat-card">
       <div class="stat-icon" [class.success]="stats().successRate >= 95" [class.warn]="stats().successRate < 95">
-        <i class="pi pi-chart-line"></i>
+        <sr-icon name="chart-line" />
       </div>
       <div class="stat-content">
         <div class="stat-value">{{ stats().successRate || 0 }}%</div>
@@ -42,7 +42,7 @@
       </div>
     </div>
     <div class="stat-card">
-      <div class="stat-icon"><i class="pi pi-clock"></i></div>
+      <div class="stat-icon"><sr-icon name="clock" /></div>
       <div class="stat-content">
         <div class="stat-value">{{ stats().avgResponseTime || 0 }}ms</div>
         <div class="stat-label">Avg Response</div>
@@ -66,11 +66,11 @@
     </div>
     } @else if (webhooks().length === 0) {
     <div class="empty-state">
-      <i class="pi pi-link empty-icon"></i>
+      <sr-icon name="link" class="empty-icon" [size]="24" />
       <h3>No Webhooks Configured</h3>
       <p>Create your first webhook to receive real-time event notifications.</p>
       <button class="sr-btn sr-btn-primary" (click)="openCreateDialog()">
-        <i class="pi pi-plus"></i> Create Webhook
+        <sr-icon name="plus" /> Create Webhook
       </button>
     </div>
     } @else {
@@ -132,35 +132,35 @@
                 (click)="testWebhook(wh)"
                 [disabled]="!wh.isActive"
               >
-                <i class="pi pi-send"></i>
+                <sr-icon name="send" />
               </button>
               <button
                 class="sr-btn-icon"
                 pTooltip="View details & history"
                 (click)="openDetailDialog(wh)"
               >
-                <i class="pi pi-history"></i>
+                <sr-icon name="history" />
               </button>
               <button
                 class="sr-btn-icon"
                 pTooltip="Edit"
                 (click)="openEditDialog(wh)"
               >
-                <i class="pi pi-pencil"></i>
+                <sr-icon name="pencil" />
               </button>
               <button
                 class="sr-btn-icon"
                 [pTooltip]="wh.isActive ? 'Disable' : 'Enable'"
                 (click)="toggleWebhook(wh)"
               >
-                <i [class]="wh.isActive ? 'pi pi-ban' : 'pi pi-play'"></i>
+                <sr-icon [name]="wh.isActive ? 'ban' : 'play'" />
               </button>
               <button
                 class="sr-btn-icon danger"
                 pTooltip="Delete"
                 (click)="deleteWebhook(wh)"
               >
-                <i class="pi pi-trash"></i>
+                <sr-icon name="trash" />
               </button>
             </div>
           </td>
@@ -187,7 +187,7 @@
   <!-- Secret Reveal Step -->
   <div class="secret-reveal">
     <div class="secret-alert">
-      <i class="pi pi-exclamation-triangle"></i>
+      <sr-icon name="exclamation-triangle" />
       <div>
         <strong>Webhook Created!</strong>
         <p>Copy your webhook secret now. It will not be shown again.</p>
@@ -196,7 +196,7 @@
     <div class="secret-display">
       <code>{{ newWebhookSecret() }}</code>
       <button class="sr-btn-icon" (click)="copyToClipboard(newWebhookSecret()!)">
-        <i class="pi pi-copy"></i>
+        <sr-icon name="copy" />
       </button>
     </div>
     <div class="secret-actions">
@@ -304,7 +304,7 @@
     <div class="dialog-actions">
       <button class="sr-btn sr-btn-secondary" (click)="closeCreateDialog()">Cancel</button>
       <button class="sr-btn sr-btn-primary" (click)="createWebhook()">
-        <i class="pi pi-plus"></i> Create Webhook
+        <sr-icon name="plus" /> Create Webhook
       </button>
     </div>
   </div>
@@ -406,7 +406,7 @@
     <div class="dialog-actions">
       <button class="sr-btn sr-btn-secondary" (click)="isEditDialogOpen.set(false)">Cancel</button>
       <button class="sr-btn sr-btn-primary" (click)="saveWebhook()">
-        <i class="pi pi-check"></i> Save Changes
+        <sr-icon name="check" /> Save Changes
       </button>
     </div>
   </div>
@@ -427,7 +427,7 @@
   @if (regeneratedSecret()) {
   <div class="secret-reveal">
     <div class="secret-alert warning">
-      <i class="pi pi-exclamation-triangle"></i>
+      <sr-icon name="exclamation-triangle" />
       <div>
         <strong>Secret Regenerated!</strong>
         <p>Update your endpoint with the new secret immediately.</p>
@@ -436,7 +436,7 @@
     <div class="secret-display">
       <code>{{ regeneratedSecret() }}</code>
       <button class="sr-btn-icon" (click)="copyToClipboard(regeneratedSecret()!)">
-        <i class="pi pi-copy"></i>
+        <sr-icon name="copy" />
       </button>
     </div>
   </div>
@@ -462,7 +462,7 @@
       <span class="detail-stat-error">{{ selectedWebhook()?.lastError }}</span>
       } @else {
       <span class="detail-stat-value">
-        <i class="pi pi-check-circle" style="color: var(--color-success)"></i>
+        <sr-icon name="check-circle" style="color: var(--color-success)" />
       </span>
       }
       <span class="detail-stat-label">Last Error</span>
@@ -480,7 +480,7 @@
           (click)="changeDeliveryPage(-1)"
           [disabled]="deliveryPage() === 1"
         >
-          <i class="pi pi-chevron-left"></i>
+          <sr-icon name="chevron-left" />
         </button>
         <span class="page-info">Page {{ deliveryPage() }}</span>
         <button
@@ -488,14 +488,14 @@
           (click)="changeDeliveryPage(1)"
           [disabled]="deliveries().length < 20"
         >
-          <i class="pi pi-chevron-right"></i>
+          <sr-icon name="chevron-right" />
         </button>
       </div>
     </div>
 
     @if (deliveries().length === 0) {
     <div class="empty-deliveries">
-      <i class="pi pi-inbox"></i>
+      <sr-icon name="inbox" />
       <p>No deliveries yet.</p>
     </div>
     } @else {
@@ -537,16 +537,16 @@
   <!-- Detail Actions -->
   <div class="detail-actions">
     <button class="sr-btn sr-btn-secondary" (click)="openEditDialog(selectedWebhook())">
-      <i class="pi pi-pencil"></i> Edit
+      <sr-icon name="pencil" /> Edit
     </button>
     <button class="sr-btn sr-btn-secondary" (click)="testWebhook(selectedWebhook())">
-      <i class="pi pi-send"></i> Test Now
+      <sr-icon name="send" /> Test Now
     </button>
     <button class="sr-btn sr-btn-warning" (click)="regenerateSecret(selectedWebhook())">
-      <i class="pi pi-key"></i> Regenerate Secret
+      <sr-icon name="key" /> Regenerate Secret
     </button>
     <button class="sr-btn sr-btn-danger" (click)="deleteWebhook(selectedWebhook()); isDetailDialogOpen.set(false)">
-      <i class="pi pi-trash"></i> Delete
+      <sr-icon name="trash" /> Delete
     </button>
   </div>
 </p-dialog>

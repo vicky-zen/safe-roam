@@ -5,11 +5,12 @@ import { HeaderService } from '../../services/header.service';
 import { TableModule, TableLazyLoadEvent } from 'primeng/table';
 import { ButtonModule } from 'primeng/button';
 import { SkeletonModule } from 'primeng/skeleton';
+import { SafeIconComponent } from '../ui/safe-icon/safe-icon.component';
 
 @Component({
   selector: 'app-audit-logs',
   standalone: true,
-  imports: [CommonModule, TableModule, ButtonModule, SkeletonModule],
+  imports: [CommonModule, TableModule, ButtonModule, SkeletonModule, SafeIconComponent],
   templateUrl: './audit-logs.component.html',
   styleUrl: './audit-logs.component.scss'
 })
@@ -21,10 +22,10 @@ export class AuditLogsComponent implements OnInit {
   limit = signal(10);
   isLoading = signal(false);
 
-  dummyLogs = Array(10).fill({ isSkeleton: true });
+  loadingRows = Array(10).fill({ isSkeleton: true });
   displayLogs = computed(() => {
     if (this.isLoading() && this.logs().length === 0) {
-      return this.dummyLogs;
+      return this.loadingRows;
     }
     return this.logs();
   });
@@ -37,7 +38,7 @@ export class AuditLogsComponent implements OnInit {
     this.headerService.actions.set([
       {
         label: 'Sync Log Stream',
-        icon: 'pi pi-refresh',
+        icon: 'refresh',
         action: () => this.loadLogs(),
         ariaLabel: 'Refresh compliance logs'
       }

@@ -1,0 +1,19 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-brand: var(--sr-primary);
+  --color-brand-hover: var(--sr-primary-hover);
+  --color-canvas: var(--sr-bg);
+  --color-surface: var(--sr-surface);
+  --color-subtle: var(--sr-surface-secondary);
+  --color-ink: var(--sr-text);
+  --color-ink-secondary: var(--sr-text-secondary);
+  --color-ink-muted: var(--sr-text-muted);
+  --color-positive: var(--sr-success);
+  --color-warning: var(--sr-amber);
+  --color-info: var(--sr-blue);
+  --radius-control: 0.75rem;
+  --radius-card: 1rem;
+  --radius-panel: 1.25rem;
+  --shadow-surface: var(--sr-shadow);
+}

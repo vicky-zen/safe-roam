@@ -34,7 +34,8 @@ import {
   patchAutomationRule,
   getSecurityEvents,
   getSecurityThreats,
-  queryAiCopilot
+  queryAiCopilot,
+  getExplorerMetadata
 } from '../controllers/admin-evolution.controller.js';
 
 const router: IRouter = Router();
@@ -197,6 +198,7 @@ router.post('/governance/grants', validateBody(grantSchema), createAccessGrant);
 router.patch('/governance/grants/:id', validateBody(patchGrantSchema), patchAccessGrant);
 
 // Data Explorer
+router.get('/reports/metadata', getExplorerMetadata);
 router.post('/reports/query', validateBody(explorerSchema), executeExplorerQuery);
 
 // Automation Rules
