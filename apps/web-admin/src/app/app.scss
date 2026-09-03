@@ -121,7 +121,7 @@
     gap: var(--spacing-sm);
     background: var(--surface-card);
 
-    i {
+    sr-icon {
       font-size: 17px;
       color: var(--text-color-muted);
       flex-shrink: 0;
@@ -183,7 +183,7 @@
         align-items: center;
         gap: var(--spacing-sm);
 
-        i {
+        sr-icon {
           font-size: 15px;
           color: var(--text-color-muted);
           width: 18px;
@@ -215,7 +215,7 @@
       &.focused, &:hover {
         background-color: var(--primary-color-bg);
 
-        .item-info i { color: var(--primary-color); }
+        .item-info sr-icon { color: var(--primary-color); }
       }
     }
   }
@@ -473,7 +473,7 @@
       gap: var(--spacing-xxs);
       color: var(--text-color-secondary);
 
-      i { color: var(--color-success); font-size: 10px; }
+      sr-icon { color: var(--color-success); }
     }
   }
 

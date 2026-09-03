@@ -81,11 +81,8 @@
 
       <div class="dialog-form-group">
         <label for="durationSelect" class="dialog-label">Clearance Duration</label>
-        <select id="durationSelect" [(ngModel)]="requestDurationHours" class="sr-input">
-          <option [value]="1">1 Hour</option>
-          <option [value]="4">4 Hours</option>
-          <option [value]="8">8 Hours</option>
-          <option [value]="24">24 Hours (1 Day)</option>
+        <select id="durationSelect" [(ngModel)]="requestDurationHours" class="sr-input" [disabled]="durationOptions().length === 0">
+          <option *ngFor="let option of durationOptions()" [value]="option.value">{{ option.label }}</option>
         </select>
       </div>
 

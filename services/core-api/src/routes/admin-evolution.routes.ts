@@ -35,7 +35,8 @@ import {
   getSecurityEvents,
   getSecurityThreats,
   queryAiCopilot,
-  getExplorerMetadata
+  getExplorerMetadata,
+  getAdminUiMetadata
 } from '../controllers/admin-evolution.controller.js';
 
 const router: IRouter = Router();
@@ -115,7 +116,6 @@ const campaignSchema = Joi.object({
 });
 
 const grantSchema = Joi.object({
-  adminUserId: Joi.string().uuid().required(),
   roleId: Joi.string().uuid().optional(),
   permissionId: Joi.string().uuid().optional(),
   expiresAt: Joi.date().iso().required(),
@@ -128,6 +128,7 @@ const patchGrantSchema = Joi.object({
 
 const explorerSchema = Joi.object({
   entity: Joi.string().required(),
+  columns: Joi.array().items(Joi.string().required()).min(1).unique().required(),
   limit: Joi.number().optional(),
   filters: Joi.array().items(Joi.object({
     field: Joi.string().required(),
@@ -198,6 +199,7 @@ router.post('/governance/grants', validateBody(grantSchema), createAccessGrant);
 router.patch('/governance/grants/:id', validateBody(patchGrantSchema), patchAccessGrant);
 
 // Data Explorer
+router.get('/ui/metadata', getAdminUiMetadata);
 router.get('/reports/metadata', getExplorerMetadata);
 router.post('/reports/query', validateBody(explorerSchema), executeExplorerQuery);
 

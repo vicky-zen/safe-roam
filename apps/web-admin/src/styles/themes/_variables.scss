@@ -11,6 +11,13 @@ $breakpoint-xl: 1400px;
   --font-heading: 'Inter', system-ui, -apple-system, sans-serif;
   --font-body: 'Inter', system-ui, -apple-system, sans-serif;
   --color-primary: var(--primary-color);
+  --bg-canvas: var(--surface-ground);
+  --bg-surface: var(--surface-card);
+  --bg-subtle: var(--surface-inset);
+  --text-primary: var(--text-color);
+  --text-secondary: var(--text-color-secondary);
+  --border-subtle: var(--surface-border);
+  --accent-primary: var(--primary-color);
 
   /* Android parity: 4px base spacing grid */
   --spacing-xxs: 0.25rem;  /* 4px */

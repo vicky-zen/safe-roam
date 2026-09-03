@@ -1,5 +1,5 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
-import { queryAiCopilot, executeExplorerQuery } from './admin-evolution.controller.js';
+import { createAccessGrant, executeExplorerQuery, getAdminUiMetadata, queryAiCopilot } from './admin-evolution.controller.js';
 import { AppDataSource } from '../config/data-source.js';
 import { checkImpossibleTravel } from '../utils/travel.js';
 
@@ -30,6 +30,50 @@ vi.mock('../config/socket.js', () => ({
 }));
 
 describe('Admin Evolution Features & Security Tests', () => {
+  describe('Admin UI Metadata', () => {
+    it('returns server-owned options for every configurable admin selector', async () => {
+      const json = vi.fn();
+
+      await getAdminUiMetadata({}, { json } as any);
+
+      expect(json).toHaveBeenCalledWith(expect.objectContaining({
+        success: true,
+        data: expect.objectContaining({
+          fraudCaseStatuses: expect.any(Array),
+          incidentStatuses: expect.any(Array),
+          supportTicketStatuses: expect.any(Array),
+          accessGrantDurations: expect.any(Array),
+          userStandingFilters: expect.any(Array),
+          webhookMethods: expect.any(Array),
+          automation: expect.objectContaining({
+            triggers: expect.any(Array),
+            conditionFields: expect.any(Array),
+            actions: expect.any(Array),
+          }),
+        }),
+      }));
+    });
+
+    it('derives an access grant owner from the authenticated admin', async () => {
+      const create = vi.fn((value) => value);
+      const save = vi.fn(async (value) => ({ ...value, id: 'grant-1' }));
+      vi.spyOn(AppDataSource, 'getRepository').mockReturnValue({ create, save } as any);
+      const status = vi.fn().mockReturnThis();
+      const json = vi.fn();
+
+      await createAccessGrant({
+        admin: { id: 'admin-1' },
+        body: {
+          roleId: 'role-1',
+          expiresAt: '2026-09-04T00:00:00.000Z',
+          reason: 'Incident response coverage',
+        },
+      }, { status, json } as any, vi.fn());
+
+      expect(create).toHaveBeenCalledWith(expect.objectContaining({ adminUserId: 'admin-1' }));
+      expect(status).toHaveBeenCalledWith(201);
+    });
+  });
   
   describe('AI Copilot NLP Parser Tests', () => {
     let mockRes: any;
@@ -151,10 +195,12 @@ describe('Admin Evolution Features & Security Tests', () => {
     it('should compile and allow authorized queries (e.g. User)', async () => {
       const mockGetMany = vi.fn().mockResolvedValue([{ id: '1', name: 'John Doe' }]);
       const mockAndWhere = vi.fn().mockReturnThis();
+      const mockSelect = vi.fn().mockReturnThis();
       const mockTake = vi.fn().mockReturnThis();
       
       const mockQueryBuilder = {
         andWhere: mockAndWhere,
+        select: mockSelect,
         take: mockTake,
         getMany: mockGetMany
       };
@@ -167,7 +213,14 @@ describe('Admin Evolution Features & Security Tests', () => {
           };
         }
         return {
-          createQueryBuilder: vi.fn().mockReturnValue(mockQueryBuilder)
+          createQueryBuilder: vi.fn().mockReturnValue(mockQueryBuilder),
+          metadata: {
+            columns: [
+              { propertyName: 'id' },
+              { propertyName: 'name' },
+              { propertyName: 'isSuspended' }
+            ]
+          }
         };
       });
       vi.spyOn(AppDataSource, 'getRepository').mockImplementation(mockGetRepository);
@@ -175,6 +228,7 @@ describe('Admin Evolution Features & Security Tests', () => {
       const req = {
         body: {
           entity: 'User',
+          columns: ['id', 'name'],
           filters: [{ field: 'isSuspended', operator: 'equals', value: false }],
           limit: 10
         },
@@ -184,6 +238,7 @@ describe('Admin Evolution Features & Security Tests', () => {
       await executeExplorerQuery(req, mockRes, mockNext);
 
       expect(mockGetRepository).toHaveBeenCalledWith('User');
+      expect(mockSelect).toHaveBeenCalledWith(['e.id', 'e.name']);
       expect(mockAndWhere).toHaveBeenCalledWith('e.isSuspended = :param_0', { param_0: false });
       expect(mockTake).toHaveBeenCalledWith(10);
       expect(mockRes.json).toHaveBeenCalledWith(expect.objectContaining({
@@ -191,6 +246,35 @@ describe('Admin Evolution Features & Security Tests', () => {
       status: 201,
         data: [{ id: '1', name: 'John Doe' }]
       }));
+    });
+
+    it('should reject fields that are not part of the selected entity schema', async () => {
+      const mockQueryBuilder = {
+        andWhere: vi.fn().mockReturnThis(),
+        select: vi.fn().mockReturnThis(),
+        take: vi.fn().mockReturnThis(),
+        getMany: vi.fn().mockResolvedValue([])
+      };
+      vi.spyOn(AppDataSource, 'getRepository').mockReturnValue({
+        createQueryBuilder: vi.fn().mockReturnValue(mockQueryBuilder),
+        metadata: { columns: [{ propertyName: 'id' }, { propertyName: 'email' }] }
+      } as any);
+
+      await executeExplorerQuery({
+        body: {
+          entity: 'User',
+          columns: ['id', 'email'],
+          filters: [{ field: 'passwordHash', operator: 'contains', value: '%' }],
+          limit: 10
+        },
+        admin: { id: 'admin1' }
+      }, mockRes, mockNext);
+
+      expect(mockNext).toHaveBeenCalledWith(expect.objectContaining({
+        status: 400,
+        message: expect.stringContaining('Unauthorized explorer filter field')
+      }));
+      expect(mockQueryBuilder.andWhere).not.toHaveBeenCalled();
     });
   });
 

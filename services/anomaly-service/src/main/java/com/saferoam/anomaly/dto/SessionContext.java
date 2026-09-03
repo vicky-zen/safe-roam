@@ -1,5 +1,6 @@
 package com.saferoam.anomaly.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -21,6 +22,7 @@ public class SessionContext {
     private Long lastPingAt;              // Epoch timestamp of the previous ping
     private LocationPing lastPing;        // Previous ping data
     private Long stationarySince;         // Epoch timestamp when the user first stopped moving
+    @JsonProperty("isSnoozed")
     private boolean isSnoozed;            // If the user has snoozed alerts
     private boolean atKnownStop;
     private String clientPlatform;

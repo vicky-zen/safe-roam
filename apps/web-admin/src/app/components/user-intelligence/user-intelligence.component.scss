@@ -146,16 +146,16 @@
   justify-content: center;
   z-index: 2;
 
-  i {
+  sr-icon {
     font-size: 8px;
     color: #4f566b;
   }
 
-  &.trip_started { border-color: #00875a; i { color: #00875a; } }
-  &.trip_ended { border-color: #5b6376; i { color: #5b6376; } }
-  &.alert_triggered { border-color: #df1b41; i { color: #df1b41; } }
-  &.fraud_detected { border-color: #e28743; i { color: #e28743; } }
-  &.ticket_created { border-color: #635bff; i { color: #635bff; } }
+  &.trip_started { border-color: #00875a; sr-icon { color: #00875a; } }
+  &.trip_ended { border-color: #5b6376; sr-icon { color: #5b6376; } }
+  &.alert_triggered { border-color: #df1b41; sr-icon { color: #df1b41; } }
+  &.fraud_detected { border-color: #e28743; sr-icon { color: #e28743; } }
+  &.ticket_created { border-color: #635bff; sr-icon { color: #635bff; } }
 }
 
 .node-content {

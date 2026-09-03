@@ -104,11 +104,7 @@
       <div class="sr-dialog-form-group">
         <label for="incidentStatusSelect" class="sr-dialog-label">Resolution Status</label>
         <select id="incidentStatusSelect" [(ngModel)]="incidentStatus" class="sr-input">
-          <option value="open">Open</option>
-          <option value="investigating">Investigating</option>
-          <option value="mitigated">Mitigated</option>
-          <option value="resolved">Resolved</option>
-          <option value="closed">Closed</option>
+          <option *ngFor="let option of incidentStatusOptions()" [value]="option.value">{{ option.label }}</option>
         </select>
       </div>
 
@@ -151,10 +147,7 @@
       <div class="sr-dialog-form-group">
         <label for="ticketStatusSelect" class="sr-dialog-label">Ticket State</label>
         <select id="ticketStatusSelect" [(ngModel)]="ticketStatus" class="sr-input">
-          <option value="open">Open</option>
-          <option value="in_progress">In Progress</option>
-          <option value="resolved">Resolved</option>
-          <option value="closed">Closed</option>
+          <option *ngFor="let option of ticketStatusOptions()" [value]="option.value">{{ option.label }}</option>
         </select>
       </div>
 

@@ -116,8 +116,9 @@ export class OperationsLiveComponent implements OnInit, OnDestroy {
 
     if (!this.map) {
       this.map = L.map('live-map').setView([20.5937, 78.9629], 5);
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-        attribution: '&copy; OpenStreetMap &copy; CARTO'
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors',
+        maxZoom: 19
       }).addTo(this.map);
       this.markersGroup.addTo(this.map);
     }

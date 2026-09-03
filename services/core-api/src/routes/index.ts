@@ -13,6 +13,7 @@ import usersRouter        from './users.routes.js';
 import alertsRouter       from './alerts.routes.js';
 import geocodeRouter     from './geocode.routes.js';
 import routingRouter     from './routing.routes.js';
+import clientConfigRouter from './client-config.routes.js';
 
 import adminRouter from './admin.routes.js';
 import adminEvolutionRouter from './admin-evolution.routes.js';
@@ -34,6 +35,7 @@ router.use('/users',    usersRouter);
 router.use('/alerts',   alertsRouter);
 router.use('/geocode',  geocodeRouter);
 router.use('/routing',  routingRouter);
+router.use('/config',   clientConfigRouter);
 router.use('/admin',    adminRouter);
 router.use('/admin',    adminEvolutionRouter);
 router.use('/admin',    adminWebhookRouter);

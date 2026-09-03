@@ -258,7 +258,9 @@
       <div class="form-group">
         <label class="form-label">HTTP Method</label>
         <p-select
-          [options]="methods"
+          [options]="methods()"
+          optionLabel="label"
+          optionValue="value"
           [ngModel]="createMethod()"
           (ngModelChange)="createMethod.set($event)"
           styleClass="w-full"
@@ -371,7 +373,9 @@
       <div class="form-group">
         <label class="form-label">HTTP Method</label>
         <p-select
-          [options]="methods"
+          [options]="methods()"
+          optionLabel="label"
+          optionValue="value"
           [ngModel]="editMethod()"
           (ngModelChange)="editMethod.set($event)"
           styleClass="w-full"

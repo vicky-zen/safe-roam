@@ -1,7 +1,7 @@
 import { Component, OnInit, signal, inject, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { AdminService } from '../../services/admin.service';
+import { AdminService, AdminUiOption } from '../../services/admin.service';
 import { HeaderService } from '../../services/header.service';
 import { MessageService, ConfirmationService } from 'primeng/api';
 import { TableModule } from 'primeng/table';
@@ -62,6 +62,7 @@ export class WebhooksComponent implements OnInit {
   isLoading = signal(true);
   webhooks = signal<any[]>([]);
   eventCatalog = signal<WebhookEvent[]>([]);
+  methods = signal<AdminUiOption[]>([]);
   stats = signal<any>(null);
 
   // Event categories for grouping
@@ -80,7 +81,7 @@ export class WebhooksComponent implements OnInit {
   createName = signal('');
   createUrl = signal('');
   createEvents = signal<string[]>([]);
-  createMethod = signal('POST');
+  createMethod = signal('');
   createTimeout = signal(30);
   createRetries = signal(3);
   createSignPayload = signal(true);
@@ -92,7 +93,7 @@ export class WebhooksComponent implements OnInit {
   editUrl = signal('');
   editEvents = signal<string[]>([]);
   editActive = signal(true);
-  editMethod = signal('POST');
+  editMethod = signal('');
   editTimeout = signal(30);
   editRetries = signal(3);
   editSignPayload = signal(true);
@@ -106,8 +107,6 @@ export class WebhooksComponent implements OnInit {
   // Secret display
   newWebhookSecret = signal<string | null>(null);
   regeneratedSecret = signal<string | null>(null);
-
-  methods = ['GET', 'POST', 'PUT', 'PATCH'];
 
   ngOnInit(): void {
     this.headerService.actions.set([
@@ -126,7 +125,18 @@ export class WebhooksComponent implements OnInit {
         ariaLabel: 'Refresh webhooks',
       },
     ]);
+    this.loadMetadata();
     this.loadData();
+  }
+
+  loadMetadata(): void {
+    this.adminService.getUiMetadata().subscribe({
+      next: (res) => {
+        this.methods.set(res.data.webhookMethods);
+        this.createMethod.set(res.data.webhookMethods[0]?.value ?? '');
+      },
+      error: () => this.messageService.add({ severity: 'error', summary: 'Configuration Error', detail: 'Failed to load webhook methods.' })
+    });
   }
 
   loadData(): void {
@@ -166,7 +176,7 @@ export class WebhooksComponent implements OnInit {
     this.createName.set('');
     this.createUrl.set('');
     this.createEvents.set([]);
-    this.createMethod.set('POST');
+    this.createMethod.set(this.methods()[0]?.value ?? '');
     this.createTimeout.set(30);
     this.createRetries.set(3);
     this.createSignPayload.set(true);
@@ -239,7 +249,7 @@ export class WebhooksComponent implements OnInit {
     this.editUrl.set(webhook.url);
     this.editEvents.set(webhook.events || []);
     this.editActive.set(webhook.isActive);
-    this.editMethod.set(webhook.method || 'POST');
+    this.editMethod.set(webhook.method || this.methods()[0]?.value || '');
     this.editTimeout.set(webhook.timeoutSeconds || 30);
     this.editRetries.set(webhook.maxRetries || 3);
     this.editSignPayload.set(webhook.signPayload ?? true);

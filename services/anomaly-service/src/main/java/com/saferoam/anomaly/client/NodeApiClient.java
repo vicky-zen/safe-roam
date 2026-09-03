@@ -1,7 +1,9 @@
 package com.saferoam.anomaly.client;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.saferoam.anomaly.dto.AnomalyRequest;
+import com.saferoam.anomaly.dto.SessionContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -16,6 +18,8 @@ import javax.crypto.spec.SecretKeySpec;
 import java.time.Instant;
 import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
+import java.util.Collections;
+import java.util.List;
 
 @Service
 public class NodeApiClient {
@@ -69,7 +73,7 @@ public class NodeApiClient {
         return HexFormat.of().formatHex(hmacBytes);
     }
 
-    public java.util.List<com.saferoam.anomaly.dto.SessionContext> fetchActiveSessions() {
+    public List<SessionContext> fetchActiveSessions() {
         try {
             String path = "/internal/sessions/active";
             String url = apiUrl + path;
@@ -83,15 +87,24 @@ public class NodeApiClient {
 
             HttpEntity<Void> entity = new HttpEntity<>(headers);
 
-            org.springframework.http.ResponseEntity<com.saferoam.anomaly.dto.SessionContext[]> response = 
-                restTemplate.exchange(url, org.springframework.http.HttpMethod.GET, entity, com.saferoam.anomaly.dto.SessionContext[].class);
+            org.springframework.http.ResponseEntity<String> response =
+                restTemplate.exchange(url, org.springframework.http.HttpMethod.GET, entity, String.class);
 
             if (response.getBody() != null) {
-                return java.util.Arrays.asList(response.getBody());
+                return parseActiveSessionsResponse(response.getBody());
             }
-            return java.util.Collections.emptyList();
+            return Collections.emptyList();
         } catch (Exception e) {
             throw new IllegalStateException("Fetching active sessions from Node failed", e);
         }
+    }
+
+    List<SessionContext> parseActiveSessionsResponse(String jsonBody) throws Exception {
+        JsonNode envelope = objectMapper.readTree(jsonBody);
+        JsonNode data = envelope == null ? null : envelope.get("data");
+        if (data == null || !data.isArray()) {
+            throw new IllegalStateException("Node active-session response did not contain an array data field");
+        }
+        return objectMapper.readerForListOf(SessionContext.class).readValue(data);
     }
 }

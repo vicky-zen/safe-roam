@@ -117,6 +117,7 @@ export class DataExplorerComponent implements OnInit {
 
     const payload = {
       entity: this.targetTable(),
+      columns: this.selectedColumns(),
       filters: this.filterField() ? [{
         field: this.filterField(),
         operator: this.filterOperator() as 'equals' | 'contains',

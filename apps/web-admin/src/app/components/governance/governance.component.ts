@@ -1,7 +1,7 @@
 import { Component, OnInit, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { AdminService, AdminRole } from '../../services/admin.service';
+import { AdminService, AdminRole, AdminUiOption } from '../../services/admin.service';
 import { HeaderService } from '../../services/header.service';
 import { MessageService } from 'primeng/api';
 import { TableModule } from 'primeng/table';
@@ -27,7 +27,8 @@ export class GovernanceComponent implements OnInit {
 
   // New Request Form fields
   requestReason = signal('');
-  requestDurationHours = signal(1);
+  requestDurationHours = signal(0);
+  durationOptions = signal<AdminUiOption<number>[]>([]);
   availableRoles = signal<AdminRole[]>([]);
   selectedRoleId = signal('');
 
@@ -41,8 +42,19 @@ export class GovernanceComponent implements OnInit {
         ariaLabel: 'Request temporary access elevation'
       }
     ]);
+    this.loadMetadata();
     this.loadRoles();
     this.loadGrants();
+  }
+
+  loadMetadata(): void {
+    this.adminService.getUiMetadata().subscribe({
+      next: (res) => {
+        this.durationOptions.set(res.data.accessGrantDurations);
+        this.requestDurationHours.set(res.data.accessGrantDurations[0]?.value ?? 0);
+      },
+      error: () => this.messageService.add({ severity: 'error', summary: 'Configuration Error', detail: 'Failed to load access duration options.' })
+    });
   }
 
   loadRoles(): void {
@@ -83,7 +95,7 @@ export class GovernanceComponent implements OnInit {
 
   openRequestDialog(): void {
     this.requestReason.set('');
-    this.requestDurationHours.set(2);
+    this.requestDurationHours.set(this.durationOptions()[0]?.value ?? 0);
     this.isRequestDialogOpen.set(true);
   }
 
@@ -96,7 +108,7 @@ export class GovernanceComponent implements OnInit {
       this.messageService.add({ severity: 'warn', summary: 'Role unavailable', detail: 'No database role is available for this request.' });
       return;
     }
-    if (!this.requestReason().trim()) {
+    if (!this.requestReason().trim() || !this.requestDurationHours()) {
       this.messageService.add({ severity: 'warn', summary: 'Warning', detail: 'Please specify a reason.' });
       return;
     }

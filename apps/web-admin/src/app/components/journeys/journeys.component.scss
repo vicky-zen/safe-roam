@@ -16,7 +16,7 @@
   gap: var(--spacing-xs);
   margin-top: 0;
 
-  i {
+  sr-icon {
     color: var(--color-success);
   }
 }
@@ -235,7 +235,7 @@
   text-align: center;
   color: var(--text-color-secondary);
 
-  i {
+  sr-icon {
     font-size: 28px;
     color: var(--color-success);
     margin-bottom: var(--spacing-sm);
@@ -312,7 +312,7 @@
   font-size: 13px;
   color: var(--text-color-secondary);
 
-  i {
+  sr-icon {
     font-size: 12px;
   }
 }

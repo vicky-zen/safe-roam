@@ -1,7 +1,7 @@
 import { Component, OnInit, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { AdminService } from '../../services/admin.service';
+import { AdminService, AdminUiOption } from '../../services/admin.service';
 import { HeaderService } from '../../services/header.service';
 import { MessageService } from 'primeng/api';
 import { TableModule } from 'primeng/table';
@@ -22,17 +22,20 @@ export class AutomationComponent implements OnInit {
   isLoading = signal(true);
   rules = signal<any[]>([]);
   isCreateDialogOpen = signal(false);
+  triggerOptions = signal<AdminUiOption[]>([]);
+  conditionOptions = signal<AdminUiOption[]>([]);
+  actionOptions = signal<AdminUiOption[]>([]);
 
   // Form fields
   ruleName = signal('');
-  triggerType = signal('ANOMALY_TRIGGERED');
+  triggerType = signal('');
   
   // Rule conditions form helpers
-  condKey = signal('severity');
+  condKey = signal('');
   condValue = signal('critical');
 
   // Rule actions form helpers
-  actionType = signal('CREATE_INCIDENT');
+  actionType = signal('');
   actionRecipient = signal('');
 
   ngOnInit(): void {
@@ -45,7 +48,23 @@ export class AutomationComponent implements OnInit {
         ariaLabel: 'Create new automation rule'
       }
     ]);
+    this.loadMetadata();
     this.loadRules();
+  }
+
+  loadMetadata(): void {
+    this.adminService.getUiMetadata().subscribe({
+      next: (res) => {
+        const options = res.data.automation;
+        this.triggerOptions.set(options.triggers);
+        this.conditionOptions.set(options.conditionFields);
+        this.actionOptions.set(options.actions);
+        this.triggerType.set(options.triggers[0]?.value ?? '');
+        this.condKey.set(options.conditionFields[0]?.value ?? '');
+        this.actionType.set(options.actions[0]?.value ?? '');
+      },
+      error: () => this.messageService.add({ severity: 'error', summary: 'Configuration Error', detail: 'Failed to load automation options.' })
+    });
   }
 
   loadRules(): void {
@@ -66,16 +85,16 @@ export class AutomationComponent implements OnInit {
 
   openCreateDialog(): void {
     this.ruleName.set('');
-    this.triggerType.set('ANOMALY_TRIGGERED');
-    this.condKey.set('severity');
+    this.triggerType.set(this.triggerOptions()[0]?.value ?? '');
+    this.condKey.set(this.conditionOptions()[0]?.value ?? '');
     this.condValue.set('critical');
-    this.actionType.set('CREATE_INCIDENT');
+    this.actionType.set(this.actionOptions()[0]?.value ?? '');
     this.actionRecipient.set('');
     this.isCreateDialogOpen.set(true);
   }
 
   createRule(): void {
-    if (!this.ruleName().trim()) {
+    if (!this.ruleName().trim() || !this.triggerType() || !this.condKey() || !this.actionType()) {
       this.messageService.add({ severity: 'warn', summary: 'Warning', detail: 'Rule name is required.' });
       return;
     }

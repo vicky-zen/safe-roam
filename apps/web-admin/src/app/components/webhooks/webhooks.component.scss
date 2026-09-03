@@ -329,7 +329,7 @@
   border-radius: 8px;
   margin-bottom: 1rem;
 
-  i {
+  sr-icon {
     color: var(--color-success, #34D399);
     font-size: 1.25rem;
     margin-top: 2px;
@@ -351,7 +351,7 @@
     background: rgba(251, 191, 36, 0.1);
     border-color: rgba(251, 191, 36, 0.2);
 
-    i {
+    sr-icon {
       color: var(--color-warning, #FBBF24);
     }
   }
@@ -460,7 +460,7 @@
   text-align: center;
   color: var(--text-secondary, #A1A1AA);
 
-  i {
+  sr-icon {
     font-size: 2rem;
     display: block;
     margin-bottom: 0.5rem;

@@ -14,6 +14,13 @@
   --sr-text-secondary: rgba(26, 26, 36, 0.7);
   --sr-text-muted: rgba(0, 0, 0, 0.54);
   --sr-shadow: 0 18px 55px rgba(22, 22, 34, 0.08);
+  --bg-canvas: var(--sr-bg);
+  --bg-surface: var(--sr-surface);
+  --bg-subtle: var(--sr-surface-secondary);
+  --text-primary: var(--sr-text);
+  --text-secondary: var(--sr-text-secondary);
+  --border-subtle: var(--sr-border);
+  --accent-primary: var(--sr-primary);
   color: var(--sr-text);
   background: var(--sr-bg);
 }

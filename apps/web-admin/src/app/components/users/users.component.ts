@@ -1,7 +1,7 @@
 import { Component, OnInit, signal, computed, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { AdminService, User, TravelSession, Alert, UnsafeZone } from '../../services/admin.service';
+import { AdminService, AdminUiOption, User, TravelSession, Alert, UnsafeZone } from '../../services/admin.service';
 import { HeaderService } from '../../services/header.service';
 import { TableModule, TableLazyLoadEvent } from 'primeng/table';
 import { ButtonModule } from 'primeng/button';
@@ -41,6 +41,7 @@ export class UsersComponent implements OnInit {
   limit = signal(10);
   searchQuery = signal('');
   suspendedFilter = signal('all'); // 'all' | 'true' | 'false'
+  filterOptions = signal<AdminUiOption[]>([]);
   isLoading = signal(false);
 
   // Visual-only loading rows; operational records always come from the API.
@@ -85,12 +86,6 @@ export class UsersComponent implements OnInit {
     private messageService: MessageService
   ) {}
 
-  filterOptions = [
-    { label: 'All Citizens', value: 'all' },
-    { label: 'Suspended Only', value: 'true' },
-    { label: 'Active Only', value: 'false' }
-  ];
-
   ngOnInit(): void {
     this.headerService.actions.set([
       {
@@ -100,7 +95,15 @@ export class UsersComponent implements OnInit {
         ariaLabel: 'Export citizen database records'
       }
     ]);
+    this.loadMetadata();
     this.loadUsers();
+  }
+
+  loadMetadata(): void {
+    this.adminService.getUiMetadata().subscribe({
+      next: (res) => this.filterOptions.set(res.data.userStandingFilters),
+      error: () => this.messageService.add({ severity: 'error', summary: 'Configuration Error', detail: 'Failed to load account standing filters.' })
+    });
   }
 
   onLazyLoad(event: TableLazyLoadEvent): void {

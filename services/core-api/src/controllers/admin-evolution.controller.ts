@@ -634,7 +634,12 @@ export async function getCampaignAnalytics(req: any, res: Response, next: NextFu
 // ── 10. Temporary Access Governance ──────────────────────────────
 export async function createAccessGrant(req: any, res: Response, next: NextFunction): Promise<void> {
   try {
-    const { adminUserId, roleId, permissionId, expiresAt, reason } = req.body;
+    const { roleId, permissionId, expiresAt, reason } = req.body;
+    const adminUserId = req.admin?.id;
+    if (!adminUserId) {
+      next(makeHttpError(401, 'Authenticated administrator required.'));
+      return;
+    }
     const grantRepo = AppDataSource.getRepository(TemporaryAccessGrant);
 
     const grant = grantRepo.create({
@@ -697,6 +702,16 @@ export async function listAccessGrants(req: any, res: Response, next: NextFuncti
 
 // ── 11. Data Explorer ─────────────────────────────────────────────
 const explorerEntities = ['User', 'TravelSession', 'Alert', 'Incident', 'SupportTicket', 'AuditLog'] as const;
+type ExplorerEntityName = typeof explorerEntities[number];
+
+const explorerColumns: Record<ExplorerEntityName, readonly string[]> = {
+  User: ['id', 'name', 'email', 'phone', 'phoneVerified', 'emailVerified', 'isSuspended', 'lastActiveAt', 'createdAt', 'updatedAt'],
+  TravelSession: ['id', 'userId', 'status', 'startedAt', 'endedAt', 'expectedEndAt', 'lastPingAt', 'escalationLevel', 'transportMode', 'createdAt', 'updatedAt'],
+  Alert: ['id', 'userId', 'sessionId', 'alertType', 'severity', 'severityScore', 'status', 'resolvedAt', 'createdAt'],
+  Incident: ['id', 'severity', 'status', 'title', 'description', 'createdAt', 'updatedAt'],
+  SupportTicket: ['id', 'userId', 'subject', 'description', 'status', 'priority', 'assignedToAdminId', 'createdAt', 'updatedAt'],
+  AuditLog: ['id', 'adminId', 'action', 'actionTarget', 'actionTargetId', 'ipAddress', 'createdAt'],
+};
 
 const explorerTemplates = [
   { name: 'Suspended citizens', table: 'User', filterField: 'isSuspended', filterOperator: 'equals', filterValue: true, columns: ['id', 'name', 'email', 'createdAt'] },
@@ -710,9 +725,9 @@ export async function getExplorerMetadata(_req: any, res: Response, next: NextFu
     const entities = explorerEntities.map((name) => ({
       name,
       label: name.replace(/([a-z])([A-Z])/g, '$1 $2'),
-      columns: AppDataSource.getMetadata(name).columns
-        .filter((column) => column.isSelect)
-        .map((column) => column.propertyName),
+      columns: explorerColumns[name].filter((propertyName) =>
+        AppDataSource.getMetadata(name).columns.some((column) => column.propertyName === propertyName)
+      ),
     }));
 
     res.json({
@@ -731,9 +746,71 @@ export async function getExplorerMetadata(_req: any, res: Response, next: NextFu
   } catch (err) { next(err); }
 }
 
+export async function getAdminUiMetadata(_req: any, res: Response): Promise<void> {
+  res.json({
+    success: true,
+    status: 200,
+    data: {
+      fraudCaseStatuses: [
+        { value: 'open', label: 'Open' },
+        { value: 'under_investigation', label: 'Under Investigation' },
+        { value: 'dismissed', label: 'Dismissed' },
+        { value: 'resolved', label: 'Resolved / Suspended User' },
+      ],
+      incidentStatuses: [
+        { value: 'open', label: 'Open' },
+        { value: 'investigating', label: 'Investigating' },
+        { value: 'mitigated', label: 'Mitigated' },
+        { value: 'resolved', label: 'Resolved' },
+        { value: 'closed', label: 'Closed' },
+      ],
+      supportTicketStatuses: [
+        { value: 'open', label: 'Open' },
+        { value: 'in_progress', label: 'In Progress' },
+        { value: 'resolved', label: 'Resolved' },
+        { value: 'closed', label: 'Closed' },
+      ],
+      accessGrantDurations: [
+        { value: 1, label: '1 Hour' },
+        { value: 4, label: '4 Hours' },
+        { value: 8, label: '8 Hours' },
+        { value: 24, label: '24 Hours (1 Day)' },
+      ],
+      userStandingFilters: [
+        { value: 'all', label: 'All Citizens' },
+        { value: 'true', label: 'Suspended Only' },
+        { value: 'false', label: 'Active Only' },
+      ],
+      webhookMethods: [
+        { value: 'POST', label: 'POST' },
+        { value: 'GET', label: 'GET' },
+        { value: 'PUT', label: 'PUT' },
+        { value: 'PATCH', label: 'PATCH' },
+      ],
+      automation: {
+        triggers: [
+          { value: 'ANOMALY_TRIGGERED', label: 'Anomaly Detected' },
+          { value: 'SOS_TRIGGERED', label: 'SOS Event Triggered' },
+          { value: 'ACCESS_FAILED', label: 'Failed Security Attempt' },
+        ],
+        conditionFields: [
+          { value: 'severity', label: 'severity' },
+          { value: 'status', label: 'status' },
+          { value: 'category', label: 'category' },
+        ],
+        actions: [
+          { value: 'CREATE_INCIDENT', label: 'Create High-Priority Incident' },
+          { value: 'NOTIFY_SMS', label: 'Dispatch SMS Alert' },
+          { value: 'AUTO_SUSPEND', label: 'Auto-Suspend Offending Account' },
+        ],
+      },
+    },
+  });
+}
+
 export async function executeExplorerQuery(req: any, res: Response, next: NextFunction): Promise<void> {
   try {
-    const { entity, limit = 50, filters } = req.body;
+    const { entity, columns, limit = 50, filters } = req.body;
 
     if (!explorerEntities.includes(entity)) {
       next(makeHttpError(400, 'Unauthorized explorer query entity specified.'));
@@ -743,7 +820,17 @@ export async function executeExplorerQuery(req: any, res: Response, next: NextFu
     // Dynamic builder safety checks
     const repo = AppDataSource.getRepository(entity);
     const queryBuilder = repo.createQueryBuilder('e');
-    const validFields = new Set(repo.metadata.columns.map((column) => column.propertyName));
+    const schemaFields = new Set(repo.metadata.columns.map((column) => column.propertyName));
+    const validFields = new Set(
+      explorerColumns[entity as ExplorerEntityName].filter((field) => schemaFields.has(field))
+    );
+    const selectedFields: string[] = columns?.length ? columns : [...validFields];
+
+    if (selectedFields.some((field) => !validFields.has(field))) {
+      next(makeHttpError(400, 'Unauthorized explorer projection field specified.'));
+      return;
+    }
+    queryBuilder.select(selectedFields.map((field) => `e.${field}`));
 
     // Parse filters
     if (filters && Array.isArray(filters)) {

@@ -2,7 +2,7 @@ import { Component, OnInit, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { AdminService } from '../../services/admin.service';
+import { AdminService, AdminUiOption } from '../../services/admin.service';
 import { MessageService } from 'primeng/api';
 import { DialogModule } from 'primeng/dialog';
 import { TableModule } from 'primeng/table';
@@ -23,6 +23,7 @@ export class RiskFraudComponent implements OnInit {
   highRiskUsers = signal<any[]>([]);
   fraudCases = signal<any[]>([]);
   riskSummary = signal<any[]>([]);
+  statusOptions = signal<AdminUiOption[]>([]);
 
   // Dialog state
   selectedCase = signal<any>(null);
@@ -31,7 +32,15 @@ export class RiskFraudComponent implements OnInit {
   resolutionNote = signal('');
 
   ngOnInit(): void {
+    this.loadMetadata();
     this.loadData();
+  }
+
+  loadMetadata(): void {
+    this.adminService.getUiMetadata().subscribe({
+      next: (res) => this.statusOptions.set(res.data.fraudCaseStatuses),
+      error: () => this.messageService.add({ severity: 'error', summary: 'Configuration Error', detail: 'Failed to load fraud workflow options.' })
+    });
   }
 
   loadData(): void {

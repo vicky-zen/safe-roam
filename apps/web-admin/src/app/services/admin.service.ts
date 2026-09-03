@@ -149,6 +149,25 @@ export interface AdminHealth {
   timestamp: string;
 }
 
+export interface AdminUiOption<T = string> {
+  value: T;
+  label: string;
+}
+
+export interface AdminUiMetadata {
+  fraudCaseStatuses: AdminUiOption[];
+  incidentStatuses: AdminUiOption[];
+  supportTicketStatuses: AdminUiOption[];
+  accessGrantDurations: AdminUiOption<number>[];
+  userStandingFilters: AdminUiOption[];
+  webhookMethods: AdminUiOption[];
+  automation: {
+    triggers: AdminUiOption[];
+    conditionFields: AdminUiOption[];
+    actions: AdminUiOption[];
+  };
+}
+
 export interface AdminAuditLog {
   id: number;
   action: string;
@@ -430,6 +449,10 @@ export class AdminService {
 
   getExplorerMetadata(): Observable<any> {
     return this.http.get<any>('/api/admin/reports/metadata');
+  }
+
+  getUiMetadata(): Observable<ApiResponse<AdminUiMetadata>> {
+    return this.http.get<ApiResponse<AdminUiMetadata>>('/api/admin/ui/metadata');
   }
 
   getAutomations(params: { page?: number; limit?: number }): Observable<any> {

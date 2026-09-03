@@ -56,7 +56,7 @@
               <tr>
                 <td>
                   <a [routerLink]="['/users', item.userId, 'intelligence']" class="sr-link">
-                    {{ item.user?.name || 'Anonymous' }}
+                    {{ item.user?.name || 'Identity unavailable' }}
                   </a>
                 </td>
                 <td><span class="sr-badge warning">{{ item.reason | titlecase }}</span></td>
@@ -97,10 +97,7 @@
       <div class="dialog-form-group">
         <label for="statusInput" class="dialog-label">Investigation Status</label>
         <select id="statusInput" [(ngModel)]="newStatus" class="sr-input">
-          <option value="open">Open</option>
-          <option value="under_investigation">Under Investigation</option>
-          <option value="dismissed">Dismissed</option>
-          <option value="resolved">Resolved / Suspended User</option>
+          <option *ngFor="let option of statusOptions()" [value]="option.value">{{ option.label }}</option>
         </select>
       </div>
 

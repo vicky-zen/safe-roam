@@ -48,7 +48,7 @@ export class PageHeaderComponent implements OnInit {
   activeAlertCount = computed(() => this.notifications().filter(item => item.active).length);
   sectionLabel = signal('Overview');
 
-  adminName = computed(() => this.adminService.admin()?.name || 'Administrator');
+  adminName = computed(() => this.adminService.admin()?.name || 'Signed-in operator');
   adminRole = computed(() => {
     const role = this.adminService.admin()?.role;
     if (!role) return 'Staff';

@@ -69,9 +69,7 @@
       <div class="dialog-form-group">
         <label for="triggerSelect" class="dialog-label">Trigger Event Source</label>
         <select id="triggerSelect" [(ngModel)]="triggerType" class="sr-input">
-          <option value="ANOMALY_TRIGGERED">Anomaly Detected</option>
-          <option value="SOS_TRIGGERED">SOS Event Triggered</option>
-          <option value="ACCESS_FAILED">Failed Security Attempt</option>
+          <option *ngFor="let option of triggerOptions()" [value]="option.value">{{ option.label }}</option>
         </select>
       </div>
 
@@ -82,9 +80,7 @@
           <div class="dialog-form-group flex-1">
             <label for="condKeySelect" class="dialog-label">Field Key</label>
             <select id="condKeySelect" [(ngModel)]="condKey" class="sr-input">
-              <option value="severity">severity</option>
-              <option value="status">status</option>
-              <option value="category">category</option>
+              <option *ngFor="let option of conditionOptions()" [value]="option.value">{{ option.label }}</option>
             </select>
           </div>
           <div class="dialog-form-group flex-1">
@@ -100,9 +96,7 @@
         <div class="dialog-form-group">
           <label for="actionSelect" class="dialog-label">Execute Action Type</label>
           <select id="actionSelect" [(ngModel)]="actionType" class="sr-input">
-            <option value="CREATE_INCIDENT">Create High-Priority Incident</option>
-            <option value="NOTIFY_SMS">Dispatch SMS Alert</option>
-            <option value="AUTO_SUSPEND">Auto-Suspend Offending Account</option>
+            <option *ngFor="let option of actionOptions()" [value]="option.value">{{ option.label }}</option>
           </select>
         </div>
         <div class="dialog-form-group" *ngIf="actionType() === 'NOTIFY_SMS'">

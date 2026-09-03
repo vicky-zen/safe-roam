@@ -307,6 +307,53 @@
   }
 }
 
+/* Keep the navigation and content canvas in sync at tablet/compact-desktop
+   widths. The app shell reserves the collapsed rail width in this range, so
+   the rail must visually collapse even when the persisted desktop preference
+   is expanded. */
+@media (max-width: 1100px) and (min-width: 769px) {
+  .sidebar {
+    width: var(--sidebar-collapsed-width);
+    padding: var(--spacing-md) 8px var(--spacing-sm);
+  }
+
+  .sidebar-header {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .sidebar .logo-copy,
+  .sidebar .menu-group-label,
+  .sidebar .menu-label,
+  .sidebar .region-copy {
+    display: none;
+  }
+
+  .menu-group + .menu-group {
+    margin-top: var(--spacing-sm);
+    padding-top: var(--spacing-sm);
+    border-top: 1px solid var(--surface-border);
+  }
+
+  .menu-link {
+    justify-content: center;
+    padding-inline: 0;
+
+    .link-content {
+      justify-content: center;
+    }
+  }
+
+  .sidebar .region-chip {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .sidebar .collapse-toggle {
+    display: none;
+  }
+}
+
 .sidebar-footer {
   flex-shrink: 0;
   display: flex;

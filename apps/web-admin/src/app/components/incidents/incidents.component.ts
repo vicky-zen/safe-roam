@@ -1,7 +1,7 @@
 import { Component, OnInit, signal, inject, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { AdminService } from '../../services/admin.service';
+import { AdminService, AdminUiOption } from '../../services/admin.service';
 import { MessageService } from 'primeng/api';
 import { DialogModule } from 'primeng/dialog';
 import { TableModule } from 'primeng/table';
@@ -20,6 +20,8 @@ export class IncidentsComponent implements OnInit {
   isLoading = signal(true);
   incidents = signal<any[]>([]);
   tickets = signal<any[]>([]);
+  incidentStatusOptions = signal<AdminUiOption[]>([]);
+  ticketStatusOptions = signal<AdminUiOption[]>([]);
 
   activeP1Count = computed(() => {
     return this.incidents().filter(i => i.severity === 'P1' && (i.status === 'open' || i.status === 'investigating')).length;
@@ -41,7 +43,18 @@ export class IncidentsComponent implements OnInit {
   ticketNote = signal('');
 
   ngOnInit(): void {
+    this.loadMetadata();
     this.loadData();
+  }
+
+  loadMetadata(): void {
+    this.adminService.getUiMetadata().subscribe({
+      next: (res) => {
+        this.incidentStatusOptions.set(res.data.incidentStatuses);
+        this.ticketStatusOptions.set(res.data.supportTicketStatuses);
+      },
+      error: () => this.messageService.add({ severity: 'error', summary: 'Configuration Error', detail: 'Failed to load incident workflow options.' })
+    });
   }
 
   loadData(): void {
