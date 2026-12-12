@@ -1,0 +1,22 @@
+replicaCount: 2
+image:
+  tag: "2.0.0"
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 12
+  targetCPUUtilizationPercentage: 65
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+resources:
+  requests:
+    cpu: 200m
+    memory: 384Mi
+  limits:
+    cpu: 800m
+    memory: 768Mi
+env:
+  NODE_ENV: "production"
+  LOG_LEVEL: "info"
+  DB_POOL_MAX: "15"

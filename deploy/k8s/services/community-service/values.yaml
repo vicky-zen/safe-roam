@@ -1,0 +1,32 @@
+serviceName: community-service
+domain: core
+image:
+  repository: ghcr.io/saferoam/community-service
+  tag: "1.0.0"
+service:
+  port: 4004
+  targetPort: 4004
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 8
+migrations:
+  enabled: true
+  command: ["node", "dist/migrate.js"]
+networkPolicy:
+  enabled: true
+  allowedIngressNamespaces:
+    - saferoam-edge
+    - saferoam-ops
+  allowDatabaseEgress: true
+  allowRedisEgress: false
+  allowKafkaEgress: true
+externalSecrets:
+  enabled: true
+  remoteKeys:
+    - secretKey: DATABASE_URL
+      remoteKey: saferoam/community/db
+      property: url
+    - secretKey: KAFKA_BROKERS
+      remoteKey: saferoam/shared/kafka
+      property: brokers

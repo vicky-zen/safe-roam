@@ -1,89 +1,91 @@
-/* Dark theme mapped directly from the Android Material 3 palette. */
+/* SafeRoam Dark Theme — Deep Obsidian Canvas, Warm Ivory Ink */
 [data-theme="dark"],
 body.dark-theme {
-  /* Backgrounds – Premium deep obsidian and zinc palette */
-  --surface-ground: #09090E;
-  --surface-section: #0F0F17;
-  --surface-card: #181826;
-  --surface-overlay: #1D1D2E;
-  --surface-border: rgba(255, 255, 255, 0.07);
-  --surface-hover: rgba(255, 255, 255, 0.04);
-  --surface-inset: #0F0F17;
+  /* Backgrounds */
+  --surface-ground: #0F1117;
+  --surface-section: #13161F;
+  --surface-card: #161922;
+  --surface-overlay: #1C202B;
+  --surface-border: #252A36;
+  --surface-border-strong: #32394A;
+  --surface-hover: #1E222E;
+  --surface-inset: #13161F;
 
-  /* Typography – High contrast readable white & zinc secondary text */
-  --text-color: #DDDDF0;
-  --text-color-secondary: rgba(221, 221, 240, 0.80);
-  --text-color-muted: rgba(255, 255, 255, 0.42);
+  /* Typography — Warm Ivory Ink with Optical Weight Compensation */
+  --text-color: #F5F3EF;
+  --text-color-secondary: #C6C1B8;
+  --text-color-muted: #8E8980;
 
   --text-muted-rgba: var(--text-color-secondary);
   --text-label-rgba: var(--text-color-muted);
 
-  /* Android SafeRed primary */
-  --primary-color: #E8354A;
-  --primary-color-hover: #FF5366;
-  --primary-color-active: #C92A3E;
+  /* Brand Accent — SafeRoam Rose-Crimson (dark-calibrated) */
+  --primary-color: #F04462;
+  --primary-color-hover: #FF5B77;
+  --primary-color-active: #D92D4B;
   --primary-color-text: #FFFFFF;
-  --primary-color-bg: rgba(232, 53, 74, 0.15);
-  --primary-color-border: rgba(232, 53, 74, 0.32);
+  --primary-color-bg: rgba(240, 68, 98, 0.14);
+  --primary-color-border: rgba(240, 68, 98, 0.30);
 
-  /* Status Colors – High contrast bright tones */
-  --color-success: #00D97E;
-  --color-success-bg: rgba(0, 217, 126, 0.15);
-  --color-success-border: rgba(0, 217, 126, 0.28);
-  --color-success-text: #55EAA8;
+  /* Semantic Status Colors */
+  --color-success: #22C58B;
+  --color-success-deep: #0B4F37;
+  --color-success-bg: rgba(34, 197, 139, 0.14);
+  --color-success-border: rgba(34, 197, 139, 0.28);
+  --color-success-text: #6EE7B7;
 
-  --color-warning: #FBBF24;        /* Amber 400 */
-  --color-warning-bg: rgba(251, 191, 36, 0.08);
-  --color-warning-border: rgba(251, 191, 36, 0.16);
-  --color-warning-text: #FDE047;   /* Amber 300 */
+  --color-warning: #FBBF24;
+  --color-warning-bg: rgba(251, 191, 36, 0.12);
+  --color-warning-border: rgba(251, 191, 36, 0.24);
+  --color-warning-text: #FDE68A;
 
-  --color-danger: #E8354A;
-  --color-danger-bg: rgba(232, 53, 74, 0.15);
-  --color-danger-border: rgba(232, 53, 74, 0.28);
-  --color-danger-text: #FF7C8B;
+  --color-danger: #F04462;
+  --color-danger-bg: rgba(240, 68, 98, 0.14);
+  --color-danger-border: rgba(240, 68, 98, 0.28);
+  --color-danger-text: #FDA4AF;
 
-  --color-info: #3D8BFF;
-  --color-info-bg: rgba(61, 139, 255, 0.15);
-  --color-info-border: rgba(61, 139, 255, 0.28);
-  --color-info-text: #82B4FF;
+  --color-info: #60A5FA;
+  --color-info-bg: rgba(96, 165, 250, 0.14);
+  --color-info-border: rgba(96, 165, 250, 0.28);
+  --color-info-text: #93C5FD;
 
-  --color-accent: #A855F7;
-  --color-accent-bg: rgba(168, 85, 247, 0.15);
-  --color-accent-border: rgba(168, 85, 247, 0.28);
-  --color-accent-text: #D2A5FF;
+  --color-accent: #E7E5E4;
+  --color-accent-bg: rgba(245, 243, 239, 0.08);
+  --color-accent-border: rgba(245, 243, 239, 0.14);
+  --color-accent-text: #F5F3EF;
 
-  /* Risk Color System – SafeRoam Operational States (dark) */
-  --color-risk-safe: #00D97E;
-  --color-risk-safe-bg: rgba(0, 217, 126, 0.15);
-  --color-risk-safe-text: #55EAA8;
+  /* Operational Risk Palette (Dark) */
+  --color-risk-safe: #22C58B;
+  --color-risk-safe-bg: rgba(34, 197, 139, 0.14);
+  --color-risk-safe-text: #6EE7B7;
 
-  --color-risk-low: #3D8BFF;
-  --color-risk-low-bg: rgba(61, 139, 255, 0.15);
-  --color-risk-low-text: #82B4FF;
+  --color-risk-low: #60A5FA;
+  --color-risk-low-bg: rgba(96, 165, 250, 0.14);
+  --color-risk-low-text: #93C5FD;
 
   --color-risk-medium: #FBBF24;
-  --color-risk-medium-bg: rgba(251, 191, 36, 0.08);
-  --color-risk-medium-text: #FDE047;
+  --color-risk-medium-bg: rgba(251, 191, 36, 0.12);
+  --color-risk-medium-text: #FDE68A;
 
   --color-risk-high: #FB923C;
-  --color-risk-high-bg: rgba(251, 146, 60, 0.08);
+  --color-risk-high-bg: rgba(251, 146, 60, 0.12);
   --color-risk-high-text: #FDBA74;
 
-  --color-risk-critical: #E8354A;
-  --color-risk-critical-bg: rgba(232, 53, 74, 0.15);
-  --color-risk-critical-text: #FF7C8B;
+  --color-risk-critical: #F04462;
+  --color-risk-critical-bg: rgba(240, 68, 98, 0.14);
+  --color-risk-critical-text: #FDA4AF;
 
-  /* Glassmorphic values */
-  --profile-bg-glass: rgba(24, 24, 38, 0.92);
-  --bg-ivory-glass: rgba(9, 9, 14, 0.88);
+  /* Glass Surfaces */
+  --profile-bg-glass: rgba(22, 25, 34, 0.92);
+  --bg-ivory-glass: rgba(15, 17, 23, 0.88);
 
-  /* Elevation Shadows – Muted obsidian overlays */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-lg: 0 12px 32px -4px rgba(0, 0, 0, 0.6), 0 4px 12px -2px rgba(0, 0, 0, 0.4);
-  --shadow-xl: 0 24px 60px -12px rgba(0, 0, 0, 0.7), 0 8px 24px -4px rgba(0, 0, 0, 0.5);
-  --shadow-premium: var(--shadow-lg);
+  /* Muted Obsidian Shadows */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 16px 36px rgba(0, 0, 0, 0.55);
+  --shadow-xl: 0 28px 64px rgba(0, 0, 0, 0.65);
+  --shadow-premium: var(--shadow-md);
   --shadow-float: var(--shadow-md);
   --shadow-subtle: var(--shadow-sm);
-  --shadow-sidebar: -1px 0 8px 0 rgba(0, 0, 0, 0.4);
+  --shadow-sidebar: none;
 }

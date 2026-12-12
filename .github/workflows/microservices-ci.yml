@@ -1,0 +1,131 @@
+name: SafeRoam Microservices CI/CD (Independent Build & GitOps)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/contracts/**'
+      - 'services/**'
+      - 'deploy/k8s/**'
+      - 'tests/**'
+  pull_request:
+    paths:
+      - 'packages/contracts/**'
+      - 'services/**'
+      - 'deploy/k8s/**'
+      - 'tests/**'
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+jobs:
+  detect-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.filter.outputs.changes }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            api-gateway:
+              - 'services/api-gateway/**'
+              - 'packages/contracts/**'
+            identity-service:
+              - 'services/identity-service/**'
+              - 'packages/contracts/**'
+            journey-service:
+              - 'services/journey-service/**'
+              - 'packages/contracts/**'
+            alerting-service:
+              - 'services/alerting-service/**'
+              - 'packages/contracts/**'
+            community-service:
+              - 'services/community-service/**'
+              - 'packages/contracts/**'
+            evidence-service:
+              - 'services/evidence-service/**'
+              - 'packages/contracts/**'
+            operations-service:
+              - 'services/operations-service/**'
+              - 'packages/contracts/**'
+
+  build-and-verify-node-service:
+    needs: detect-changes
+    if: ${{ needs.detect-changes.outputs.services != '[]' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.detect-changes.outputs.services) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install & Build Shared Contracts
+        run: npm --prefix packages/contracts ci --ignore-scripts || npm --prefix packages/contracts install --ignore-scripts && npm --prefix packages/contracts run build
+      - name: Typecheck & Build ${{ matrix.service }}
+        run: |
+          npm --prefix services/${{ matrix.service }} install --ignore-scripts
+          npm --prefix services/${{ matrix.service }} run typecheck
+          npm --prefix services/${{ matrix.service }} run build
+      - name: Lint Helm Chart with Base + Dev/Staging/Prod Overlays
+        uses: azure/setup-helm@v4
+      - run: |
+          for env in dev staging prod; do
+            helm lint deploy/k8s/charts/saferoam-service \
+              -f deploy/k8s/services/${{ matrix.service }}/values.yaml \
+              -f deploy/k8s/services/${{ matrix.service }}/values-${env}.yaml
+            helm template ${{ matrix.service }}-${env} deploy/k8s/charts/saferoam-service \
+              -f deploy/k8s/services/${{ matrix.service }}/values.yaml \
+              -f deploy/k8s/services/${{ matrix.service }}/values-${env}.yaml > /dev/null
+          done
+      - name: Build Container Image (OCI)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: services/${{ matrix.service }}/Dockerfile
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          tags: |
+            ghcr.io/saferoam/${{ matrix.service }}:${{ github.sha }}
+            ghcr.io/saferoam/${{ matrix.service }}:latest
+          provenance: true
+          sbom: true
+
+  verify-anomaly-service:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify Spring Boot Anomaly Engine
+        working-directory: services/anomaly-service
+        run: ./mvnw -B test
+      - uses: azure/setup-helm@v4
+      - name: Validate Anomaly Helm Chart (dev/staging/prod)
+        run: |
+          for env in dev staging prod; do
+            helm lint deploy/k8s/charts/saferoam-service \
+              -f deploy/k8s/services/anomaly-service/values.yaml \
+              -f deploy/k8s/services/anomaly-service/values-${env}.yaml
+          done
+
+  verify-enterprise-test-pyramid:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Workspace Dependencies
+        run: npm install --ignore-scripts
+      - name: Build Microservices & Execute Unit, Resilience, Integration, and Contract Tests
+        run: npm test
+      - name: Validate Kubernetes Overlays & OpenAPI 3.1 Contract
+        run: npm run validate:k8s

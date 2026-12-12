@@ -1,0 +1,77 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: saferoam-microservices
+  namespace: argocd
+spec:
+  generators:
+    - matrix:
+        generators:
+          - list:
+              elements:
+                - env: dev
+                  cluster: https://kubernetes.default.svc
+                  revision: main
+                - env: staging
+                  cluster: https://kubernetes.default.svc
+                  revision: release/staging
+                - env: prod
+                  cluster: https://kubernetes.default.svc
+                  revision: release/prod
+          - list:
+              elements:
+                - service: api-gateway
+                  namespace: saferoam-edge
+                  wave: "1"
+                - service: identity-service
+                  namespace: saferoam-core
+                  wave: "2"
+                - service: journey-service
+                  namespace: saferoam-safety
+                  wave: "2"
+                - service: anomaly-service
+                  namespace: saferoam-safety
+                  wave: "2"
+                - service: alerting-service
+                  namespace: saferoam-safety
+                  wave: "2"
+                - service: community-service
+                  namespace: saferoam-core
+                  wave: "3"
+                - service: evidence-service
+                  namespace: saferoam-core
+                  wave: "3"
+                - service: operations-service
+                  namespace: saferoam-ops
+                  wave: "3"
+  template:
+    metadata:
+      name: "saferoam-{{env}}-{{service}}"
+      annotations:
+        argocd.argoproj.io/sync-wave: "{{wave}}"
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/saferoam/saferoam-gitops.git
+        targetRevision: "{{revision}}"
+        path: deploy/k8s/charts/saferoam-service
+        helm:
+          valueFiles:
+            - "../../services/{{service}}/values.yaml"
+            - "../../services/{{service}}/values-{{env}}.yaml"
+      destination:
+        server: "{{cluster}}"
+        namespace: "{{namespace}}"
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        retry:
+          limit: 5
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 3m
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true

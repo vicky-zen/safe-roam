@@ -1,0 +1,64 @@
+serviceName: anomaly-service
+domain: safety
+image:
+  repository: ghcr.io/saferoam/anomaly-service
+  tag: "1.0.0"
+service:
+  port: 8081
+  targetPort: 8081
+probes:
+  livenessPath: /health/liveness
+  readinessPath: /health/readiness
+  initialDelaySeconds: 30
+  periodSeconds: 10
+resources:
+  requests:
+    cpu: 300m
+    memory: 512Mi
+  limits:
+    cpu: 1500m
+    memory: 1536Mi
+autoscaling:
+  enabled: false
+keda:
+  enabled: true
+  minReplicaCount: 2
+  maxReplicaCount: 20
+  pollingInterval: 10
+  cooldownPeriod: 90
+  kafka:
+    bootstrapServers: "kafka-bootstrap.saferoam-platform.svc.cluster.local:9092"
+    consumerGroup: "anomaly-service"
+    topic: "location.signals"
+    lagThreshold: "100"
+env:
+  ANOMALY_SERVICE_PORT: "8081"
+  KAFKA_ENABLED: "true"
+  NODE_API_URL: "http://journey-service.saferoam-safety.svc.cluster.local:4002"
+  ANOMALY_JPA_DDL_AUTO: "validate"
+networkPolicy:
+  enabled: true
+  allowedIngressNamespaces:
+    - saferoam-safety
+    - saferoam-ops
+  allowDatabaseEgress: true
+  allowRedisEgress: true
+  allowKafkaEgress: true
+externalSecrets:
+  enabled: true
+  remoteKeys:
+    - secretKey: ANOMALY_DB_URL
+      remoteKey: saferoam/anomaly/db
+      property: jdbc_url
+    - secretKey: POSTGRES_USER
+      remoteKey: saferoam/anomaly/db
+      property: username
+    - secretKey: POSTGRES_PASSWORD
+      remoteKey: saferoam/anomaly/db
+      property: password
+    - secretKey: INTERNAL_HMAC_SECRET
+      remoteKey: saferoam/shared/hmac
+      property: secret
+    - secretKey: KAFKA_BROKERS
+      remoteKey: saferoam/shared/kafka
+      property: brokers

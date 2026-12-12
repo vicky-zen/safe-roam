@@ -1,0 +1,66 @@
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default-strict-mtls
+  namespace: istio-system
+spec:
+  mtls:
+    mode: STRICT
+---
+# Anomaly Engine is strictly private: only Journey Service, Operations Service, and Platform scrapers may connect
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: anomaly-service-allowlist
+  namespace: saferoam-safety
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: anomaly-service
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/saferoam-safety/sa/journey-service
+              - cluster.local/ns/saferoam-ops/sa/operations-service
+              - cluster.local/ns/saferoam-platform/sa/prometheus
+---
+# Alerting Service accepts traffic only from API Gateway, Anomaly Engine, Journey Service, and Identity Service
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: alerting-service-allowlist
+  namespace: saferoam-safety
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: alerting-service
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/saferoam-edge/sa/api-gateway
+              - cluster.local/ns/saferoam-safety/sa/anomaly-service
+              - cluster.local/ns/saferoam-safety/sa/journey-service
+              - cluster.local/ns/saferoam-core/sa/identity-service
+---
+# Identity Service accepts traffic from API Gateway and internal lookup from Alerting Service
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: identity-service-allowlist
+  namespace: saferoam-core
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: identity-service
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/saferoam-edge/sa/api-gateway
+              - cluster.local/ns/saferoam-safety/sa/alerting-service
+              - cluster.local/ns/saferoam-ops/sa/operations-service

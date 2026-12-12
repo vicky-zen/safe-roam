@@ -34,6 +34,11 @@ import { UserSettings }   from '../entities/UserSettings.js';
 import { RefreshToken }   from '../entities/RefreshToken.js';
 import { OtpVerification } from '../entities/OtpVerification.js';
 import { PasswordResetToken } from '../entities/PasswordResetToken.js';
+import { Alert }          from '../entities/Alert.js';
+import { TrustedContact } from '../entities/TrustedContact.js';
+import { persistDeliveryAttempts } from '../services/alert-queue.service.js';
+import { queueAlertDeliveryScan }  from '../jobs/queues.js';
+import { logger }         from '../utils/logger.js';
 import { sendSms, sendPasswordResetEmail } from '../services/notification.service.js';
 import { env }            from '../config/env.js';
 import { signAccessToken, ACCESS_TOKEN_TTL_SECONDS } from '../utils/jwt.js';
@@ -264,6 +269,44 @@ export async function login(
     // ── httpOnly SameSite=Strict cookie ─────────────────────────
     setAccessCookie(res, accessToken);
     setRefreshCookie(res, rawRefreshToken);
+
+    // ── Covert duress escalation (never reflected in response) ──
+    if (isDuress) {
+      const minuteBucket = Math.floor(Date.now() / 60_000);
+      const idempotencyKey = `duress:${user.id}:${minuteBucket}`;
+      void AppDataSource.transaction(async (manager) => {
+        const alertRepo = manager.getRepository(Alert);
+        const existing = await alertRepo.findOneBy({ idempotencyKey });
+        if (existing) return;
+        const alert = await alertRepo.save(alertRepo.create({
+          userId: user.id,
+          sessionId: null,
+          alertType: 'duress_login',
+          severity: 'critical',
+          status: 'active',
+          idempotencyKey,
+          metadata: { source: 'auth_duress', covert: true },
+        }));
+        const activeContacts = await manager.getRepository(TrustedContact).find({
+          where: { userId: user.id, isActive: true },
+          order: { priorityLevel: 'ASC' },
+        });
+        if (activeContacts.length > 0) {
+          await persistDeliveryAttempts(
+            manager,
+            alert,
+            activeContacts,
+            true,
+            `Urgent covert safety alert: ${user.name} entered their SafeRoam duress password.`,
+            'duress'
+          );
+        }
+      })
+        .then(() => queueAlertDeliveryScan())
+        .catch((duressErr) => {
+          logger.error({ err: duressErr, userId: user.id }, 'Failed to persist covert duress alert');
+        });
+    }
 
     // ── is_duress intentionally NOT in response body ────────────
     const body: SuccessResponse<LoginResponseData> = {

@@ -1,0 +1,52 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: saferoam-edge
+  labels:
+    saferoam.app/domain: edge
+    saferoam.app/mesh: "true"
+    istio-injection: enabled
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: saferoam-core
+  labels:
+    saferoam.app/domain: core
+    saferoam.app/mesh: "true"
+    istio-injection: enabled
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: saferoam-safety
+  labels:
+    saferoam.app/domain: safety
+    saferoam.app/mesh: "true"
+    istio-injection: enabled
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: saferoam-ops
+  labels:
+    saferoam.app/domain: ops
+    saferoam.app/mesh: "true"
+    istio-injection: enabled
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: saferoam-platform
+  labels:
+    saferoam.app/domain: platform
+    saferoam.app/mesh: "true"
+    pod-security.kubernetes.io/enforce: baseline

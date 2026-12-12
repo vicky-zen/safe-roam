@@ -1,6 +1,7 @@
 package com.saferoam.app.feature.auth
 
 import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,14 +11,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -25,13 +25,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.saferoam.app.R
 import com.saferoam.app.core.ui.*
 import com.saferoam.app.theme.*
-
-import androidx.compose.foundation.Image
-import androidx.compose.ui.res.painterResource
-import com.saferoam.app.R
 
 @Composable
 fun RegisterScreen(
@@ -51,7 +47,7 @@ fun RegisterScreen(
     var phoneError by remember { mutableStateOf<String?>(null) }
     var passwordError by remember { mutableStateOf<String?>(null) }
     var confirmPasswordError by remember { mutableStateOf<String?>(null) }
-    
+
     var passwordVisibility by remember { mutableStateOf(false) }
     var confirmPasswordVisibility by remember { mutableStateOf(false) }
     var duressPasswordVisibility by remember { mutableStateOf(false) }
@@ -87,291 +83,316 @@ fun RegisterScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = spacing.Space24),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-        Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(spacing.Space24))
 
-        // Premium Squircle Brand Logo
-        Box(
-            modifier = Modifier
-                .size(72.dp)
-                .background(CardBg, RoundedCornerShape(16.dp))
-                .border(1.dp, Border, RoundedCornerShape(16.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.safe_roam_logo),
-                contentDescription = "SafeRoam Logo",
-                modifier = Modifier.size(44.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // Heading Titles
-        Text(
-            text = "Join SafeRoam",
-            style = MaterialTheme.typography.headlineLarge.copy(
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                fontSize = 24.sp
-            ),
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(32.dp))
-
-        // Input Fields Form
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.Space24),
-            verticalArrangement = Arrangement.spacedBy(spacing.Space16)
-        ) {
-            AppTextField(
-                value = name,
-                onValueChange = {
-                    name = it
-                    nameError = null
-                },
-                label = "FULL NAME",
-                placeholder = "Elena Gilbert",
-                error = nameError,
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
-                        modifier = Modifier.size(20.dp)
-                    )
-                },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Text,
-                    imeAction = ImeAction.Next
+            // Brand Squircle
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(radius.Large))
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(radius.Large)),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.safe_roam_logo),
+                    contentDescription = "SafeRoam Logo",
+                    modifier = Modifier.size(38.dp)
                 )
+            }
+
+            Spacer(modifier = Modifier.height(spacing.Space20))
+
+            // Heading Titles
+            Text(
+                text = "Create account",
+                style = MaterialTheme.typography.headlineLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                ),
+                textAlign = TextAlign.Center
             )
 
-            AppTextField(
-                value = email,
-                onValueChange = {
-                    email = it
-                    emailError = null
-                },
-                label = "EMAIL ADDRESS",
-                placeholder = "name@example.com",
-                error = emailError,
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Email,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
-                        modifier = Modifier.size(20.dp)
-                    )
-                },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Email,
-                    imeAction = ImeAction.Next
-                )
+            Spacer(modifier = Modifier.height(spacing.Space8))
+
+            Text(
+                text = "Set up your personal safety profile and trusted circle.",
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                ),
+                textAlign = TextAlign.Center
             )
 
-            AppTextField(
-                value = phone,
-                onValueChange = {
-                    phone = it
-                    phoneError = null
-                },
-                label = "MOBILE NUMBER",
-                placeholder = "+91 98765 43210",
-                error = phoneError,
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Phone,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
-                        modifier = Modifier.size(20.dp)
-                    )
-                },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Phone,
-                    imeAction = ImeAction.Next
-                )
-            )
+            Spacer(modifier = Modifier.height(spacing.Space24))
 
-            AppTextField(
-                value = password,
-                onValueChange = {
-                    password = it
-                    passwordError = null
-                },
-                label = "PASSWORD",
-                placeholder = "••••••••",
-                error = passwordError,
-                visualTransformation = if (passwordVisibility) VisualTransformation.None else PasswordVisualTransformation(),
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Lock,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
-                        modifier = Modifier.size(20.dp)
-                    )
-                },
-                trailingIcon = {
-                    IconButton(onClick = { passwordVisibility = !passwordVisibility }) {
-                        Icon(
-                            imageVector = if (passwordVisibility) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                            contentDescription = "Toggle password visibility",
-                            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Password,
-                    imeAction = ImeAction.Next
-                )
-            )
-
-            AppTextField(
-                value = confirmPassword,
-                onValueChange = {
-                    confirmPassword = it
-                    confirmPasswordError = null
-                },
-                label = "CONFIRM PASSWORD",
-                placeholder = "••••••••",
-                error = confirmPasswordError,
-                visualTransformation = if (confirmPasswordVisibility) VisualTransformation.None else PasswordVisualTransformation(),
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Lock,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
-                        modifier = Modifier.size(20.dp)
-                    )
-                },
-                trailingIcon = {
-                    IconButton(onClick = { confirmPasswordVisibility = !confirmPasswordVisibility }) {
-                        Icon(
-                            imageVector = if (confirmPasswordVisibility) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                            contentDescription = "Toggle password visibility",
-                            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Password,
-                    imeAction = ImeAction.Next
-                )
-            )
-
-            Column(modifier = Modifier.fillMaxWidth()) {
+            // Input Fields Form
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(spacing.Space16)
+            ) {
                 AppTextField(
-                    value = duressPassword,
-                    onValueChange = { duressPassword = it },
-                    label = "DURESS PASSWORD (OPTIONAL)",
-                    placeholder = "••••••••",
-                    visualTransformation = if (duressPasswordVisibility) VisualTransformation.None else PasswordVisualTransformation(),
+                    value = name,
+                    onValueChange = {
+                        name = it
+                        nameError = null
+                    },
+                    label = "Full name",
+                    placeholder = "Asha Sharma",
+                    error = nameError,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Person,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Text,
+                        imeAction = ImeAction.Next
+                    )
+                )
+
+                AppTextField(
+                    value = email,
+                    onValueChange = {
+                        email = it
+                        emailError = null
+                    },
+                    label = "Email address",
+                    placeholder = "name@example.com",
+                    error = emailError,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Email,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Next
+                    )
+                )
+
+                AppTextField(
+                    value = phone,
+                    onValueChange = {
+                        phone = it
+                        phoneError = null
+                    },
+                    label = "Mobile number",
+                    placeholder = "+91 98765 43210",
+                    error = phoneError,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Phone,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Phone,
+                        imeAction = ImeAction.Next
+                    )
+                )
+
+                AppTextField(
+                    value = password,
+                    onValueChange = {
+                        password = it
+                        passwordError = null
+                    },
+                    label = "Password",
+                    placeholder = "At least 8 characters",
+                    error = passwordError,
+                    visualTransformation = if (passwordVisibility) VisualTransformation.None else PasswordVisualTransformation(),
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Default.Lock,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
                     },
                     trailingIcon = {
-                        IconButton(onClick = { duressPasswordVisibility = !duressPasswordVisibility }) {
+                        IconButton(onClick = { passwordVisibility = !passwordVisibility }) {
                             Icon(
-                                imageVector = if (duressPasswordVisibility) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                imageVector = if (passwordVisibility) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                                 contentDescription = "Toggle password visibility",
-                                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
                     },
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Done
+                        imeAction = ImeAction.Next
                     )
                 )
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(CardBg, RoundedCornerShape(8.dp))
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = "Info",
-                        tint = SafeBlue,
-                        modifier = Modifier.size(18.dp)
+
+                AppTextField(
+                    value = confirmPassword,
+                    onValueChange = {
+                        confirmPassword = it
+                        confirmPasswordError = null
+                    },
+                    label = "Confirm password",
+                    placeholder = "Re-enter password",
+                    error = confirmPasswordError,
+                    visualTransformation = if (confirmPasswordVisibility) VisualTransformation.None else PasswordVisualTransformation(),
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    trailingIcon = {
+                        IconButton(onClick = { confirmPasswordVisibility = !confirmPasswordVisibility }) {
+                            Icon(
+                                imageVector = if (confirmPasswordVisibility) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = "Toggle password visibility",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Next
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Used when forced to unlock the app. It opens normally, but sends silent SOS alerts to contacts.",
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            color = TextMuted,
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp
+                )
+
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    AppTextField(
+                        value = duressPassword,
+                        onValueChange = { duressPassword = it },
+                        label = "Duress password (optional)",
+                        placeholder = "Different from primary password",
+                        visualTransformation = if (duressPasswordVisibility) VisualTransformation.None else PasswordVisualTransformation(),
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Shield,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        },
+                        trailingIcon = {
+                            IconButton(onClick = { duressPasswordVisibility = !duressPasswordVisibility }) {
+                                Icon(
+                                    imageVector = if (duressPasswordVisibility) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = "Toggle password visibility",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done
                         )
                     )
+                    Spacer(modifier = Modifier.height(spacing.Space12))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(radius.Medium))
+                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(radius.Medium))
+                            .padding(spacing.Space12),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(spacing.Space8)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = "Info",
+                            tint = SafeBlue,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .size(18.dp)
+                        )
+                        Text(
+                            text = "Used when forced to unlock the app. SafeRoam opens normally while sending silent SOS alerts to your trusted contacts.",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        )
+                    }
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+
+                // Terms and Privacy Checkboxes
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                termsAccepted = !termsAccepted
+                                termsError = null
+                            }
+                    ) {
+                        Checkbox(
+                            checked = termsAccepted,
+                            onCheckedChange = {
+                                termsAccepted = it
+                                termsError = null
+                            },
+                            colors = CheckboxDefaults.colors(checkedColor = SafeRed)
+                        )
+                        Text(
+                            text = "I accept the Terms and Conditions",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                privacyAccepted = !privacyAccepted
+                                termsError = null
+                            }
+                    ) {
+                        Checkbox(
+                            checked = privacyAccepted,
+                            onCheckedChange = {
+                                privacyAccepted = it
+                                termsError = null
+                            },
+                            colors = CheckboxDefaults.colors(checkedColor = SafeRed)
+                        )
+                        Text(
+                            text = "I accept the Privacy Policy",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                        )
+                    }
+                    if (termsError != null) {
+                        Text(
+                            text = termsError ?: "",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(start = spacing.Space12, top = spacing.Space4)
+                        )
+                    }
+                }
             }
 
-            // Terms and Privacy Checkboxes
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = termsAccepted,
-                        onCheckedChange = { 
-                            termsAccepted = it 
-                            termsError = null
-                        },
-                        colors = CheckboxDefaults.colors(checkedColor = SafeRed)
-                    )
-                    Text(
-                        text = "I accept the Terms and Conditions",
-                        style = MaterialTheme.typography.bodyMedium.copy(color = Color.White)
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = privacyAccepted,
-                        onCheckedChange = { 
-                            privacyAccepted = it 
-                            termsError = null
-                        },
-                        colors = CheckboxDefaults.colors(checkedColor = SafeRed)
-                    )
-                    Text(
-                        text = "I accept the Privacy Policy",
-                        style = MaterialTheme.typography.bodyMedium.copy(color = Color.White)
-                    )
-                }
-                if (termsError != null) {
-                    Text(
-                        text = termsError ?: "",
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(start = 12.dp)
-                    )
-                }
-            }
-        }
+            Spacer(modifier = Modifier.height(spacing.Space24))
 
-             // CTA Register Button
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.Space24)
-        ) {
+            // Primary Register CTA
             AppButton(
-                text = "Register & Verify",
+                text = "Register & verify",
                 onClick = {
                     var hasError = false
                     if (name.isBlank()) {
@@ -383,7 +404,7 @@ fun RegisterScreen(
                         hasError = true
                     }
                     if (phone.isBlank() || !phone.matches(Regex("^\\+?[1-9]\\d{6,14}$"))) {
-                        phoneError = "Please enter a valid phone number (e.g. +1234567890)"
+                        phoneError = "Please enter a valid phone number (e.g. +919876543210)"
                         hasError = true
                     }
                     if (password.length < 8) {
@@ -403,13 +424,13 @@ fun RegisterScreen(
                     if (duressPassword.isNotEmpty()) {
                         if (duressPassword.length < 8) {
                             hasError = true
-                            Toast.makeText(context, "Duress password must be at least 8 chars", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Duress password must be at least 8 characters", Toast.LENGTH_SHORT).show()
                         } else if (!duressPassword.any { it.isUpperCase() } || !duressPassword.any { it.isDigit() }) {
                             hasError = true
                             Toast.makeText(context, "Duress password must contain an uppercase letter and a number", Toast.LENGTH_SHORT).show()
                         } else if (duressPassword == password) {
                             hasError = true
-                            Toast.makeText(context, "Duress password must be different from normal password", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Duress password must be different from your primary password", Toast.LENGTH_SHORT).show()
                         }
                     }
                     if (!termsAccepted || !privacyAccepted) {
@@ -433,30 +454,30 @@ fun RegisterScreen(
                 loading = uiState is AuthUiState.Loading,
                 modifier = Modifier.fillMaxWidth()
             )
-        }
-        
-        Spacer(modifier = Modifier.height(32.dp))
 
-        // Login Footer row
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(bottom = 24.dp)
-        ) {
-            Text(
-                text = "Already have an account?",
-                style = MaterialTheme.typography.bodyMedium.copy(color = TextMuted)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = "Login",
-                color = SafeRed,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
-                modifier = Modifier
-                    .clickable { onNavigateToLogin() }
-                    .padding(vertical = 4.dp)
-            )
-        }
+            Spacer(modifier = Modifier.height(spacing.Space24))
+
+            // Login Footer
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(bottom = spacing.Space24)
+            ) {
+                Text(
+                    text = "Already have an account?",
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                )
+                Spacer(modifier = Modifier.width(spacing.Space8))
+                Text(
+                    text = "Sign in",
+                    color = SafeRed,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    modifier = Modifier
+                        .clickable { onNavigateToLogin() }
+                        .padding(vertical = spacing.Space4)
+                )
+            }
         }
     }
 }

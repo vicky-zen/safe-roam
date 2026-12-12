@@ -1,0 +1,141 @@
+import type { SqlExecutor } from '@saferoam/contracts';
+import {
+  VERIFICATION_VOTE_THRESHOLD,
+  type CommunityRepository,
+  type PublicZoneProjection,
+  type ZoneVerificationStatus,
+} from '../domain/models.js';
+
+interface ZoneRow {
+  id: string;
+  lat: string;
+  lng: string;
+  radius_meters: number;
+  title: string | null;
+  description: string | null;
+  category: string;
+  vote_count: number;
+  verification_status: ZoneVerificationStatus;
+  created_at: string;
+}
+
+function mapZoneRow(r: ZoneRow): PublicZoneProjection {
+  return {
+    id: r.id,
+    lat: r.lat,
+    lng: r.lng,
+    radiusMeters: r.radius_meters,
+    title: r.title,
+    description: r.description,
+    category: r.category,
+    voteCount: r.vote_count,
+    verificationStatus: r.verification_status,
+    createdAt: r.created_at,
+  };
+}
+
+export class PostgresCommunityRepository implements CommunityRepository {
+  constructor(private readonly db: SqlExecutor) {}
+
+  public async listZones(): Promise<PublicZoneProjection[]> {
+    const res = await this.db.query<ZoneRow>(`SELECT * FROM unsafe_zones ORDER BY created_at DESC`);
+    return res.rows.map(mapZoneRow);
+  }
+
+  public async findZoneById(zoneId: string): Promise<PublicZoneProjection | null> {
+    const res = await this.db.query<ZoneRow>(`SELECT * FROM unsafe_zones WHERE id = $1 LIMIT 1`, [zoneId]);
+    return res.rows[0] ? mapZoneRow(res.rows[0]) : null;
+  }
+
+  public async createZone(zone: PublicZoneProjection, reporterUserId: string): Promise<PublicZoneProjection> {
+    await this.db.withTransaction(async (tx) => {
+      await tx.query(
+        `INSERT INTO unsafe_zones (id, lat, lng, radius_meters, title, description, category, vote_count, verification_status, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [
+          zone.id,
+          zone.lat,
+          zone.lng,
+          zone.radiusMeters,
+          zone.title,
+          zone.description,
+          zone.category,
+          zone.voteCount,
+          zone.verificationStatus,
+          zone.createdAt,
+        ]
+      );
+      await tx.query(
+        `INSERT INTO zone_reporter_audit (zone_id, reporter_user_id, reported_at) VALUES ($1, $2, $3)`,
+        [zone.id, reporterUserId, zone.createdAt]
+      );
+    });
+    return zone;
+  }
+
+  public async recordVote(
+    zoneId: string,
+    voterUserId: string
+  ): Promise<{ zone: PublicZoneProjection; alreadyVoted: boolean } | null> {
+    return this.db.withTransaction(async (tx) => {
+      const existing = await tx.query<ZoneRow>(`SELECT * FROM unsafe_zones WHERE id = $1 LIMIT 1`, [zoneId]);
+      if (!existing.rows[0]) return null;
+
+      const inserted = await tx.query(
+        `INSERT INTO zone_votes (zone_id, voter_user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+        [zoneId, voterUserId]
+      );
+      if (inserted.rowCount === 0) {
+        return { zone: mapZoneRow(existing.rows[0]), alreadyVoted: true };
+      }
+
+      const updated = await tx.query<ZoneRow>(
+        `UPDATE unsafe_zones
+         SET vote_count = vote_count + 1,
+             verification_status = CASE WHEN vote_count + 1 >= $2 THEN 'verified' ELSE verification_status END
+         WHERE id = $1
+         RETURNING *`,
+        [zoneId, VERIFICATION_VOTE_THRESHOLD]
+      );
+      return { zone: mapZoneRow(updated.rows[0]!), alreadyVoted: false };
+    });
+  }
+}
+
+export class InMemoryCommunityRepository implements CommunityRepository {
+  private readonly zones: PublicZoneProjection[] = [];
+  private readonly reporterAudit = new Map<string, { reporterUserId: string; reportedAt: string }>();
+  private readonly votes = new Set<string>();
+
+  public async listZones(): Promise<PublicZoneProjection[]> {
+    return [...this.zones];
+  }
+
+  public async findZoneById(zoneId: string): Promise<PublicZoneProjection | null> {
+    return this.zones.find((z) => z.id === zoneId) ?? null;
+  }
+
+  public async createZone(zone: PublicZoneProjection, reporterUserId: string): Promise<PublicZoneProjection> {
+    this.zones.unshift(zone);
+    this.reporterAudit.set(zone.id, { reporterUserId, reportedAt: zone.createdAt });
+    return zone;
+  }
+
+  public async recordVote(
+    zoneId: string,
+    voterUserId: string
+  ): Promise<{ zone: PublicZoneProjection; alreadyVoted: boolean } | null> {
+    const zone = this.zones.find((z) => z.id === zoneId);
+    if (!zone) return null;
+    const voteKey = `${zoneId}:${voterUserId}`;
+    if (this.votes.has(voteKey)) {
+      return { zone, alreadyVoted: true };
+    }
+    this.votes.add(voteKey);
+    zone.voteCount += 1;
+    if (zone.voteCount >= VERIFICATION_VOTE_THRESHOLD) {
+      zone.verificationStatus = 'verified';
+    }
+    return { zone, alreadyVoted: false };
+  }
+}

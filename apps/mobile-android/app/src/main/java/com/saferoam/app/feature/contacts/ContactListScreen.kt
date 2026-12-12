@@ -17,13 +17,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.saferoam.app.core.ui.*
-import com.saferoam.app.theme.*
 import com.saferoam.app.data.remote.dto.ContactResponse
+import com.saferoam.app.theme.*
 
 @Composable
 fun ContactListScreen(
@@ -69,19 +69,20 @@ fun ContactListScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = {
-                    Toast.makeText(context, "SOS Test Alert triggered successfully to all contacts", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "SOS test alert sent to your trusted circle", Toast.LENGTH_LONG).show()
                 },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
+                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp),
                 modifier = Modifier
                     .padding(bottom = spacing.Space16, end = spacing.Space16)
-                    .size(56.dp), // standard FAB size is 56dp (touch target compliant)
+                    .size(56.dp),
                 shape = CircleShape
             ) {
                 Icon(
                     imageVector = Icons.Default.RingVolume,
                     contentDescription = "Test SOS",
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             }
         }
@@ -89,32 +90,34 @@ fun ContactListScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = spacing.Space16)
+                .padding(horizontal = spacing.Space20)
         ) {
-            // 1. Instruction Card
-            AppCard(
+            // 1. Calm Guidance Banner
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                content = {
-                    Row(
-                        modifier = Modifier.padding(spacing.Space16),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(spacing.Space12)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Info,
-                            contentDescription = null,
-                            tint = SafeBlue,
-                            modifier = Modifier.size(24.dp)
+                shape = RoundedCornerShape(radius.Large),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Row(
+                    modifier = Modifier.padding(spacing.Space16),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.Space12)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Shield,
+                        contentDescription = null,
+                        tint = SafeGreen,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = "Your trusted circle is alerted automatically if an anomaly is detected or SOS is triggered.",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Text(
-                            text = "These contacts will be alerted when an anomaly is detected or SOS is triggered.",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)
-                            )
-                        )
-                    }
+                    )
                 }
-            )
+            }
 
             Spacer(modifier = Modifier.height(spacing.Space16))
 
@@ -150,10 +153,10 @@ fun ContactListScreen(
                             val contacts = (state as? ContactsUiState.Success)?.contacts ?: emptyList()
                             if (contacts.isEmpty()) {
                                 AppEmptyState(
-                                    title = "No Trusted Contacts",
-                                    description = "Define your contact list and priority chain before starting a travel session.",
-                                    icon = Icons.Default.Add,
-                                    actionText = "ADD NEW CONTACT",
+                                    title = "No trusted contacts yet",
+                                    description = "Add at least one trusted person and set their escalation order before starting a monitored journey.",
+                                    icon = Icons.Default.PersonAdd,
+                                    actionText = "Add trusted contact",
                                     onActionClick = onNavigateToAddContact
                                 )
                             } else {
@@ -182,7 +185,7 @@ fun ContactsList(
     onNavigateToAddContact: () -> Unit
 ) {
     val spacing = LocalAppSpacing.current
-    
+
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(spacing.Space12),
         modifier = Modifier.fillMaxSize()
@@ -195,11 +198,10 @@ fun ContactsList(
             )
         }
 
-        // 2. Add Contact Button below list
         item {
             Spacer(modifier = Modifier.height(spacing.Space8))
             AppButton(
-                text = "ADD NEW CONTACT",
+                text = "Add trusted contact",
                 onClick = onNavigateToAddContact,
                 type = AppButtonType.Outline,
                 icon = Icons.Default.Add,
@@ -207,9 +209,8 @@ fun ContactsList(
             )
         }
 
-        // 3. Escalation Settings Link
         item {
-            Spacer(modifier = Modifier.height(spacing.Space12))
+            Spacer(modifier = Modifier.height(spacing.Space8))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -218,14 +219,13 @@ fun ContactsList(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Configure Escalation Priority Settings",
+                    text = "Configure escalation priority",
                     color = SafeRed,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                 )
             }
         }
 
-        // Bottom padding spacer
         item {
             Spacer(modifier = Modifier.height(spacing.Space40))
         }
@@ -239,138 +239,120 @@ fun ContactItemCard(
     onDelete: () -> Unit
 ) {
     val spacing = LocalAppSpacing.current
-    val radius = LocalAppRadius.current
     var showMenu by remember { mutableStateOf(false) }
+
+    val priorityColor = when (contact.priorityLevel) {
+        1 -> SafeRed
+        2 -> SafeAmber
+        else -> SafeBlue
+    }
+    val initial = contact.contactName.trim().take(1).uppercase().ifEmpty { "?" }
 
     AppCard(
         modifier = Modifier.fillMaxWidth(),
-        onClick = onClick,
-        content = {
-            Row(
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(spacing.Space16),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.Space12)
+        ) {
+            // Monogram Avatar
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(spacing.Space16),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(priorityColor.copy(alpha = 0.12f))
+                    .border(1.dp, priorityColor.copy(alpha = 0.24f), CircleShape),
+                contentAlignment = Alignment.Center
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(spacing.Space8)
-                    ) {
-                        Text(
-                            text = contact.contactName,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onBackground
-                            ),
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .background(
-                                    when (contact.priorityLevel) {
-                                        1 -> SafeRedGlow
-                                        2 -> SafeAmberGlow
-                                        else -> SafeBlueGlow
-                                    },
-                                    RoundedCornerShape(LocalAppRadius.current.Small)
-                                )
-                                .border(
-                                    1.dp,
-                                    when (contact.priorityLevel) {
-                                        1 -> SafeRed
-                                        2 -> SafeAmber
-                                        else -> SafeBlue
-                                    },
-                                    RoundedCornerShape(LocalAppRadius.current.Small)
-                                )
-                                .padding(horizontal = spacing.Space8, vertical = spacing.Space4)
-                        ) {
-                            Text(
-                                text = "L${contact.priorityLevel}",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    color = when (contact.priorityLevel) {
-                                        1 -> SafeRed
-                                        2 -> SafeAmber
-                                        else -> SafeBlue
-                                    },
-                                    fontWeight = FontWeight.Bold
-                                )
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(spacing.Space8))
-                    
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(spacing.Space12)
-                    ) {
-                        // Channel icons SMS, Email, Push
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(spacing.Space4),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.Comment, contentDescription = "SMS", tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f), modifier = Modifier.size(14.dp))
-                            Icon(Icons.Default.Mail, contentDescription = "Email", tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f), modifier = Modifier.size(14.dp))
-                            Icon(Icons.Default.Notifications, contentDescription = "Push", tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f), modifier = Modifier.size(14.dp))
-                        }
-                        
-                        Text(
-                            text = "·",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
-                            )
-                        )
+                Text(
+                    text = initial,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        color = priorityColor,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+            }
 
-                        // Active hours
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(spacing.Space4),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.NightsStay, contentDescription = "Active Hours", tint = SafeAmber, modifier = Modifier.size(12.dp))
-                            Text(
-                                text = "24h Monitored",
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
-                                )
-                            )
-                        }
-                    }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = contact.contactName,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Spacer(modifier = Modifier.height(spacing.Space4))
+
+                // Clean unboxed metadata chain: Priority · Channels · 24h
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.Space8)
+                ) {
+                    Text(
+                        text = "Priority ${contact.priorityLevel}",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = priorityColor,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    )
+                    Text(
+                        text = "·",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    )
+                    Text(
+                        text = "SMS, Email, Push · 24h",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
+            }
 
-                Box {
-                    IconButton(onClick = { showMenu = true }) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = "Options menu",
-                            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = showMenu,
-                        onDismissRequest = { showMenu = false },
-                        modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Edit Details", color = MaterialTheme.colorScheme.onBackground) },
-                            onClick = {
-                                showMenu = false
-                                onClick()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Delete Contact", color = SafeRed) },
-                            onClick = {
-                                showMenu = false
-                                onDelete()
-                            }
-                        )
-                    }
+            Box {
+                IconButton(onClick = { showMenu = true }) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = "Options menu",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                DropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                    modifier = Modifier.background(MaterialTheme.colorScheme.surface)
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                "Edit details",
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        },
+                        onClick = {
+                            showMenu = false
+                            onClick()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Delete contact", color = SafeRed) },
+                        onClick = {
+                            showMenu = false
+                            onDelete()
+                        }
+                    )
                 }
             }
         }
-    )
+    }
 }

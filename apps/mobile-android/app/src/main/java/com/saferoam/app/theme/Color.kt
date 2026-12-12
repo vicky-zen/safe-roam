@@ -3,118 +3,126 @@ package com.saferoam.app.theme
 import androidx.compose.ui.graphics.Color
 
 // ══════════════════════════════════════════════════════════════════════════════
-// BASE COLORS
+// SAFEROAM UNIFIED PALETTE — WARM STONE, DEEP OBSIDIAN, ROSE-CRIMSON & EMERALD
 // ══════════════════════════════════════════════════════════════════════════════
 
-// --- SAFE STATUS COLORS ---
-// Used throughout the app to indicate safety states
+// --- SEMANTIC SAFETY COLORS ---
 
-/** Primary red - Safety actions, alerts, critical CTAs */
-val SafeRed = Color(0xFFE8354A)
-val SafeRedGlow = Color(0x1FE8354A)
+/** Primary brand accent — SafeRoam Rose-Crimson */
+val SafeRed = Color(0xFFD92D4B)
+val SafeRedHover = Color(0xFFBE1F3C)
+val SafeRedGlow = Color(0x1AD92D4B)
+val SafeRoseSoft = Color(0xFFFFF1F3)
+val SafeRoseBorder = Color(0xFFFECDD3)
 
-/** Primary green - Safe status, success states */
-val SafeGreen = Color(0xFF00D97E)
-val SafeGreenGlow = Color(0x1A00D97E)
+/** Live protection & verified safety — Forest Emerald */
+val SafeGreen = Color(0xFF0F9D68)
+val SafeForest = Color(0xFF0B4F37)
+val SafeGreenGlow = Color(0x180F9D68)
+val SafeEmeraldSoft = Color(0xFFECFDF5)
 
-/** Primary blue - Trust, info, navigation */
-val SafeBlue = Color(0xFF3D8BFF)
-val SafeBlueGlow = Color(0x1A3D8BFF)
+/** Informational & route navigation — Cobalt */
+val SafeBlue = Color(0xFF2563EB)
+val SafeBlueGlow = Color(0x162563EB)
 
-/** Amber/Yellow - Warning states */
-val SafeAmber = Color(0xFFF59E0B)
-val SafeAmberGlow = Color(0x1AF59E0B)
+/** Attention & active caution — Warm Amber */
+val SafeAmber = Color(0xFFD97706)
+val SafeAmberGlow = Color(0x18D97706)
 
-/** Purple - Premium, special features */
-val SafePurple = Color(0xFFA855F7)
-val SafePurpleGlow = Color(0x1AA855F7)
-
-/** Teal - Alternative info color */
-val SafeTeal = Color(0xFF06B6D4)
-val SafeTealGlow = Color(0x1406B6D4)
-
-/** Pink - Accent color for special states */
-val SafePink = Color(0xFFEC4899)
+/** Secondary utility accents (retained for compatibility) */
+val SafePurple = Color(0xFF6D28D9)
+val SafePurpleGlow = Color(0x166D28D9)
+val SafeTeal = Color(0xFF0D9488)
+val SafeTealGlow = Color(0x160D9488)
+val SafePink = Color(0xFFE11D48)
 
 // ══════════════════════════════════════════════════════════════════════════════
-// DARK THEME
+// DARK THEME — DEEP OBSIDIAN CANVAS & WARM IVORY INK
 // ══════════════════════════════════════════════════════════════════════════════
 
 /** Primary dark background */
-val Background = Color(0xFF09090E)
+val Background = Color(0xFF0F1117)
 
-/** Secondary dark background */
-val BackgroundSecondary = Color(0xFF0F0F17)
+/** Secondary dark surface / inset */
+val BackgroundSecondary = Color(0xFF13161F)
 
-/** Card background */
-val CardBg = Color(0xFF181826)
+/** Elevated card surface */
+val CardBg = Color(0xFF161922)
 
-/** Secondary card background */
-val CardBgSecondary = Color(0xFF1D1D2E)
+/** Secondary inset card surface */
+val CardBgSecondary = Color(0xFF1C202B)
 
-/** Subtle border (7% white) */
-val Border = Color(0x12FFFFFF)
+/** Hairline dark border */
+val Border = Color(0xFF252A36)
 
 // ══════════════════════════════════════════════════════════════════════════════
-// LIGHT THEME
+// LIGHT THEME — WARM STONE CANVAS & CRISP WHITE SURFACES
 // ══════════════════════════════════════════════════════════════════════════════
 
-/** Primary light background - Warm off-white */
-val BackgroundLight = Color(0xFFF8F9FA)
+/** Primary light canvas — Warm Stone */
+val BackgroundLight = Color(0xFFFAF9F7)
 
-/** Secondary light background */
-val BackgroundSecondaryLight = Color(0xFFE9ECEF)
+/** Secondary light surface — Soft Warm Stone */
+val BackgroundSecondaryLight = Color(0xFFF4F1EC)
 
-/** Card background - Pure white */
+/** Card surface — Pure Crisp White */
 val CardBgLight = Color(0xFFFFFFFF)
 
-/** Secondary card background - Light gray */
-val CardBgSecondaryLight = Color(0xFFF1F3F5)
+/** Secondary inset surface */
+val CardBgSecondaryLight = Color(0xFFF4F1EC)
 
-/** Subtle border (10% black) */
-val BorderLight = Color(0x1A000000)
+/** Warm hairline border */
+val BorderLight = Color(0xFFE8E3DC)
 
 // ══════════════════════════════════════════════════════════════════════════════
 // TEXT COLORS
 // ══════════════════════════════════════════════════════════════════════════════
 
-/** Primary text - Dark theme */
-val TextPrimary = Color(0xFFDDDDF0)
+/** Primary text — Dark theme (Warm Ivory) */
+val TextPrimary = Color(0xFFF5F3EF)
 
-/** Primary text - Light theme */
-val TextPrimaryLight = Color(0xFF1A1A24)
+/** Secondary text — Dark theme */
+val TextSecondary = Color(0xFFC6C1B8)
 
-/** Muted text - Dark theme (32% white) */
-val TextMuted = Color(0x52FFFFFF)
+/** Muted text — Dark theme */
+val TextMuted = Color(0xFF8E8980)
 
-/** Muted text - Light theme (54% black) */
-val TextMutedLight = Color(0x8A000000)
+/** Primary text — Light theme (Deep Obsidian) */
+val TextPrimaryLight = Color(0xFF111318)
+
+/** Secondary text — Light theme (Warm Stone) */
+val TextSecondaryLight = Color(0xFF57534E)
+
+/** Muted text — Light theme */
+val TextMutedLight = Color(0xFF78716C)
 
 // ══════════════════════════════════════════════════════════════════════════════
-// GRADIENT PRESETS
+// GRADIENT PRESETS (Restrained & Editorial)
 // ══════════════════════════════════════════════════════════════════════════════
 
-/**
- * Gradient used for hero sections and premium features.
- */
 object AppGradients {
     val HeroGradient = listOf(
-        SafeRed.copy(alpha = 0.3f),
-        SafePurple.copy(alpha = 0.2f)
+        Color(0xFF111318),
+        Color(0xFF1B1F2A)
+    )
+
+    val ActiveProtectionGradient = listOf(
+        SafeForest,
+        Color(0xFF0F6A49)
     )
 
     val AvatarGradient = listOf(
-        SafeRed.copy(alpha = 0.6f),
-        SafePurple.copy(alpha = 0.6f)
+        Color(0xFF111318),
+        Color(0xFF292524)
     )
 
     val StatusGradient = listOf(
-        SafeGreen.copy(alpha = 0.2f),
-        SafeBlue.copy(alpha = 0.1f)
+        SafeGreen.copy(alpha = 0.16f),
+        SafeForest.copy(alpha = 0.08f)
     )
 
     val DangerGradient = listOf(
-        SafeRed.copy(alpha = 0.3f),
-        SafeAmber.copy(alpha = 0.1f)
+        Color(0xFF2A0D14),
+        Color(0xFF150B0E)
     )
 }

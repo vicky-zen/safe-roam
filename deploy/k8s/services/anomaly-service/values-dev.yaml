@@ -1,0 +1,17 @@
+replicaCount: 1
+image:
+  tag: "dev-latest"
+autoscaling:
+  enabled: false
+podDisruptionBudget:
+  enabled: false
+resources:
+  requests:
+    cpu: 200m
+    memory: 512Mi
+  limits:
+    cpu: 500m
+    memory: 1Gi
+env:
+  SPRING_PROFILES_ACTIVE: "dev"
+  LOGGING_LEVEL_COM_SAFEROAM: "DEBUG"

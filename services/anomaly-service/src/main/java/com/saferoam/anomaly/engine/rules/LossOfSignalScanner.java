@@ -23,18 +23,28 @@ public class LossOfSignalScanner implements SessionRule {
 
     private static final Logger log = LoggerFactory.getLogger(LossOfSignalScanner.class);
     private final NodeApiClient nodeApiClient;
+    private final LateArrivalRule lateArrivalRule;
     private final Clock clock;
     
     // Threshold: 5+ minutes without ping
     private static final long SILENCE_THRESHOLD_SECONDS = 300;
 
     @Autowired
+    public LossOfSignalScanner(NodeApiClient nodeApiClient, LateArrivalRule lateArrivalRule) {
+        this(nodeApiClient, lateArrivalRule, Clock.systemUTC());
+    }
+
     public LossOfSignalScanner(NodeApiClient nodeApiClient) {
-        this(nodeApiClient, Clock.systemUTC());
+        this(nodeApiClient, new LateArrivalRule(), Clock.systemUTC());
     }
 
     LossOfSignalScanner(NodeApiClient nodeApiClient, Clock clock) {
+        this(nodeApiClient, new LateArrivalRule(clock), clock);
+    }
+
+    LossOfSignalScanner(NodeApiClient nodeApiClient, LateArrivalRule lateArrivalRule, Clock clock) {
         this.nodeApiClient = nodeApiClient;
+        this.lateArrivalRule = lateArrivalRule;
         this.clock = clock;
     }
 
@@ -59,41 +69,49 @@ public class LossOfSignalScanner implements SessionRule {
         return Optional.empty();
     }
 
-    // Runs every minute
+    // Runs every minute for both loss-of-signal and late-arrival detection
     @Scheduled(fixedRate = 60000)
     public void scanForLostSignals() {
-        // Fetch active sessions from Node.js (Option A logic implementation)
         try {
             List<SessionContext> activeSessions = nodeApiClient.fetchActiveSessions();
-            
+            long minuteBucket = Instant.now(clock).getEpochSecond() / 60;
+
             for (SessionContext context : activeSessions) {
                 String sessionId = context.getSessionId();
                 String userId = context.getUserId();
-                
+
                 if (sessionId == null || userId == null) {
-                    continue; // Skip invalid context
+                    continue;
                 }
-                
-                Optional<AnomalyResult> resultOpt = evaluate(context, sessionId, userId);
-                
-                if (resultOpt.isPresent()) {
-                    AnomalyResult result = resultOpt.get();
-                    AnomalyRequest request = AnomalyRequest.builder()
-                            .sessionId(sessionId)
-                            .userId(userId)
-                            .alertType(result.getAlertType())
-                            .severity(result.getSeverity())
-                            .severityScore(result.getSeverityScore())
-                            .lastLat(context.getLastPing() != null ? context.getLastPing().getLat() : 0.0)
-                            .lastLng(context.getLastPing() != null ? context.getLastPing().getLng() : 0.0)
-                            .idempotencyKey(sessionId + ":ping_silence:" + (Instant.now(clock).getEpochSecond() / 60))
-                            .build();
-                            
-                    nodeApiClient.triggerAnomaly(request);
-                }
+
+                evaluate(context, sessionId, userId).ifPresent(result ->
+                        dispatchScheduledAnomaly(context, sessionId, userId, result, minuteBucket));
+
+                lateArrivalRule.evaluate(context, sessionId, userId).ifPresent(result ->
+                        dispatchScheduledAnomaly(context, sessionId, userId, result, minuteBucket));
             }
         } catch (Exception e) {
             log.error("Failed to scan active sessions", e);
         }
+    }
+
+    private void dispatchScheduledAnomaly(
+            SessionContext context,
+            String sessionId,
+            String userId,
+            AnomalyResult result,
+            long minuteBucket) {
+        AnomalyRequest request = AnomalyRequest.builder()
+                .sessionId(sessionId)
+                .userId(userId)
+                .alertType(result.getAlertType())
+                .severity(result.getSeverity())
+                .severityScore(result.getSeverityScore())
+                .lastLat(context.getLastPing() != null ? context.getLastPing().getLat() : 0.0)
+                .lastLng(context.getLastPing() != null ? context.getLastPing().getLng() : 0.0)
+                .idempotencyKey(sessionId + ":" + result.getAlertType() + ":" + minuteBucket)
+                .build();
+
+        nodeApiClient.triggerAnomaly(request);
     }
 }

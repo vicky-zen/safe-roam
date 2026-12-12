@@ -41,14 +41,6 @@ export class OperationsLiveComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.isBrowser = isPlatformBrowser(this.platformId);
     if (this.isBrowser) {
-      // Dynamic inject leaflet stylesheet to avoid bundler resolution issues
-      if (!document.getElementById('leaflet-cdn-css')) {
-        const link = document.createElement('link');
-        link.id = 'leaflet-cdn-css';
-        link.rel = 'stylesheet';
-        link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-        document.head.appendChild(link);
-      }
       this.loadLiveSnapshot();
       this.initWebSocket();
     }
@@ -88,24 +80,34 @@ export class OperationsLiveComponent implements OnInit, OnDestroy {
 
   initWebSocket(): void {
     this.socket = io(apiOrigin() || window.location.origin, {
+      path: '/api/socket.io',
       withCredentials: true,
       transports: ['websocket', 'polling']
     });
 
-    this.socket.on('connect', () => {
-      this.socket?.emit('join_admin_feed');
-    });
-
-    // Listen to updates
-    this.socket.on('session_updated', () => {
+    // Server automatically joins authenticated admins into admin_room on connect
+    this.socket.on('location:update', () => {
       this.loadLiveSnapshot();
     });
 
-    this.socket.on('alert_updated', (data) => {
+    this.socket.on('session:status', () => {
+      this.loadLiveSnapshot();
+    });
+
+    this.socket.on('sos:alert', (data) => {
+      this.messageService.add({
+        severity: 'error',
+        summary: 'DISTRESS SIGNAL',
+        detail: `Critical SOS alert: ${data?.alertType || 'Manual SOS'} reported.`
+      });
+      this.loadLiveSnapshot();
+    });
+
+    this.socket.on('alert:status', (data) => {
       this.messageService.add({
         severity: 'warn',
-        summary: 'distress signal'.toUpperCase(),
-        detail: `New anomaly alert: ${data.alertType || 'SOS alert'} reported.`
+        summary: 'ALERT UPDATE',
+        detail: `Alert ${data?.alertId ? `#${String(data.alertId).slice(0, 8)}` : ''} status updated to ${data?.status || 'active'}.`
       });
       this.loadLiveSnapshot();
     });
@@ -130,20 +132,21 @@ export class OperationsLiveComponent implements OnInit, OnDestroy {
     if (!this.map) return;
     this.markersGroup.clearLayers();
 
-    // Leaflet icon shadow fix in Angular
-    const defaultIcon = L.icon({
-      iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-      shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
-      iconSize: [25, 41],
-      iconAnchor: [12, 41]
-    });
+    // CSP-safe local inline SVG markers (zero external CDN requests)
+    const createSvgPin = (fill: string, ring: string) =>
+      L.divIcon({
+        className: 'saferoam-map-pin',
+        html: `<svg width="26" height="34" viewBox="0 0 26 34" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M13 0C5.8 0 0 5.8 0 13c0 9.1 13 21 13 21s13-11.9 13-21C26 5.8 20.2 0 13 0z" fill="${fill}" stroke="${ring}" stroke-width="2"/>
+          <circle cx="13" cy="13" r="5" fill="#ffffff"/>
+        </svg>`,
+        iconSize: [26, 34],
+        iconAnchor: [13, 34],
+        popupAnchor: [0, -30]
+      });
 
-    const sosIcon = L.icon({
-      iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png',
-      shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
-      iconSize: [25, 41],
-      iconAnchor: [12, 41]
-    });
+    const defaultIcon = createSvgPin('#2563eb', '#1e3a8a');
+    const sosIcon = createSvgPin('#dc2626', '#7f1d1d');
 
     // 1. Plot Active Trips
     this.activeSessions().forEach(s => {

@@ -1,0 +1,154 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "saferoam.fullname" . }}
+  labels:
+    {{- include "saferoam.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "saferoam.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        {{- range .Values.networkPolicy.allowedIngressNamespaces }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ . }}
+        {{- end }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: saferoam-platform
+      ports:
+        - protocol: TCP
+          port: {{ .Values.service.targetPort }}
+        {{- if gt (int .Values.service.grpcPort) 0 }}
+        - protocol: TCP
+          port: {{ .Values.service.grpcPort }}
+        {{- end }}
+  egress:
+    # CoreDNS resolution
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # OpenTelemetry collector in platform namespace
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: saferoam-platform
+      ports:
+        - protocol: TCP
+          port: 4318
+        - protocol: TCP
+          port: 4317
+    # Internal service mesh traffic across SafeRoam DOMA namespaces
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              saferoam.app/mesh: "true"
+    {{- if .Values.networkPolicy.allowDatabaseEgress }}
+    - ports:
+        - protocol: TCP
+          port: 5432
+    {{- end }}
+    {{- if .Values.networkPolicy.allowRedisEgress }}
+    - ports:
+        - protocol: TCP
+          port: 6379
+    {{- end }}
+    {{- if .Values.networkPolicy.allowKafkaEgress }}
+    - ports:
+        - protocol: TCP
+          port: 9092
+        - protocol: TCP
+          port: 9093
+        - protocol: TCP
+          port: 9094
+    {{- end }}
+    {{- if .Values.networkPolicy.allowExternalHttpsEgress }}
+    - ports:
+        - protocol: TCP
+          port: 443
+    {{- end }}
+{{- end }}
+---
+{{- if and .Values.externalSecrets.enabled (gt (len .Values.externalSecrets.remoteKeys) 0) }}
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata:
+  name: {{ include "saferoam.fullname" . }}-secrets
+  labels:
+    {{- include "saferoam.labels" . | nindent 4 }}
+spec:
+  refreshInterval: {{ .Values.externalSecrets.refreshInterval }}
+  secretStoreRef:
+    name: {{ .Values.externalSecrets.secretStoreRef }}
+    kind: ClusterSecretStore
+  target:
+    name: {{ include "saferoam.fullname" . }}-secrets
+    creationPolicy: Owner
+  data:
+    {{- range .Values.externalSecrets.remoteKeys }}
+    - secretKey: {{ .secretKey }}
+      remoteRef:
+        key: {{ .remoteKey }}
+        property: {{ .property }}
+    {{- end }}
+{{- end }}
+---
+{{- if .Values.migrations.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "saferoam.fullname" . }}-migrate-{{ .Release.Revision }}
+  labels:
+    {{- include "saferoam.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      serviceAccountName: {{ include "saferoam.fullname" . }}
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+      containers:
+        - name: migrate
+          image: {{ include "saferoam.imageRef" . }}
+          command: {{ toJson .Values.migrations.command }}
+          envFrom:
+            - secretRef:
+                name: {{ include "saferoam.fullname" . }}-secrets
+                optional: true
+{{- end }}
+---
+{{- if .Values.observability.serviceMonitorEnabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "saferoam.fullname" . }}
+  labels:
+    {{- include "saferoam.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "saferoam.selectorLabels" . | nindent 6 }}
+  endpoints:
+    - port: http
+      path: {{ .Values.observability.metricsPath }}
+      interval: 15s
+{{- end }}

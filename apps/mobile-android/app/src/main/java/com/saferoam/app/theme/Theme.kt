@@ -5,141 +5,106 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import com.saferoam.app.core.ui.AppSpacing
-import com.saferoam.app.core.ui.AppRadius
 import com.saferoam.app.core.ui.AppElevation
-import com.saferoam.app.core.ui.AppTouchTarget
 import com.saferoam.app.core.ui.AppIconSize
-import com.saferoam.app.core.ui.LocalAppSpacing
-import com.saferoam.app.core.ui.LocalAppRadius
+import com.saferoam.app.core.ui.AppRadius
+import com.saferoam.app.core.ui.AppSpacing
+import com.saferoam.app.core.ui.AppTouchTarget
 import com.saferoam.app.core.ui.LocalAppElevation
-import com.saferoam.app.core.ui.LocalAppTouchTarget
 import com.saferoam.app.core.ui.LocalAppIconSize
-import androidx.compose.runtime.CompositionLocalProvider
+import com.saferoam.app.core.ui.LocalAppRadius
+import com.saferoam.app.core.ui.LocalAppSpacing
+import com.saferoam.app.core.ui.LocalAppTouchTarget
 
-/**
- * Dark theme color palette - Deep slate with safety-focused accents.
- * Optimized for nighttime use with reduced eye strain.
- */
 private val DarkColorScheme = darkColorScheme(
-    // Primary - Safety Red for critical actions
-    primary = SafeRed,
+    primary = Color(0xFFF04462),
     onPrimary = Color.White,
-    primaryContainer = SafeRed.copy(alpha = 0.15f),
-    onPrimaryContainer = SafeRed,
+    primaryContainer = Color(0x26F04462),
+    onPrimaryContainer = Color(0xFFFDA4AF),
 
-    // Secondary - Safe Green for positive/success states
-    secondary = SafeGreen,
-    onSecondary = Color.White,
-    secondaryContainer = SafeGreen.copy(alpha = 0.15f),
-    onSecondaryContainer = SafeGreen,
+    secondary = Color(0xFF22C58B),
+    onSecondary = Color(0xFF072B1E),
+    secondaryContainer = Color(0x2222C58B),
+    onSecondaryContainer = Color(0xFF6EE7B7),
 
-    // Tertiary - Trust Blue for informational elements
-    tertiary = SafeBlue,
-    onTertiary = Color.White,
-    tertiaryContainer = SafeBlue.copy(alpha = 0.15f),
-    onTertiaryContainer = SafeBlue,
+    tertiary = Color(0xFF60A5FA),
+    onTertiary = Color(0xFF0B2246),
+    tertiaryContainer = Color(0x2260A5FA),
+    onTertiaryContainer = Color(0xFF93C5FD),
 
-    // Background layers
     background = Background,
     onBackground = TextPrimary,
 
-    // Surface cards and containers
     surface = CardBg,
     onSurface = TextPrimary,
     surfaceVariant = CardBgSecondary,
-    onSurfaceVariant = TextPrimary.copy(alpha = 0.8f),
+    onSurfaceVariant = TextSecondary,
 
-    // Error states
-    error = SafeRed,
+    error = Color(0xFFF04462),
     onError = Color.White,
-    errorContainer = SafeRed.copy(alpha = 0.15f),
-    onErrorContainer = SafeRed,
+    errorContainer = Color(0x26F04462),
+    onErrorContainer = Color(0xFFFDA4AF),
 
-    // Borders and dividers
     outline = Border,
-    outlineVariant = Border.copy(alpha = 0.5f),
+    outlineVariant = Color(0xFF1F2430),
 
-    // Inverse colors for contrasted elements
     inverseSurface = CardBgLight,
     inverseOnSurface = TextPrimaryLight,
-    inversePrimary = SafeRed.copy(alpha = 0.8f),
+    inversePrimary = SafeRed,
 
-    // Scrim for dialogs/overlays
-    scrim = Color.Black.copy(alpha = 0.6f)
+    scrim = Color.Black.copy(alpha = 0.65f)
 )
 
-/**
- * Light theme color palette - Clean, premium slate styling.
- * Follows modern SaaS/fintech aesthetic with high contrast.
- */
 private val LightColorScheme = lightColorScheme(
-    // Primary - Safety Red
     primary = SafeRed,
     onPrimary = Color.White,
-    primaryContainer = SafeRed.copy(alpha = 0.08f),
-    onPrimaryContainer = SafeRed,
+    primaryContainer = SafeRoseSoft,
+    onPrimaryContainer = Color(0xFF9F1239),
 
-    // Secondary - Safe Green
     secondary = SafeGreen,
     onSecondary = Color.White,
-    secondaryContainer = SafeGreen.copy(alpha = 0.08f),
-    onSecondaryContainer = SafeGreen,
+    secondaryContainer = SafeEmeraldSoft,
+    onSecondaryContainer = Color(0xFF065F46),
 
-    // Tertiary - Trust Blue
     tertiary = SafeBlue,
     onTertiary = Color.White,
-    tertiaryContainer = SafeBlue.copy(alpha = 0.08f),
-    onTertiaryContainer = SafeBlue,
+    tertiaryContainer = Color(0xFFEFF6FF),
+    onTertiaryContainer = Color(0xFF1E40AF),
 
-    // Background layers
     background = BackgroundLight,
     onBackground = TextPrimaryLight,
 
-    // Surface cards and containers
     surface = CardBgLight,
     onSurface = TextPrimaryLight,
-    surfaceVariant = CardBgSecondaryLight,
-    onSurfaceVariant = TextPrimaryLight.copy(alpha = 0.7f),
+    surfaceVariant = BackgroundSecondaryLight,
+    onSurfaceVariant = TextSecondaryLight,
 
-    // Error states
     error = SafeRed,
     onError = Color.White,
-    errorContainer = SafeRed.copy(alpha = 0.08f),
-    onErrorContainer = SafeRed,
+    errorContainer = SafeRoseSoft,
+    onErrorContainer = Color(0xFF9F1239),
 
-    // Borders and dividers
     outline = BorderLight,
-    outlineVariant = BorderLight.copy(alpha = 0.5f),
+    outlineVariant = Color(0xFFEFECE6),
 
-    // Inverse colors
     inverseSurface = Background,
     inverseOnSurface = TextPrimary,
-    inversePrimary = SafeRed.copy(alpha = 0.9f),
+    inversePrimary = Color(0xFFF04462),
 
-    // Scrim
-    scrim = Color.Black.copy(alpha = 0.4f)
+    scrim = Color(0xFF111318).copy(alpha = 0.45f)
 )
 
-/**
- * SafeRoam Theme Configuration
- *
- * Provides Material 3 theming with:
- * - Automatic dark/light mode based on system settings
- * - Optional dynamic color (Material You) on Android 12+
- * - Complete design token integration
- * - WCAG-compliant color contrast
- */
 @Composable
 fun SafeRoamTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -148,7 +113,6 @@ fun SafeRoamTheme(
 ) {
     val context = LocalContext.current
 
-    // Select color scheme based on settings
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -157,25 +121,22 @@ fun SafeRoamTheme(
         else -> LightColorScheme
     }
 
-    // Update system bars to match theme
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
             window.statusBarColor = colorScheme.background.toArgb()
-            window.navigationBarColor = colorScheme.background.toArgb()
+            window.navigationBarColor = colorScheme.surface.toArgb()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 window.isNavigationBarContrastEnforced = false
             }
 
-            // Light or dark icons based on theme
             val controller = WindowCompat.getInsetsController(window, view)
             controller.isAppearanceLightStatusBars = !darkTheme
             controller.isAppearanceLightNavigationBars = !darkTheme
         }
     }
 
-    // Provide all design tokens through CompositionLocalProvider
     CompositionLocalProvider(
         LocalAppSpacing provides AppSpacing,
         LocalAppRadius provides AppRadius,
@@ -191,37 +152,22 @@ fun SafeRoamTheme(
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Design System Color Extensions
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * Get contrasting text color for a background.
- * Useful for dynamic backgrounds where text color needs to adapt.
- */
 fun Color.getContrastingTextColor(): Color {
     val luminance = (0.299f * red + 0.587f * green + 0.114f * blue)
     return if (luminance > 0.5f) TextPrimaryLight else TextPrimary
 }
 
-/**
- * Safety status colors - semantic colors for user safety features.
- */
 object SafetyColors {
     val Safe = SafeGreen
     val Warning = SafeAmber
     val Danger = SafeRed
     val Info = SafeBlue
 
-    /**
-     * Get safety status color based on risk level.
-     * @param level 0-100 where 0=safe, 100=critical
-     */
     fun fromRiskLevel(level: Int): Color {
         return when {
             level < 30 -> SafeGreen
             level < 60 -> SafeAmber
-            level < 80 -> Color(0xFFFF8C00) // Orange
+            level < 80 -> Color(0xFFEA580C)
             else -> SafeRed
         }
     }

@@ -1,0 +1,18 @@
+replicaCount: 1
+image:
+  tag: "dev-latest"
+autoscaling:
+  enabled: false
+podDisruptionBudget:
+  enabled: false
+resources:
+  requests:
+    cpu: 75m
+    memory: 192Mi
+  limits:
+    cpu: 300m
+    memory: 384Mi
+env:
+  NODE_ENV: "development"
+  LOG_LEVEL: "debug"
+  DB_POOL_MAX: "5"

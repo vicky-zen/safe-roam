@@ -1,18 +1,17 @@
 package com.saferoam.app.feature.journey
 
-import com.saferoam.app.core.ui.AppLayout
-
 import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -21,9 +20,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,13 +36,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.saferoam.app.core.ui.PrimaryButton
-import com.saferoam.app.theme.*
 import androidx.core.content.ContextCompat
 import com.google.android.gms.location.LocationServices
-import kotlinx.coroutines.tasks.await
+import com.saferoam.app.core.ui.LocalAppRadius
+import com.saferoam.app.core.ui.LocalAppSpacing
+import com.saferoam.app.core.ui.PrimaryButton
+import com.saferoam.app.theme.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.tasks.await
 import timber.log.Timber
+import java.util.Locale
 
 @Composable
 fun SosDashboardScreen(
@@ -57,17 +60,25 @@ fun SosDashboardScreen(
     var isSosActive by remember { mutableStateOf(false) }
     val currentSession by viewModel.currentSessionDetails.collectAsState()
     val context = LocalContext.current
+    val spacing = LocalAppSpacing.current
+    val radius = LocalAppRadius.current
 
     LaunchedEffect(Unit) {
-        activeSessionId?.let { viewModel.loadJourneyDetails(it); isInitializingSession = false; return@LaunchedEffect }
+        activeSessionId?.let {
+            viewModel.loadJourneyDetails(it)
+            isInitializingSession = false
+            return@LaunchedEffect
+        }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             initializationError = "Precise location permission is required to start an SOS outside an active journey."
             isInitializingSession = false
             return@LaunchedEffect
         }
-        val location = runCatching { LocationServices.getFusedLocationProviderClient(context).lastLocation.await() }.getOrNull()
+        val location = runCatching {
+            LocationServices.getFusedLocationProviderClient(context).lastLocation.await()
+        }.getOrNull()
         if (location == null) {
-            initializationError = "A current device location could not be obtained. Turn on GPS and retry, or dial 112."
+            initializationError = "Current device location could not be obtained. Turn on GPS and retry, or dial 112."
             isInitializingSession = false
             return@LaunchedEffect
         }
@@ -89,7 +100,11 @@ fun SosDashboardScreen(
 
     val lat = currentSession?.route?.originLat
     val lng = currentSession?.route?.originLng
-    val coordinates = if (lat != null && lng != null) "Lat: $lat, Lng: $lng" else "awaiting first location ping"
+    val coordinates = if (lat != null && lng != null) {
+        String.format(Locale.US, "%.5f, %.5f", lat, lng)
+    } else {
+        "Awaiting GPS fix"
+    }
 
     // Countdown Timer
     LaunchedEffect(key1 = isSosActive, key2 = activeSessionId) {
@@ -127,7 +142,7 @@ fun SosDashboardScreen(
                 context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
             }
 
-            val pattern = longArrayOf(0, 1000, 500) // Vibrate 1s, pause 0.5s
+            val pattern = longArrayOf(0, 1000, 500)
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0))
@@ -158,70 +173,119 @@ fun SosDashboardScreen(
         }
     }
 
-    // Pulse Animations
+    // Emergency Concentric Ring Pulse (purposeful active countdown/broadcast feedback)
     val infiniteTransition = rememberInfiniteTransition(label = "sos_pulse")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 1.0f,
-        targetValue = 1.25f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_scale"
-    )
     val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.3f,
-        targetValue = 0.7f,
+        initialValue = 0.22f,
+        targetValue = 0.55f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = FastOutSlowInEasing),
+            animation = tween(900, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "pulse_alpha"
     )
 
-    val gradientBrush = if (isSosActive) {
+    // Intentional high-contrast obsidian-to-crimson emergency canvas
+    val emergencyBg = if (isSosActive) {
         Brush.verticalGradient(
             colors = listOf(
-                SafeRed.copy(alpha = pulseAlpha * 0.4f),
-                BackgroundSecondary,
-                Background
+                Color(0xFF2E0D15),
+                Color(0xFF170B0E),
+                Color(0xFF0F1117)
             )
         )
     } else {
         Brush.verticalGradient(
             colors = listOf(
-                BackgroundSecondary,
-                Background
+                Color(0xFF1B1014),
+                Color(0xFF0F1117)
             )
         )
     }
 
+    val emergencyCardBg = Color(0xFF1A1519)
+    val emergencyBorder = Color(0xFF33242A)
+
     if (initializationError != null) {
-        Box(modifier = Modifier.fillMaxSize().background(Background), contentAlignment = Alignment.Center) {
-            Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(initializationError!!, color = SafeRed, textAlign = TextAlign.Center)
-                Button(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))) }, colors = ButtonDefaults.buttonColors(containerColor = SafeRed)) {
-                    Text("DIAL 112")
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(emergencyBg)
+                .systemBarsPadding(),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier.padding(spacing.Space24),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(spacing.Space16)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(SafeRed.copy(alpha = 0.16f))
+                        .border(1.dp, SafeRed.copy(alpha = 0.4f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Shield,
+                        contentDescription = null,
+                        tint = SafeRed,
+                        modifier = Modifier.size(30.dp)
+                    )
                 }
-                TextButton(onClick = onNavigateBack) { Text("Go back") }
+
+                Text(
+                    text = "Unable to start SOS session",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    textAlign = TextAlign.Center
+                )
+
+                Text(
+                    text = initializationError!!,
+                    style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary),
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(spacing.Space8))
+
+                Button(
+                    onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))) },
+                    colors = ButtonDefaults.buttonColors(containerColor = SafeRed, contentColor = Color.White),
+                    shape = RoundedCornerShape(radius.Medium),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                ) {
+                    Icon(Icons.Default.Phone, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(spacing.Space8))
+                    Text("Dial 112 emergency", style = MaterialTheme.typography.titleMedium)
+                }
+
+                TextButton(onClick = onNavigateBack) {
+                    Text("Go back", color = TextSecondary)
+                }
             }
         }
     } else if (isInitializingSession || activeSessionId == null) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Background)
-                ,
+                .background(emergencyBg)
+                .systemBarsPadding(),
             contentAlignment = Alignment.Center
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(spacing.Space16)
             ) {
-                CircularProgressIndicator(color = SafeRed)
+                CircularProgressIndicator(color = SafeRed, strokeWidth = 2.5.dp)
                 Text(
-                    text = "Initializing Emergency Session...",
-                    style = MaterialTheme.typography.titleMedium.copy(color = Color.White)
+                    text = "Initializing emergency session...",
+                    style = MaterialTheme.typography.titleMedium.copy(color = TextPrimary)
                 )
             }
         }
@@ -229,12 +293,13 @@ fun SosDashboardScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(gradientBrush)
-                ) {
+                .background(emergencyBg)
+                .systemBarsPadding()
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(24.dp)
+                    .padding(horizontal = spacing.Space24, vertical = spacing.Space20)
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
@@ -247,73 +312,93 @@ fun SosDashboardScreen(
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text(
-                            text = "EMERGENCY SOS",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = SafeRed,
-                                letterSpacing = 2.sp
+                            text = "Emergency SOS",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                color = SafeRed
                             )
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(spacing.Space8))
                         Text(
-                            text = "Broadcasting to authorities & contacts in",
-                            style = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
+                            text = "Alerting trusted circle and emergency relay in",
+                            style = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary),
                             textAlign = TextAlign.Center
                         )
 
-                        Spacer(modifier = Modifier.height(48.dp))
+                        Spacer(modifier = Modifier.height(spacing.Space40))
 
-                        // Pulse Ring containing countdown number
+                        // Concentric Countdown Ring with Tabular Display Numeral
                         Box(
                             contentAlignment = Alignment.Center,
-                            modifier = Modifier.size(200.dp)
+                            modifier = Modifier.size(204.dp)
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(SafeRedGlow.copy(alpha = pulseAlpha), CircleShape)
-                                    .border(2.dp, SafeRed.copy(alpha = pulseAlpha), CircleShape)
+                                    .background(SafeRed.copy(alpha = pulseAlpha * 0.35f), CircleShape)
+                                    .border(1.5.dp, SafeRed.copy(alpha = pulseAlpha), CircleShape)
                             )
                             Box(
                                 modifier = Modifier
-                                    .size(150.dp)
-                                    .background(CardBg, CircleShape)
-                                    .border(1.dp, Border, CircleShape),
+                                    .size(152.dp)
+                                    .background(emergencyCardBg, CircleShape)
+                                    .border(1.5.dp, SafeRed.copy(alpha = 0.6f), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = countdown.toString(),
                                     style = MaterialTheme.typography.displayLarge.copy(
-                                        fontWeight = FontWeight.Black,
-                                        color = Color.White
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        fontSize = 56.sp
                                     )
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(48.dp))
+                        Spacer(modifier = Modifier.height(spacing.Space32))
 
                         Text(
-                            text = "Don't worry, you can cancel this broadcast if it's a false alarm.",
-                            style = MaterialTheme.typography.bodySmall.copy(color = TextMuted),
+                            text = "Cancel now if this was triggered accidentally.",
+                            style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary),
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 16.dp)
+                            modifier = Modifier.padding(horizontal = spacing.Space16)
                         )
                     }
 
-                    PrimaryButton(
-                        text = "CANCEL COUNTDOWN",
-                        onClick = {
-                            activeSessionId?.let { id ->
-                                viewModel.endJourney(id) {
-                                    onNavigateBack()
-                                }
-                            } ?: onNavigateBack()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 16.dp)
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(spacing.Space12)
+                    ) {
+                        OutlinedButton(
+                            onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp),
+                            shape = RoundedCornerShape(radius.Medium),
+                            border = BorderStroke(1.dp, SafeRed.copy(alpha = 0.55f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = SafeRed.copy(alpha = 0.12f),
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Icon(Icons.Default.Phone, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(spacing.Space8))
+                            Text("Dial 112 immediately", style = MaterialTheme.typography.titleMedium)
+                        }
+
+                        PrimaryButton(
+                            text = "Cancel countdown",
+                            onClick = {
+                                activeSessionId?.let { id ->
+                                    viewModel.endJourney(id) {
+                                        onNavigateBack()
+                                    }
+                                } ?: onNavigateBack()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 } else {
                     // SOS Active Phase UI
                     Column(
@@ -323,17 +408,17 @@ fun SosDashboardScreen(
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
-                            modifier = Modifier.size(160.dp)
+                            modifier = Modifier.size(148.dp)
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(SafeRedGlow.copy(alpha = pulseAlpha), CircleShape)
-                                    .border(2.dp, SafeRed.copy(alpha = pulseAlpha), CircleShape)
+                                    .background(SafeRed.copy(alpha = pulseAlpha * 0.4f), CircleShape)
+                                    .border(1.5.dp, SafeRed.copy(alpha = pulseAlpha), CircleShape)
                             )
                             Box(
                                 modifier = Modifier
-                                    .size(110.dp)
+                                    .size(100.dp)
                                     .background(SafeRed, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -341,85 +426,140 @@ fun SosDashboardScreen(
                                     imageVector = Icons.Default.NotificationsActive,
                                     contentDescription = null,
                                     tint = Color.White,
-                                    modifier = Modifier.size(56.dp)
+                                    modifier = Modifier.size(46.dp)
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(32.dp))
+                        Spacer(modifier = Modifier.height(spacing.Space24))
 
                         Text(
-                            text = "🚨 EMERGENCY SOS ACTIVE",
+                            text = "Emergency SOS active",
                             style = MaterialTheme.typography.headlineMedium.copy(
-                                fontWeight = FontWeight.ExtraBold,
-                                color = SafeRed
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
                             ),
                             textAlign = TextAlign.Center
                         )
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(spacing.Space12))
 
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(spacing.Space8)
                         ) {
-                            Text(
-                                text = "📢 Alerting priority contacts...",
-                                style = MaterialTheme.typography.bodyLarge.copy(
-                                    color = Color.White,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                            Icon(
+                                imageVector = Icons.Default.Shield,
+                                contentDescription = null,
+                                tint = SafeRed,
+                                modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "📍 Broadcasting location: $coordinates",
-                                style = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
-                                textAlign = TextAlign.Center
+                                text = "Alerting priority contacts & dispatch",
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Medium
+                                )
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(32.dp))
+                        Spacer(modifier = Modifier.height(spacing.Space8))
 
+                        // Structured Tabular Coordinate Pill
+                        Row(
+                            modifier = Modifier
+                                .background(emergencyCardBg, RoundedCornerShape(radius.Medium))
+                                .border(1.dp, emergencyBorder, RoundedCornerShape(radius.Medium))
+                                .padding(horizontal = spacing.Space12, vertical = spacing.Space8),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(spacing.Space8)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MyLocation,
+                                contentDescription = null,
+                                tint = SafeRed,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = coordinates,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    color = TextPrimary,
+                                    fontFamily = SafeRoamMonoFamily
+                                )
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(spacing.Space24))
+
+                        // Dispatch Timeline Card
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(1.dp, Border, RoundedCornerShape(16.dp)),
-                            colors = CardDefaults.cardColors(containerColor = CardBg),
-                            shape = RoundedCornerShape(16.dp)
+                                .border(1.dp, emergencyBorder, RoundedCornerShape(radius.Large)),
+                            colors = CardDefaults.cardColors(containerColor = emergencyCardBg),
+                            shape = RoundedCornerShape(radius.Large)
                         ) {
                             Column(
-                                modifier = Modifier.padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                modifier = Modifier.padding(spacing.Space20),
+                                verticalArrangement = Arrangement.spacedBy(spacing.Space12)
                             ) {
                                 Text(
-                                    text = "DISPATCH TIMELINE",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        color = TextMuted,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 1.sp
+                                    text = "Dispatch timeline",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        color = TextSecondary,
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 )
-                                TimelineLog(time = "Now", log = "Encrypted journey location is available to the alert pipeline")
-                                TimelineLog(time = "Now", log = "Contact deliveries are queued durably; status is recorded server-side")
-                                TimelineLog(time = "Countdown Start", log = "SOS escalation requested")
+                                TimelineLog(time = "Now", log = "Encrypted journey location streamed to alert pipeline")
+                                TimelineLog(time = "Now", log = "Priority contact deliveries queued durably")
+                                TimelineLog(time = "T-5s", log = "SOS escalation initiated")
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(spacing.Space20))
 
-                    PrimaryButton(
-                        text = "DE-ESCALATE & CANCEL SOS",
-                        onClick = {
-                            activeSessionId?.let { id ->
-                                viewModel.endJourney(id) {
-                                    onNavigateBack()
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(spacing.Space12)
+                    ) {
+                        Button(
+                            onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp),
+                            shape = RoundedCornerShape(radius.Medium),
+                            colors = ButtonDefaults.buttonColors(containerColor = SafeRed, contentColor = Color.White)
+                        ) {
+                            Icon(Icons.Default.Phone, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(spacing.Space8))
+                            Text("Dial 112 emergency", style = MaterialTheme.typography.titleMedium)
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                activeSessionId?.let { id ->
+                                    viewModel.endJourney(id) {
+                                        onNavigateBack()
+                                    }
                                 }
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 16.dp)
-                    )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp),
+                            shape = RoundedCornerShape(radius.Medium),
+                            border = BorderStroke(1.dp, emergencyBorder),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = emergencyCardBg,
+                                contentColor = TextPrimary
+                            )
+                        ) {
+                            Text(
+                                text = "De-escalate & cancel SOS",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -428,19 +568,30 @@ fun SosDashboardScreen(
 
 @Composable
 fun TimelineLog(time: String, log: String) {
+    val spacing = LocalAppSpacing.current
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
+        horizontalArrangement = Arrangement.spacedBy(spacing.Space12),
+        verticalAlignment = Alignment.Top
     ) {
         Box(
             modifier = Modifier
-                .size(8.dp)
-                .background(SafeRed, RoundedCornerShape(4.dp))
+                .padding(top = 6.dp)
+                .size(7.dp)
+                .background(SafeRed, CircleShape)
         )
-        Column {
-            Text(text = log, style = MaterialTheme.typography.bodySmall.copy(color = Color.White))
-            Text(text = time, style = MaterialTheme.typography.labelSmall.copy(color = TextMuted))
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = log,
+                style = MaterialTheme.typography.bodySmall.copy(color = TextPrimary)
+            )
+            Text(
+                text = time,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = TextMuted,
+                    fontFamily = SafeRoamMonoFamily
+                )
+            )
         }
     }
 }

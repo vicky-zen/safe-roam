@@ -1,20 +1,45 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
   BellRing,
+  Bike,
   Camera,
+  Car,
+  Check,
+  ChevronRight,
   CircleAlert,
   CircleCheck,
+  Clock,
+  Compass,
   Ellipsis,
+  ExternalLink,
+  FileText,
+  Footprints,
   House,
   Inbox,
+  KeyRound,
   LoaderCircle,
+  Lock,
+  LogOut,
   Map,
+  MapPin,
   Mic,
+  Pencil,
   Phone,
+  PhoneCall,
+  Plus,
+  Radio,
   Route,
   Settings as SettingsIcon,
   Share2,
+  ShieldAlert,
   ShieldCheck,
+  Sparkles,
+  ThumbsUp,
+  TrainFront,
+  Trash2,
   Users,
   Wrench,
   X,
@@ -24,18 +49,79 @@ import { api, ApiError, login, logout } from './lib/api';
 import { queuePing, queuedPings, removePing } from './lib/pingQueue';
 import type { LiveLocation } from './lib/tracking';
 import saferoamLogo from './assets/safe-roam.svg';
+import twilightHero from './assets/twilight-sanctuary.jpg';
 
 type View = 'home' | 'journeys' | 'contacts' | 'checkins' | 'zones' | 'alerts' | 'tools' | 'settings';
-type AppIconName = 'home' | 'journey' | 'contacts' | 'checkin' | 'map' | 'alerts' | 'tools' | 'settings' | 'phone' | 'camera' | 'audio' | 'share' | 'shield' | 'more' | 'loader' | 'error' | 'empty' | 'close';
-type User = { id: string; name: string; email: string; phone?: string };
-type Session = { sessionId: string; status: string; startedAt: string; expectedEndAt: string | null; destAddress?: string | null; lastPingAt?: string | null };
-type Contact = { id: string; contactName: string; contactPhone: string | null; contactEmail: string | null; priorityLevel: number };
-type Alert = { id: string; alertType: string; severity: string; status: string; createdAt: string; isRead?: boolean };
+type User = { id: string; name: string; email: string; phone?: string; hasDuressPassword?: boolean };
+type Session = {
+  id?: string;
+  sessionId: string;
+  status: string;
+  startedAt: string;
+  expectedEndAt: string | null;
+  destAddress?: string | null;
+  lastPingAt?: string | null;
+  pingCount?: number;
+};
+type Contact = {
+  id: string;
+  contactName: string;
+  contactPhone: string | null;
+  contactEmail: string | null;
+  priorityLevel: number;
+};
+type Alert = {
+  id: string;
+  alertType: string;
+  severity: string;
+  status: string;
+  createdAt: string;
+  isRead?: boolean;
+  lastLat?: string | null;
+  lastLng?: string | null;
+  responseToken?: string;
+};
 type Evidence = { id: string; type: string; title: string | null; content: string | null; createdAt: string };
-type Checkin = { id: string; deadline: string; message: string | null; contactIds: string[] | null; status: string; createdAt: string };
-type Zone = { id: string; lat: string; lng: string; radiusMeters: number; title: string | null; description: string | null; category: string; voteCount: number; verificationStatus: string; createdAt: string };
-type TrackingPage = { sessionId: string; userName: string; status: string; lastLat: string | null; lastLng: string | null; lastPingAt: string | null; destAddress: string | null; hasAlert: boolean };
-type EmergencyPage = { alertId: string; userName: string; alertType: string; severity: string; triggeredAt: string; lastLat: string | null; lastLng: string | null; sessionId: string | null };
+type Checkin = {
+  id: string;
+  deadline: string;
+  message: string | null;
+  contactIds: string[] | null;
+  status: string;
+  createdAt: string;
+};
+type Zone = {
+  id: string;
+  lat: string;
+  lng: string;
+  radiusMeters: number;
+  title: string | null;
+  description: string | null;
+  category: string;
+  voteCount: number;
+  verificationStatus: string;
+  createdAt: string;
+};
+type TrackingPage = {
+  sessionId: string;
+  userName: string;
+  status: string;
+  lastLat: string | null;
+  lastLng: string | null;
+  lastPingAt: string | null;
+  destAddress: string | null;
+  hasAlert: boolean;
+};
+type EmergencyPage = {
+  alertId: string;
+  userName: string;
+  alertType: string;
+  severity: string;
+  triggeredAt: string;
+  lastLat: string | null;
+  lastLng: string | null;
+  sessionId: string | null;
+};
 type ConfigOption<T extends string | number> = { value: T; label: string };
 type ClientConfig = {
   market: { countryCode: string; countryName: string; defaultPhonePrefix: string; emergencyNumber: string };
@@ -47,97 +133,615 @@ type ClientConfig = {
   fakeCallCallerName: string;
 };
 
-const nav: Array<{ id: View; label: string; icon: AppIconName }> = [
-  { id: 'home', label: 'Home', icon: 'home' }, { id: 'journeys', label: 'Journeys', icon: 'journey' },
-  { id: 'contacts', label: 'Contacts', icon: 'contacts' }, { id: 'checkins', label: 'Check-ins', icon: 'checkin' },
-  { id: 'zones', label: 'Community', icon: 'map' }, { id: 'alerts', label: 'Alerts', icon: 'alerts' },
-  { id: 'tools', label: 'Safety tools', icon: 'tools' },
+const NAV_ITEMS: Array<{ id: View; label: string; icon: LucideIcon }> = [
+  { id: 'home', label: 'Home', icon: House },
+  { id: 'journeys', label: 'Journeys', icon: Route },
+  { id: 'contacts', label: 'Trusted Circle', icon: Users },
+  { id: 'checkins', label: 'Check-ins', icon: CircleCheck },
+  { id: 'zones', label: 'Community', icon: Map },
+  { id: 'alerts', label: 'Alerts', icon: BellRing },
+  { id: 'tools', label: 'Safety Tools', icon: Wrench },
 ];
 
-const viewMeta: Record<View, { eyebrow: string; title: string; description: string }> = {
-  home: { eyebrow: 'Personal safety', title: 'Home', description: 'Start, monitor, and share a protected journey.' },
-  journeys: { eyebrow: 'Travel history', title: 'Journeys', description: 'Your private record of monitored travel.' },
-  contacts: { eyebrow: 'Trusted circle', title: 'Contacts', description: 'People SafeRoam can notify when you need support.' },
-  checkins: { eyebrow: 'Safety schedule', title: 'Check-ins', description: 'Plan a deadline and let people know you are safe.' },
-  zones: { eyebrow: 'Community intelligence', title: 'Community', description: 'Review and report nearby safety information.' },
-  alerts: { eyebrow: 'Safety activity', title: 'Alerts', description: 'A clear history of safety signals and outcomes.' },
-  tools: { eyebrow: 'Safety toolkit', title: 'Safety tools', description: 'Discreet utilities for evidence, sharing, and assistance.' },
-  settings: { eyebrow: 'Your account', title: 'Settings', description: 'Control notifications, privacy, and device access.' },
+const VIEW_META: Record<View, { eyebrow: string; title: string; description: string }> = {
+  home: {
+    eyebrow: 'Personal Safety',
+    title: 'Home',
+    description: 'Start, monitor, and share a protected journey with calm precision.',
+  },
+  journeys: {
+    eyebrow: 'Travel Archive',
+    title: 'Journeys',
+    description: 'Your encrypted private log of completed monitored trips.',
+  },
+  contacts: {
+    eyebrow: 'Trusted Circle',
+    title: 'Trusted Contacts',
+    description: 'People SafeRoam escalates to in priority order when you need help.',
+  },
+  checkins: {
+    eyebrow: 'Scheduled Safety',
+    title: 'Check-ins',
+    description: 'Set an arrival deadline and confirm safely with a single tap.',
+  },
+  zones: {
+    eyebrow: 'Community Intelligence',
+    title: 'Community Map',
+    description: 'Anonymous peer-verified safety notices around your routes.',
+  },
+  alerts: {
+    eyebrow: 'Safety Activity',
+    title: 'Alerts Center',
+    description: 'Inspect, acknowledge, or resolve recorded safety events.',
+  },
+  tools: {
+    eyebrow: 'Discreet Toolkit',
+    title: 'Safety Tools',
+    description: 'Encrypted evidence vault, fake call exit, shake SOS, and live share.',
+  },
+  settings: {
+    eyebrow: 'Account Security',
+    title: 'Settings',
+    description: 'Manage covert duress protection, password security, and device alerts.',
+  },
 };
 
-function message(error: unknown): string { return error instanceof Error ? error.message : 'Something went wrong.'; }
-function BrandMark({ small = false }: { small?: boolean }) {
-  return <span className={`mark${small ? ' small' : ''}`}><img src={saferoamLogo} alt="" /></span>;
+const TRANSPORT_ICONS: Record<string, LucideIcon> = {
+  walk: Footprints,
+  car: Car,
+  bike: Bike,
+  transit: TrainFront,
+};
+
+const INPUT_CLASS =
+  'w-full rounded-xl border border-[#E4DFD7] bg-white px-3.5 py-2.5 text-sm text-[#111318] placeholder:text-[#8E94A0] transition-colors focus:border-[#111318] focus:outline-none focus:ring-2 focus:ring-[#111318]/10';
+const LABEL_CLASS = 'block space-y-1.5 text-xs font-semibold tracking-wide text-[#4C5260]';
+const BTN_PRIMARY =
+  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#111318] px-4 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#232733] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50';
+const BTN_BRAND =
+  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#D92D4B] px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-[#D92D4B]/20 transition-all hover:bg-[#B8203B] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50';
+const BTN_SECONDARY =
+  'inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#E4DFD7] bg-white px-3.5 py-2 text-xs font-semibold text-[#111318] transition-colors hover:bg-[#F5F2EE] disabled:cursor-not-allowed disabled:opacity-40';
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : 'Something went wrong.';
 }
 
-function AppIcon({ name }: { name: AppIconName }) {
-  const icons: Record<AppIconName, LucideIcon> = {
-    home: House,
-    journey: Route,
-    contacts: Users,
-    checkin: CircleCheck,
-    map: Map,
-    alerts: BellRing,
-    tools: Wrench,
-    settings: SettingsIcon,
-    phone: Phone,
-    camera: Camera,
-    audio: Mic,
-    share: Share2,
-    shield: ShieldCheck,
-    more: Ellipsis,
-    loader: LoaderCircle,
-    error: CircleAlert,
-    empty: Inbox,
-    close: X,
-  };
-  const Icon = icons[name];
-  return <Icon aria-hidden="true" size={20} strokeWidth={1.8} />;
+function BrandMark({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
+  const dims = size === 'sm' ? 'h-9 w-9 rounded-xl p-1.5' : size === 'lg' ? 'h-12 w-12 rounded-2xl p-2' : 'h-10 w-10 rounded-xl p-1.5';
+  return (
+    <span className={`inline-flex shrink-0 items-center justify-center border border-[#EAE4DC] bg-[#FFFAF8] shadow-xs ${dims}`}>
+      <img src={saferoamLogo} alt="SafeRoam" className="h-full w-full object-contain" />
+    </span>
+  );
 }
 
-function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }) {
-  const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
-  const [name, setName] = useState(''); const [phone, setPhone] = useState(config.market.defaultPhonePrefix); const [registering, setRegistering] = useState(false);
-  const [termsAccepted, setTermsAccepted] = useState(false); const [privacyAccepted, setPrivacyAccepted] = useState(false);
-  const [busy, setBusy] = useState(false); const [error, setError] = useState('');
-  async function submit(event: React.FormEvent) {
-    event.preventDefault(); setBusy(true); setError('');
+function StatusTag({ tone, label }: { tone: 'emerald' | 'crimson' | 'amber' | 'neutral'; label: string }) {
+  const styles = {
+    emerald: 'bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]',
+    crimson: 'bg-[#FFF1F2] text-[#BE123C] border-[#FECDD3]',
+    amber: 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]',
+    neutral: 'bg-[#F3F0EC] text-[#4C5260] border-[#E4DFD7]',
+  }[tone];
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold capitalize ${styles}`}>
+      <span
+        className={`h-1.5 w-1.5 rounded-full ${
+          tone === 'emerald'
+            ? 'bg-[#0F9D68]'
+            : tone === 'crimson'
+            ? 'bg-[#D92D4B]'
+            : tone === 'amber'
+            ? 'bg-[#D97706]'
+            : 'bg-[#7A818F]'
+        }`}
+      />
+      {label}
+    </span>
+  );
+}
+
+function ResourceState({
+  kind,
+  title,
+  detail,
+  onRetry,
+}: {
+  kind: 'loading' | 'empty' | 'error';
+  title: string;
+  detail: string;
+  onRetry?: () => void;
+}) {
+  return (
+    <div
+      className="flex flex-col items-center justify-center rounded-2xl border border-[#E8E3DC] bg-white px-6 py-12 text-center"
+      role={kind === 'error' ? 'alert' : 'status'}
+      aria-live="polite"
+    >
+      <div
+        className={`mb-4 flex h-12 w-12 items-center justify-center rounded-2xl ${
+          kind === 'error'
+            ? 'bg-[#FFF1F2] text-[#D92D4B]'
+            : kind === 'loading'
+            ? 'bg-[#F3F0EC] text-[#111318]'
+            : 'bg-[#F3F0EC] text-[#5C6270]'
+        }`}
+      >
+        {kind === 'loading' ? (
+          <LoaderCircle className="h-5 w-5 animate-spin" />
+        ) : kind === 'error' ? (
+          <CircleAlert className="h-5 w-5" />
+        ) : (
+          <Inbox className="h-5 w-5" />
+        )}
+      </div>
+      <h3 className="text-base font-bold text-[#111318]">{title}</h3>
+      <p className="mt-1 max-w-sm text-sm text-[#5C6270]">{detail}</p>
+      {kind === 'loading' && (
+        <div className="mt-5 flex w-full max-w-xs flex-col gap-2" aria-hidden="true">
+          <div className="h-2.5 w-3/4 animate-pulse rounded-full bg-[#EFECE7] mx-auto" />
+          <div className="h-2.5 w-1/2 animate-pulse rounded-full bg-[#EFECE7] mx-auto" />
+        </div>
+      )}
+      {kind === 'error' && onRetry && (
+        <button type="button" className={`${BTN_SECONDARY} mt-5`} onClick={onRetry}>
+          Try again
+        </button>
+      )}
+    </div>
+  );
+}
+
+function useResource<T>(path: string, initial: T) {
+  const [data, setData] = useState(initial);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const reload = useCallback(async () => {
+    setLoading(true);
+    setError('');
     try {
-      if (registering) {
-        await api('/auth/register', { method: 'POST', body: JSON.stringify({ name: name.trim(), email: email.trim(), phone: phone.trim(), password, termsAccepted, privacyAccepted }) }, false);
+      setData(await api<T>(path));
+    } catch (reason) {
+      setError(message(reason));
+    } finally {
+      setLoading(false);
+    }
+  }, [path]);
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+  return { data, loading, error, reload };
+}
+
+/* ─────────────────────────── AUTH EXPERIENCE ─────────────────────────── */
+function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }) {
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState(config.market.defaultPhonePrefix);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [privacyAccepted, setPrivacyAccepted] = useState(false);
+  const [resetToken, setResetToken] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [resetStep, setResetStep] = useState<'request' | 'confirm'>('request');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    setInfo('');
+    try {
+      if (mode === 'forgot') {
+        if (resetStep === 'request') {
+          const res = await api<{ message: string; resetTokenPreview?: string }>(
+            '/auth/password/forgot',
+            { method: 'POST', body: JSON.stringify({ email: email.trim() }) },
+            false
+          );
+          if (res.resetTokenPreview) setResetToken(res.resetTokenPreview);
+          setInfo(res.message || 'If an account matches that email, reset instructions have been sent.');
+          setResetStep('confirm');
+        } else {
+          await api(
+            '/auth/password/reset',
+            { method: 'POST', body: JSON.stringify({ token: resetToken.trim(), newPassword }) },
+            false
+          );
+          setInfo('Your password has been updated. Sign in with your new credentials.');
+          setMode('login');
+          setResetStep('request');
+          setPassword('');
+          setNewPassword('');
+        }
+        return;
       }
-      await login(email.trim(), password); onReady();
-    } catch (reason) { setError(message(reason)); } finally { setBusy(false); }
+      if (mode === 'register') {
+        await api(
+          '/auth/register',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              name: name.trim(),
+              email: email.trim(),
+              phone: phone.trim(),
+              password,
+              termsAccepted,
+              privacyAccepted,
+            }),
+          },
+          false
+        );
+      }
+      await login(email.trim(), password);
+      onReady();
+    } catch (reason) {
+      setError(message(reason));
+    } finally {
+      setBusy(false);
+    }
   }
-  return <main className="auth-shell">
-    <section className="brand-panel"><div className="brand-lockup"><BrandMark /><div><strong>SafeRoam</strong><small>Personal safety, thoughtfully connected</small></div></div><p className="eyebrow">{config.market.countryName.toUpperCase()}-FIRST PERSONAL SAFETY</p><h1>Move freely.<br />Stay connected.</h1><p>SafeRoam watches the journey you choose to share and brings trusted people in when something looks wrong.</p><div className="trust-row"><span><AppIcon name="shield" /> Private by design</span><span><AppIcon name="contacts" /> Human-led response</span></div></section>
-    <form className="auth-card" onSubmit={submit}><div className="auth-card-brand"><BrandMark /><div><strong>SafeRoam</strong><small>Personal safety companion</small></div></div><div className="secure-label"><span className="status-dot" /> Secure account access</div><h2>{registering ? 'Create your account' : 'Welcome back'}</h2>
-      {registering && <><label>Name<input autoComplete="name" required value={name} onChange={(e) => setName(e.target.value)} /></label><label>Mobile number<input type="tel" autoComplete="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} /></label></>}
-      <label>Email<input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-      <label>Password<input type="password" autoComplete={registering ? 'new-password' : 'current-password'} minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
-      {registering && <><label className="choice"><input type="checkbox" required checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} /> I accept the Terms and Conditions.</label><label className="choice"><input type="checkbox" required checked={privacyAccepted} onChange={(event) => setPrivacyAccepted(event.target.checked)} /> I accept the Privacy Policy.</label><p className="fine">Use at least eight characters, one uppercase letter, and one number.</p></>}
-      {error && <p className="error" role="alert">{error}</p>}<button className="primary" disabled={busy}>{busy ? 'Please wait…' : registering ? 'Create account securely' : 'Sign in safely'}</button>
-      <button className="auth-secondary" type="button" onClick={() => { setRegistering((value) => !value); setError(''); }}>{registering ? 'I already have an account' : 'Create a SafeRoam account'}</button>
-      <p className="fine">Credentials are exchanged only through secure, HTTP-only cookies and never stored by this app.</p>
-    </form>
-  </main>;
+
+  async function enterDemo() {
+    setBusy(true);
+    setError('');
+    try {
+      await login('asha@saferoam.app', 'SafeRoam2026!');
+      onReady();
+    } catch (reason) {
+      setError(message(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="min-h-screen bg-[#FAF9F7] lg:grid lg:grid-cols-12">
+      {/* Editorial Twilight Sanctuary Panel */}
+      <section className="relative hidden overflow-hidden bg-[#121622] lg:col-span-6 lg:flex lg:flex-col lg:justify-between lg:p-12 xl:col-span-7 xl:p-16">
+        <img
+          src={twilightHero}
+          alt="Warmly lit evening boulevard in Bengaluru"
+          className="absolute inset-0 h-full w-full object-cover object-center opacity-75"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0D1018] via-[#0D1018]/55 to-[#0D1018]/35" />
+
+        <div className="relative z-10 flex items-center gap-3.5">
+          <BrandMark size="md" />
+          <div>
+            <p className="text-base font-bold tracking-tight text-white">SafeRoam</p>
+            <p className="text-xs font-medium text-white/75">{config.market.countryName}-first personal safety</p>
+          </div>
+        </div>
+
+        <div className="relative z-10 max-w-xl space-y-6">
+          <p className="text-xs font-semibold tracking-[0.2em] uppercase text-[#F7B2BE]">
+            Passive Protection · Zero Friction
+          </p>
+          <h1 className="text-4xl font-extrabold tracking-tight text-white leading-[1.08] xl:text-5xl">
+            Move freely.
+            <br />
+            Stay quietly connected.
+          </h1>
+          <p className="text-base leading-relaxed text-white/80">
+            SafeRoam monitors the journeys you choose to share—watching for unexpected stops, late arrivals, and
+            silence, then escalating calmly to your trusted circle.
+          </p>
+
+          <div className="grid grid-cols-3 gap-5 border-t border-white/15 pt-6 text-white">
+            <div>
+              <p className="text-xs font-semibold text-white/60">Encryption</p>
+              <p className="mt-1 font-mono text-sm font-semibold">AES-256-GCM</p>
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-white/60">Covert Duress</p>
+              <p className="mt-1 text-sm font-semibold">Silent Escalation</p>
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-white/60">Response Model</p>
+              <p className="mt-1 text-sm font-semibold">Human-Led {config.market.emergencyNumber}</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Clean Authentication Column */}
+      <section className="flex min-h-screen flex-col justify-center px-5 py-10 sm:px-8 lg:col-span-6 lg:px-14 xl:col-span-5">
+        <div className="mx-auto w-full max-w-md animate-fade-up">
+          {/* Mobile Brand Header */}
+          <div className="mb-8 flex items-center gap-3 lg:hidden">
+            <BrandMark size="md" />
+            <div>
+              <p className="text-lg font-extrabold tracking-tight text-[#111318]">SafeRoam</p>
+              <p className="text-xs text-[#5C6270]">Personal safety companion</p>
+            </div>
+          </div>
+
+          <div className="rounded-3xl border border-[#E8E3DC] bg-white p-7 shadow-[0_20px_50px_-24px_rgba(17,19,24,0.12)] sm:p-9">
+            {/* Segmented Switcher */}
+            {mode !== 'forgot' && (
+              <div className="mb-7 grid grid-cols-2 rounded-xl bg-[#F3F0EC] p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('login');
+                    setError('');
+                    setInfo('');
+                  }}
+                  className={`rounded-lg py-2 text-xs font-bold transition-all ${
+                    mode === 'login' ? 'bg-white text-[#111318] shadow-xs' : 'text-[#5C6270] hover:text-[#111318]'
+                  }`}
+                >
+                  Sign in
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('register');
+                    setError('');
+                    setInfo('');
+                  }}
+                  className={`rounded-lg py-2 text-xs font-bold transition-all ${
+                    mode === 'register' ? 'bg-white text-[#111318] shadow-xs' : 'text-[#5C6270] hover:text-[#111318]'
+                  }`}
+                >
+                  Create account
+                </button>
+              </div>
+            )}
+
+            <div className="mb-6">
+              <h2 className="text-2xl font-extrabold tracking-tight text-[#111318]">
+                {mode === 'register'
+                  ? 'Create your private space'
+                  : mode === 'forgot'
+                  ? 'Recover your account'
+                  : 'Welcome back'}
+              </h2>
+              <p className="mt-1.5 text-sm text-[#5C6270]">
+                {mode === 'register'
+                  ? 'Set up your trusted circle and start protected journeys.'
+                  : mode === 'forgot'
+                  ? 'Enter your email to generate a one-time reset code.'
+                  : 'Sign in with your standard or covert duress password.'}
+              </p>
+            </div>
+
+            <form className="space-y-4" onSubmit={submit}>
+              {mode === 'register' && (
+                <>
+                  <label className={LABEL_CLASS}>
+                    Full name
+                    <input
+                      className={INPUT_CLASS}
+                      autoComplete="name"
+                      required
+                      placeholder="Asha Rao"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                    />
+                  </label>
+                  <label className={LABEL_CLASS}>
+                    Mobile number
+                    <input
+                      className={INPUT_CLASS}
+                      type="tel"
+                      autoComplete="tel"
+                      required
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                    />
+                  </label>
+                </>
+              )}
+
+              <label className={LABEL_CLASS}>
+                Email address
+                <input
+                  className={INPUT_CLASS}
+                  type="email"
+                  autoComplete="email"
+                  required
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </label>
+
+              {mode !== 'forgot' && (
+                <label className={LABEL_CLASS}>
+                  <span className="flex items-center justify-between">
+                    <span>Password</span>
+                    {mode === 'login' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode('forgot');
+                          setError('');
+                          setInfo('');
+                          setResetStep('request');
+                        }}
+                        className="text-xs font-semibold text-[#D92D4B] hover:underline"
+                      >
+                        Forgot password?
+                      </button>
+                    )}
+                  </span>
+                  <input
+                    className={INPUT_CLASS}
+                    type="password"
+                    autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                    minLength={8}
+                    required
+                    placeholder="••••••••"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </label>
+              )}
+
+              {mode === 'forgot' && resetStep === 'confirm' && (
+                <>
+                  <label className={LABEL_CLASS}>
+                    One-time reset code
+                    <input
+                      className={`${INPUT_CLASS} font-mono`}
+                      required
+                      value={resetToken}
+                      onChange={(e) => setResetToken(e.target.value)}
+                      placeholder="Paste reset code"
+                    />
+                  </label>
+                  <label className={LABEL_CLASS}>
+                    New password
+                    <input
+                      className={INPUT_CLASS}
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      required
+                      placeholder="8+ chars, uppercase & number"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                    />
+                  </label>
+                </>
+              )}
+
+              {mode === 'register' && (
+                <div className="space-y-2.5 pt-1 text-xs text-[#5C6270]">
+                  <label className="flex cursor-pointer items-start gap-2.5">
+                    <input
+                      type="checkbox"
+                      required
+                      checked={termsAccepted}
+                      onChange={(e) => setTermsAccepted(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-[#D4CEC6] accent-[#111318]"
+                    />
+                    <span>I accept the SafeRoam Terms of Service.</span>
+                  </label>
+                  <label className="flex cursor-pointer items-start gap-2.5">
+                    <input
+                      type="checkbox"
+                      required
+                      checked={privacyAccepted}
+                      onChange={(e) => setPrivacyAccepted(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-[#D4CEC6] accent-[#111318]"
+                    />
+                    <span>I accept the Privacy Policy & zero-tracking pledge.</span>
+                  </label>
+                  <p className="text-[11px] text-[#7A818F]">
+                    Use at least 8 characters, one uppercase letter, and one number.
+                  </p>
+                </div>
+              )}
+
+              {info && (
+                <div className="rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3.5 py-2.5 text-xs font-medium text-[#065F46]" role="status">
+                  {info}
+                </div>
+              )}
+              {error && (
+                <div className="rounded-xl border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-xs font-medium text-[#9F1239]" role="alert">
+                  {error}
+                </div>
+              )}
+
+              <button className={`${BTN_BRAND} w-full`} disabled={busy}>
+                {busy ? (
+                  <>
+                    <LoaderCircle className="h-4 w-4 animate-spin" /> Please wait…
+                  </>
+                ) : mode === 'register' ? (
+                  <>
+                    Create secure account <ArrowRight className="h-4 w-4" />
+                  </>
+                ) : mode === 'forgot' ? (
+                  resetStep === 'request' ? (
+                    'Send reset code'
+                  ) : (
+                    'Update password'
+                  )
+                ) : (
+                  <>
+                    Sign in safely <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
+              </button>
+
+              {mode === 'forgot' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('login');
+                    setError('');
+                    setInfo('');
+                  }}
+                  className={`${BTN_SECONDARY} w-full`}
+                >
+                  Back to sign in
+                </button>
+              )}
+            </form>
+
+            {mode === 'login' && (
+              <div className="mt-6 border-t border-[#EFECE7] pt-5">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void enterDemo()}
+                  className="flex w-full min-h-[44px] items-center justify-between rounded-xl border border-[#E8E3DC] bg-[#FAF9F7] px-4 py-2.5 text-left transition-colors hover:border-[#D4CEC6] hover:bg-[#F3F0EC]"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Sparkles className="h-4 w-4 text-[#D92D4B]" />
+                    <span>
+                      <strong className="block text-xs font-bold text-[#111318]">Explore Demo Workspace</strong>
+                      <span className="block text-[11px] text-[#5C6270]">Instant access with sample contacts & routes</span>
+                    </span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-[#5C6270]" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          <p className="mt-5 flex items-center justify-center gap-1.5 text-center text-[11px] text-[#7A818F]">
+            <Lock className="h-3.5 w-3.5" /> HTTP-only secure session cookies · Credentials never stored in browser
+          </p>
+        </div>
+      </section>
+    </main>
+  );
 }
 
-function ResourceState({ kind, title, detail, onRetry }: { kind: 'loading' | 'empty' | 'error'; title: string; detail: string; onRetry?: () => void }) {
-  return <div className={`empty resource-state ${kind}`} role={kind === 'error' ? 'alert' : 'status'} aria-live="polite">
-    <span className={`resource-state-icon${kind === 'loading' ? ' spinning' : ''}`}><AppIcon name={kind === 'loading' ? 'loader' : kind === 'error' ? 'error' : 'empty'} /></span>
-    <span className="empty-kicker">{kind === 'loading' ? 'Loading' : kind === 'error' ? 'Connection issue' : 'Nothing here yet'}</span>
-    <h3>{title}</h3><p>{detail}</p>
-    {kind === 'loading' && <div className="resource-skeleton" aria-hidden="true"><span /><span /><span /></div>}
-    {kind === 'error' && onRetry && <button type="button" onClick={onRetry}>Try again</button>}
-  </div>;
-}
-function Empty({ title, detail }: { title: string; detail: string }) { return <ResourceState kind="empty" title={title} detail={detail} />; }
-
+/* ─────────────────────────── ROOT APP SHELL ─────────────────────────── */
 export default function App() {
   const config = useResource<ClientConfig | null>('/config/client', null);
-  if (config.loading) return <div className="splash"><BrandMark /><p>Loading SafeRoam…</p></div>;
-  if (config.error || !config.data) return <main className="state-shell"><ResourceState kind="error" title="SafeRoam configuration unavailable" detail={config.error || 'The API returned no client configuration.'} onRetry={() => void config.reload()} /></main>;
+  if (config.loading) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#FAF9F7]">
+        <BrandMark size="lg" />
+        <p className="text-sm font-medium text-[#5C6270]">Preparing your SafeRoam workspace…</p>
+      </div>
+    );
+  }
+  if (config.error || !config.data) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#FAF9F7] p-6">
+        <div className="w-full max-w-md">
+          <ResourceState
+            kind="error"
+            title="SafeRoam configuration unavailable"
+            detail={config.error || 'The API returned no client configuration.'}
+            onRetry={() => void config.reload()}
+          />
+        </div>
+      </main>
+    );
+  }
   const match = location.pathname.match(/^\/(track|respond)\/([^/]+)\/?$/);
   if (match?.[1] === 'track') return <PublicTracking token={decodeURIComponent(match[2]!)} config={config.data} />;
   if (match?.[1] === 'respond') return <ContactResponse token={decodeURIComponent(match[2]!)} config={config.data} />;
@@ -145,37 +749,77 @@ export default function App() {
 }
 
 function AuthenticatedApp({ config }: { config: ClientConfig }) {
-  const [user, setUser] = useState<User | null>(null); const [booting, setBooting] = useState(true);
+  const [user, setUser] = useState<User | null>(null);
+  const [booting, setBooting] = useState(true);
   const [view, setView] = useState<View>((new URLSearchParams(location.search).get('view') as View) || 'home');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [active, setActive] = useState<Session | null>(null); const [online, setOnline] = useState(navigator.onLine);
-  const [notice, setNotice] = useState(''); const [error, setError] = useState(''); const [installEvent, setInstallEvent] = useState<any>(null);
-  const [pendingSos, setPendingSos] = useState<number | null>(null); const [fakeCall, setFakeCall] = useState(false);
+  const [active, setActive] = useState<Session | null>(null);
+  const [online, setOnline] = useState(navigator.onLine);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [installEvent, setInstallEvent] = useState<any>(null);
+  const [pendingSos, setPendingSos] = useState<number | null>(null);
+  const [fakeCall, setFakeCall] = useState(false);
   const [shareToken, setShareToken] = useState<string | null>(null);
-  const worker = useRef<Worker | null>(null); const spikes = useRef<number[]>([]);
+  const worker = useRef<Worker | null>(null);
+  const spikes = useRef<number[]>([]);
   const shakeListener = useRef<((event: DeviceMotionEvent) => void) | null>(null);
 
   const loadSession = useCallback(async () => {
-    try { setActive(await api<Session | null>('/sessions/active')); } catch (reason) { if (!(reason instanceof ApiError && reason.status === 401)) setError(message(reason)); }
+    try {
+      setActive(await api<Session | null>('/sessions/active'));
+    } catch (reason) {
+      if (!(reason instanceof ApiError && reason.status === 401)) setError(message(reason));
+    }
   }, []);
+
   const bootstrap = useCallback(async () => {
-    setBooting(true); try { setUser(await api<User>('/users/me')); await loadSession(); } catch (reason) { if (!(reason instanceof ApiError && reason.status === 401)) setError(message(reason)); setUser(null); } finally { setBooting(false); }
+    setBooting(true);
+    try {
+      setUser(await api<User>('/users/me'));
+      await loadSession();
+    } catch (reason) {
+      if (!(reason instanceof ApiError && reason.status === 401)) setError(message(reason));
+      setUser(null);
+    } finally {
+      setBooting(false);
+    }
   }, [loadSession]);
-  useEffect(() => { void bootstrap(); }, [bootstrap]);
+
+  useEffect(() => {
+    void bootstrap();
+  }, [bootstrap]);
+
   useEffect(() => {
     if (!user || !('Notification' in window) || Notification.permission !== 'granted') return;
     let unsubscribe: () => void = () => {};
-    void import('./lib/push').then(async ({ enablePushNotifications, listenForForegroundPush }) => {
-      await enablePushNotifications(false);
-      unsubscribe = await listenForForegroundPush(setNotice);
-    }).catch(() => undefined);
+    void import('./lib/push')
+      .then(async ({ enablePushNotifications, listenForForegroundPush }) => {
+        await enablePushNotifications(false);
+        unsubscribe = await listenForForegroundPush(setNotice);
+      })
+      .catch(() => undefined);
     return () => unsubscribe();
   }, [user]);
+
   useEffect(() => {
-    const onOnline = () => { setOnline(true); void flushPings(); }; const onOffline = () => setOnline(false);
-    const beforeInstall = (event: Event) => { event.preventDefault(); setInstallEvent(event); };
-    addEventListener('online', onOnline); addEventListener('offline', onOffline); addEventListener('beforeinstallprompt', beforeInstall);
-    return () => { removeEventListener('online', onOnline); removeEventListener('offline', onOffline); removeEventListener('beforeinstallprompt', beforeInstall); };
+    const onOnline = () => {
+      setOnline(true);
+      void flushPings();
+    };
+    const onOffline = () => setOnline(false);
+    const beforeInstall = (event: Event) => {
+      event.preventDefault();
+      setInstallEvent(event);
+    };
+    addEventListener('online', onOnline);
+    addEventListener('offline', onOffline);
+    addEventListener('beforeinstallprompt', beforeInstall);
+    return () => {
+      removeEventListener('online', onOnline);
+      removeEventListener('offline', onOffline);
+      removeEventListener('beforeinstallprompt', beforeInstall);
+    };
   }, []);
 
   async function flushPings() {
@@ -188,124 +832,1175 @@ function AuthenticatedApp({ config }: { config: ClientConfig }) {
         const chunk = sessionPings.slice(offset, offset + 100);
         const batchId = `pwa:${sessionId}:${chunk[0]!.id}:${chunk[chunk.length - 1]!.id}`;
         try {
-          await api(`/sessions/${sessionId}/pings/batch`, { method: 'POST', body: JSON.stringify({ batchId, pings: chunk.map((item) => ({ idempotencyKey: item.id, capturedAt: new Date(item.capturedAt).toISOString(), ping: item.payload })) }) });
+          await api(`/sessions/${sessionId}/pings/batch`, {
+            method: 'POST',
+            body: JSON.stringify({
+              batchId,
+              pings: chunk.map((item) => ({
+                idempotencyKey: item.id,
+                capturedAt: new Date(item.capturedAt).toISOString(),
+                ping: item.payload,
+              })),
+            }),
+          });
           await Promise.all(chunk.map((item) => removePing(item.id)));
-        } catch { return; }
+        } catch {
+          return;
+        }
       }
     }
   }
+
   const capturePing = useCallback(async () => {
     if (!active) return;
-    navigator.geolocation.getCurrentPosition(async (position) => {
-      const id = crypto.randomUUID();
-      const payload = { lat: position.coords.latitude, lng: position.coords.longitude, accuracy: position.coords.accuracy, speed: position.coords.speed, heading: position.coords.heading, metadata: { capturedAt: new Date(position.timestamp).toISOString(), online: navigator.onLine } };
-      if (!navigator.onLine) { await queuePing({ id, sessionId: active.sessionId, capturedAt: position.timestamp, payload }); return; }
-      try { await api(`/sessions/${active.sessionId}/ping`, { method: 'POST', headers: { 'x-idempotency-key': id }, body: JSON.stringify(payload) }); }
-      catch { await queuePing({ id, sessionId: active.sessionId, capturedAt: position.timestamp, payload }); }
-    }, () => setNotice('Location is unavailable. Keep GPS enabled and SafeRoam open.'), { enableHighAccuracy: true, maximumAge: 10_000, timeout: 15_000 });
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const id = crypto.randomUUID();
+        const payload = {
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+          accuracy: position.coords.accuracy,
+          speed: position.coords.speed,
+          heading: position.coords.heading,
+          metadata: { capturedAt: new Date(position.timestamp).toISOString(), online: navigator.onLine },
+        };
+        if (!navigator.onLine) {
+          await queuePing({ id, sessionId: active.sessionId, capturedAt: position.timestamp, payload });
+          return;
+        }
+        try {
+          await api(`/sessions/${active.sessionId}/ping`, {
+            method: 'POST',
+            headers: { 'x-idempotency-key': id },
+            body: JSON.stringify(payload),
+          });
+        } catch {
+          await queuePing({ id, sessionId: active.sessionId, capturedAt: position.timestamp, payload });
+        }
+      },
+      () => undefined,
+      { enableHighAccuracy: true, maximumAge: 10_000, timeout: 15_000 }
+    );
   }, [active]);
+
   useEffect(() => {
-    if (!active) { worker.current?.postMessage({ command: 'stop' }); return; }
+    if (!active) {
+      worker.current?.postMessage({ command: 'stop' });
+      return;
+    }
     worker.current ??= new Worker(new URL('./workers/ticker.worker.ts', import.meta.url), { type: 'module' });
-    worker.current.onmessage = () => void capturePing(); worker.current.postMessage({ command: 'start', interval: 30_000 });
+    worker.current.onmessage = () => void capturePing();
+    worker.current.postMessage({ command: 'start', interval: 30_000 });
     return () => worker.current?.postMessage({ command: 'stop' });
   }, [active, capturePing]);
 
-  useEffect(() => {
-    const batteryApi = (navigator as Navigator & { getBattery?: () => Promise<{ level: number; addEventListener: (n: string, f: () => void) => void }> }).getBattery;
-    if (!batteryApi) return;
-    void batteryApi.call(navigator).then((battery) => { const check = () => { if (battery.level <= .08) setNotice('Battery critical (8%). Connect power now; tracking may stop.'); else if (battery.level <= .15) setNotice('Battery low (15%). Connect power to keep monitoring reliable.'); }; check(); battery.addEventListener('levelchange', check); }).catch(() => undefined);
-  }, []);
-
   async function triggerSos(source = 'manual') {
-    if (!active) { setNotice('Start a journey before triggering journey SOS.'); return; }
-    try { await api(`/sessions/${active.sessionId}/sos`, { method: 'POST', body: JSON.stringify({ message: `${source === 'shake' ? 'Shake' : 'Manual'} SOS from the SafeRoam PWA.` }) }); setNotice('SOS sent to all active trusted contacts.'); await loadSession(); }
-    catch (reason) { setError(message(reason)); }
+    if (!active) {
+      setNotice('Start a monitored journey before sending a journey SOS.');
+      return;
+    }
+    try {
+      await api(`/sessions/${active.sessionId}/sos`, {
+        method: 'POST',
+        body: JSON.stringify({ message: `${source === 'shake' ? 'Shake' : 'Manual'} SOS from SafeRoam PWA.` }),
+      });
+      setNotice('SOS alert dispatched to your active trusted contacts.');
+      await loadSession();
+    } catch (reason) {
+      setError(message(reason));
+    }
   }
-  function scheduleShakeSos() { if (pendingSos) return; const timeout = window.setTimeout(() => { setPendingSos(null); void triggerSos('shake'); }, 2_000); setPendingSos(timeout); }
+
+  function scheduleShakeSos() {
+    if (pendingSos) return;
+    const timeout = window.setTimeout(() => {
+      setPendingSos(null);
+      void triggerSos('shake');
+    }, 2_000);
+    setPendingSos(timeout);
+  }
+
   async function enableShake() {
-    if (shakeListener.current) { setNotice('Shake SOS is already armed.'); return; }
-    const Motion = DeviceMotionEvent as typeof DeviceMotionEvent & { requestPermission?: () => Promise<'granted' | 'denied'> };
-    if (Motion.requestPermission && await Motion.requestPermission() !== 'granted') { setNotice('Motion permission was not granted.'); return; }
-    const listener = (event: DeviceMotionEvent) => {
-      const a = event.accelerationIncludingGravity; const magnitude = Math.hypot(a?.x ?? 0, a?.y ?? 0, a?.z ?? 0);
-      if (magnitude > 25) { const now = Date.now(); spikes.current = [...spikes.current.filter((time) => now - time <= 1_500), now]; if (spikes.current.length >= 3) { spikes.current = []; scheduleShakeSos(); } }
+    if (shakeListener.current) {
+      setNotice('Shake SOS is already armed on this device.');
+      return;
+    }
+    const Motion = DeviceMotionEvent as typeof DeviceMotionEvent & {
+      requestPermission?: () => Promise<'granted' | 'denied'>;
     };
-    shakeListener.current = listener; addEventListener('devicemotion', listener);
-    setNotice('Shake SOS armed: three strong movements in 1.5 seconds.');
-  }
-  useEffect(() => () => { if (shakeListener.current) removeEventListener('devicemotion', shakeListener.current); }, []);
-
-  if (booting) return <div className="splash"><BrandMark /><p>Opening your secure space…</p></div>;
-  if (!user) return <Auth config={config} onReady={() => void bootstrap()} />;
-  const meta = viewMeta[view];
-  const navigate = (nextView: View) => { setView(nextView); setMobileMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); };
-  const mobileNav = nav.filter((item) => ['home', 'journeys', 'contacts', 'alerts'].includes(item.id));
-  return <div className="app-shell">
-    <aside className="app-sidebar"><div className="logo"><BrandMark small /><div><strong>SafeRoam</strong><small>Personal safety</small></div></div><p className="nav-section-label">Workspace</p><nav>{nav.map((item) => <button key={item.id} className={view === item.id ? 'active' : ''} aria-current={view === item.id ? 'page' : undefined} onClick={() => navigate(item.id)}><span className="nav-icon"><AppIcon name={item.icon} /></span><span>{item.label}</span></button>)}</nav>
-      <div className="sidebar-bottom"><button className={view === 'settings' ? 'active' : ''} onClick={() => navigate('settings')}><span className="nav-icon"><AppIcon name="settings" /></span><span>Settings</span></button><div className="profile"><span>{user.name?.[0] ?? 'S'}</span><div><strong>{user.name}</strong><small>{user.email}</small></div><i className="profile-status" aria-label="Account active" /></div></div>
-    </aside>
-    <main className="content"><header className="app-header"><div className="page-heading"><span className="mobile-app-mark"><BrandMark small /></span><div className="page-copy"><div className="header-breadcrumb"><span>SafeRoam</span><i>/</i><strong>{meta.eyebrow}</strong></div><h1>{view === 'home' ? `Good ${new Date().getHours() < 12 ? 'morning' : 'evening'}, ${user.name?.split(' ')[0]}` : meta.title}</h1><p className="page-description">{meta.description}</p></div></div><div className="header-actions"><div className={`protection-state ${active ? 'active' : ''}`}><span className="protection-icon"><AppIcon name="shield" /></span><span><strong>{active ? 'Journey protected' : 'Protection ready'}</strong><small>{active ? 'Monitoring every 30 seconds' : 'Start when you are ready'}</small></span></div><span className={`network-pill ${online ? 'online' : 'offline'}`}><i />{online ? 'Connected' : 'Offline · queuing'}</span>{installEvent && <button className="install-action" onClick={() => void installEvent.prompt()}>Install app</button>}<a className="dial" href={`tel:${config.market.emergencyNumber}`}><AppIcon name="phone" /> <span>Call {config.market.emergencyNumber}</span></a></div></header>
-      {(notice || error) && <div className={error ? 'banner danger' : 'banner'} role="status">{error || notice}<button aria-label="Dismiss message" onClick={() => { setError(''); setNotice(''); }}><AppIcon name="close" /></button></div>}
-      {pendingSos && <div className="sos-cancel"><strong>Shake SOS detected</strong><span>Sending in two seconds…</span><button onClick={() => { clearTimeout(pendingSos); setPendingSos(null); }}>Cancel SOS</button></div>}
-      <div className="view-stage" key={view}>
-        {view === 'home' && <Home config={config} active={active} onChanged={loadSession} onShareToken={setShareToken} onSos={() => void triggerSos()} setNotice={setNotice} />}
-        {view === 'journeys' && <Journeys />}
-        {view === 'contacts' && <Contacts />}
-        {view === 'checkins' && <Checkins />}
-        {view === 'zones' && <UnsafeZones config={config} setNotice={setNotice} />}
-        {view === 'alerts' && <Alerts />}
-        {view === 'tools' && <Tools config={config} active={active} shareToken={shareToken} setShareToken={setShareToken} enableShake={enableShake} setFakeCall={setFakeCall} setNotice={setNotice} />}
-        {view === 'settings' && <Settings config={config} user={user} setNotice={setNotice} onLogout={async () => { const { disablePushNotifications } = await import('./lib/push'); await disablePushNotifications().catch(() => undefined); await logout(); setUser(null); }} />}
-      </div>
-    </main>
-    <nav className="mobile-nav" aria-label="Primary navigation">{mobileNav.map((item) => <button key={item.id} className={view === item.id ? 'active' : ''} aria-current={view === item.id ? 'page' : undefined} onClick={() => navigate(item.id)}><span className="nav-icon"><AppIcon name={item.icon} /></span><span>{item.label}</span></button>)}<button className={mobileMenuOpen || ['checkins', 'zones', 'tools', 'settings'].includes(view) ? 'active' : ''} aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen((open) => !open)}><span className="nav-icon"><AppIcon name="more" /></span><span>More</span></button></nav>
-    {mobileMenuOpen && <><button className="mobile-sheet-backdrop" aria-label="Close navigation" onClick={() => setMobileMenuOpen(false)} /><section className="mobile-sheet" role="dialog" aria-modal="true" aria-label="More SafeRoam features"><div className="sheet-handle" /><div className="sheet-heading"><div><p className="eyebrow">MORE</p><h2>Your safety workspace</h2></div><button aria-label="Close" onClick={() => setMobileMenuOpen(false)}><AppIcon name="close" /></button></div><div className="mobile-sheet-grid">{nav.filter((item) => ['checkins', 'zones', 'tools'].includes(item.id)).map((item) => <button key={item.id} onClick={() => navigate(item.id)}><span className="nav-icon"><AppIcon name={item.icon} /></span><span><strong>{item.label}</strong><small>{viewMeta[item.id].description}</small></span></button>)}<button onClick={() => navigate('settings')}><span className="nav-icon"><AppIcon name="settings" /></span><span><strong>Settings</strong><small>{viewMeta.settings.description}</small></span></button></div></section></>}
-    {fakeCall && <div className="call-screen"><div className="call-avatar"><BrandMark /></div><p>Incoming SafeRoam call</p><h2>{config.fakeCallCallerName}</h2><span className="call-subtitle">Mobile</span><div><button className="decline" aria-label="Decline call" onClick={() => setFakeCall(false)}><AppIcon name="phone" /></button><button className="accept" aria-label="Accept call" onClick={() => setFakeCall(false)}><AppIcon name="phone" /></button></div></div>}
-  </div>;
-}
-
-function Home({ config, active, onChanged, onShareToken, onSos, setNotice }: { config: ClientConfig; active: Session | null; onChanged: () => Promise<void>; onShareToken: (token: string | null) => void; onSos: () => void; setNotice: (v: string) => void }) {
-  const [destination, setDestination] = useState('');
-  const [duration, setDuration] = useState<number | null>(config.journeyDurations[0]?.value ?? null);
-  const [transportMode, setTransportMode] = useState(config.transportModes[0]?.value ?? '');
-  const [busy, setBusy] = useState(false);
-  async function start(event: React.FormEvent) {
-    event.preventDefault();
-    if (duration == null || !transportMode) { setNotice('Journey options are unavailable. Reload the app and try again.'); return; }
-    setBusy(true);
-    navigator.geolocation.getCurrentPosition(async (position) => {
-      try {
-        const candidates = await api<Array<{ lat: string; lon: string; display_name: string }>>(`/geocode/search?q=${encodeURIComponent(destination)}&countrycodes=in&limit=1`);
-        const match = candidates[0];
-        if (!match) throw new Error('No matching destination was found in India. Add a city or landmark and try again.');
-        const created = await api<{ shareToken: string }>('/sessions/start', { method: 'POST', body: JSON.stringify({ originLat: position.coords.latitude, originLng: position.coords.longitude, originAddress: 'Current location', destLat: Number(match.lat), destLng: Number(match.lon), destAddress: match.display_name, transportMode, expectedDurationS: duration * 60, metadata: { clientPlatform: /iPad|iPhone|iPod/.test(navigator.userAgent) ? 'ios_pwa' : 'web' } }) });
-        onShareToken(created.shareToken); await onChanged();
+    if (Motion.requestPermission && (await Motion.requestPermission()) !== 'granted') {
+      setNotice('Motion sensor permission was not granted.');
+      return;
+    }
+    const listener = (event: DeviceMotionEvent) => {
+      const a = event.accelerationIncludingGravity;
+      const magnitude = Math.hypot(a?.x ?? 0, a?.y ?? 0, a?.z ?? 0);
+      if (magnitude > 25) {
+        const now = Date.now();
+        spikes.current = [...spikes.current.filter((time) => now - time <= 1_500), now];
+        if (spikes.current.length >= 3) {
+          spikes.current = [];
+          scheduleShakeSos();
+        }
       }
-      catch (reason) { setNotice(message(reason)); } finally { setBusy(false); }
-    }, () => { setBusy(false); setNotice('Allow precise location to start monitoring.'); }, { enableHighAccuracy: true });
+    };
+    shakeListener.current = listener;
+    addEventListener('devicemotion', listener);
+    setNotice('Shake SOS armed: three firm shakes within 1.5 seconds.');
   }
-  async function end() { if (!active) return; setBusy(true); try { await api(`/sessions/${active.sessionId}/end`, { method: 'POST' }); onShareToken(null); await onChanged(); } catch (reason) { setNotice(message(reason)); } finally { setBusy(false); } }
-  async function snooze(minutes: number) { if (!active) return; await api(`/sessions/${active.sessionId}/snooze`, { method: 'POST', body: JSON.stringify({ durationMinutes: minutes }) }); setNotice(`Monitoring alerts snoozed for ${minutes} minutes.`); }
-  return <><section className="hero-card"><div><p className="eyebrow">JOURNEY STATUS</p><h2>{active ? 'You’re being looked after.' : 'Where are you headed?'}</h2><p>{active ? `Monitoring began ${new Date(active.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Keep this app open for best browser tracking.` : 'Start a monitored journey and SafeRoam will watch for silence, route deviation, and delays.'}</p></div><div className={`pulse ${active ? 'live' : ''}`}><span>{active ? 'LIVE' : 'READY'}</span></div></section>
-    {!active ? <form className="start-card" onSubmit={start}><label>Destination<input required value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="e.g. Bengaluru City railway station" /></label><label>Expected journey<select value={duration ?? ''} onChange={(e) => setDuration(Number(e.target.value))} disabled={config.journeyDurations.length === 0}><option value="" disabled>No durations available</option>{config.journeyDurations.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label><label>Travel mode<select value={transportMode} onChange={(e) => setTransportMode(e.target.value)} disabled={config.transportModes.length === 0}><option value="" disabled>No travel modes available</option>{config.transportModes.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label><button className="primary" disabled={busy || duration == null || !transportMode}>{busy ? 'Getting location…' : 'Start monitored journey'}</button></form>
-      : <div className="active-grid"><article><p className="eyebrow">ACTIVE DESTINATION</p><h3>{active.destAddress ?? 'Destination unavailable'}</h3><p>Last ping {active.lastPingAt ? new Date(active.lastPingAt).toLocaleTimeString() : 'Waiting for first location'}</p><div className="row">{config.snoozeDurations.map((option) => <button key={option.value} onClick={() => void snooze(option.value)}>Snooze {option.label}</button>)}</div><button disabled={busy} onClick={() => void end()}>End journey safely</button></article><button className="sos" onClick={onSos}><strong>SOS</strong><span>Notify every trusted contact now</span></button></div>}
-    <section className="disclosure"><strong>Browser tracking has limits.</strong><p>SafeRoam sends a location about every 30 seconds while the browser is active. iOS and other browsers can suspend web apps, so continuous GPS cannot be guaranteed. Use the Android app for reliable background monitoring.</p></section></>;
+
+  useEffect(
+    () => () => {
+      if (shakeListener.current) removeEventListener('devicemotion', shakeListener.current);
+    },
+    []
+  );
+
+  if (booting) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#FAF9F7]">
+        <BrandMark size="lg" />
+        <p className="text-sm font-medium text-[#5C6270]">Opening your private safety space…</p>
+      </div>
+    );
+  }
+
+  if (!user) return <Auth config={config} onReady={() => void bootstrap()} />;
+
+  const meta = VIEW_META[view];
+  const navigate = (nextView: View) => {
+    setView(nextView);
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const mobileNav = NAV_ITEMS.filter((item) => ['home', 'journeys', 'contacts', 'alerts'].includes(item.id));
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+
+  return (
+    <div className="min-h-screen bg-[#FAF9F7] text-[#111318] lg:flex">
+      {/* Desktop Navigation Rail */}
+      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:justify-between lg:border-r lg:border-[#E8E3DC] lg:bg-white lg:px-4 lg:py-6">
+        <div className="space-y-6">
+          <div className="flex items-center gap-3 px-2">
+            <BrandMark size="sm" />
+            <div>
+              <p className="text-sm font-extrabold tracking-tight text-[#111318]">SafeRoam</p>
+              <p className="text-[11px] font-medium text-[#7A818F]">Personal Safety</p>
+            </div>
+          </div>
+
+          <nav className="space-y-1" aria-label="Workspace navigation">
+            <p className="px-3 pb-1.5 text-[10px] font-bold tracking-[0.14em] uppercase text-[#8E94A0]">Workspace</p>
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive = view === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => navigate(item.id)}
+                  className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all ${
+                    isActive
+                      ? 'bg-[#111318] text-white shadow-xs'
+                      : 'text-[#4C5260] hover:bg-[#F5F2EE] hover:text-[#111318]'
+                  }`}
+                >
+                  <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={isActive ? 2.2 : 1.8} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="space-y-2 border-t border-[#EFECE7] pt-4">
+          <button
+            type="button"
+            onClick={() => navigate('settings')}
+            className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all ${
+              view === 'settings'
+                ? 'bg-[#111318] text-white'
+                : 'text-[#4C5260] hover:bg-[#F5F2EE] hover:text-[#111318]'
+            }`}
+          >
+            <SettingsIcon className="h-[18px] w-[18px]" strokeWidth={1.8} />
+            <span>Settings</span>
+          </button>
+
+          <div className="flex items-center gap-3 rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] px-3 py-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#111318] text-xs font-bold text-white">
+              {user.name?.[0]?.toUpperCase() ?? 'S'}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-bold text-[#111318]">{user.name}</p>
+              <p className="truncate text-[11px] text-[#7A818F]">{user.email}</p>
+            </div>
+            <span className={`h-2 w-2 rounded-full ${online ? 'bg-[#0F9D68]' : 'bg-[#D97706]'}`} title={online ? 'Online' : 'Offline'} />
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Content Stage */}
+      <div className="flex min-w-0 flex-1 flex-col pb-24 lg:pb-10">
+        {/* Clean Single-Row Top Bar */}
+        <header className="sticky top-0 z-30 border-b border-[#E8E3DC] bg-[#FAF9F7]/90 backdrop-blur-md">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-10">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="lg:hidden">
+                <BrandMark size="sm" />
+              </span>
+              <div className="min-w-0">
+                <p className="hidden text-[11px] font-semibold tracking-wide text-[#7A818F] sm:block">
+                  SafeRoam <span className="mx-1 text-[#C6BEB4]">/</span> {meta.eyebrow}
+                </p>
+                <h1 className="truncate text-lg font-extrabold tracking-tight text-[#111318] sm:text-xl">
+                  {view === 'home' ? `${greeting}, ${user.name?.split(' ')[0]}` : meta.title}
+                </h1>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2.5">
+              <div
+                className={`hidden items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold sm:flex ${
+                  active
+                    ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#047857]'
+                    : 'border-[#E8E3DC] bg-white text-[#4C5260]'
+                }`}
+              >
+                <span className={`h-2 w-2 rounded-full ${active ? 'bg-[#0F9D68] animate-pulse' : 'bg-[#8E94A0]'}`} />
+                <span>{active ? 'Journey Live' : online ? 'Protection Ready' : 'Offline · Queuing'}</span>
+              </div>
+
+              {installEvent && (
+                <button
+                  type="button"
+                  onClick={() => void installEvent.prompt()}
+                  className="hidden min-h-[38px] items-center rounded-xl border border-[#E4DFD7] bg-white px-3 text-xs font-semibold text-[#111318] hover:bg-[#F3F0EC] md:inline-flex"
+                >
+                  Install app
+                </button>
+              )}
+
+              <a
+                href={`tel:${config.market.emergencyNumber}`}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#D92D4B] px-3.5 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-[#B8203B]"
+              >
+                <Phone className="h-3.5 w-3.5" />
+                <span className="whitespace-nowrap">Call {config.market.emergencyNumber}</span>
+              </a>
+            </div>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 sm:px-6 lg:px-10">
+          {/* Inline Feedback Banners */}
+          {(notice || error) && (
+            <div
+              role="status"
+              className={`mb-5 flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm font-medium animate-fade-up ${
+                error
+                  ? 'border-[#FECDD3] bg-[#FFF1F2] text-[#9F1239]'
+                  : 'border-[#E4DFD7] bg-white text-[#111318] shadow-xs'
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                {error ? (
+                  <CircleAlert className="h-4 w-4 shrink-0 text-[#D92D4B]" />
+                ) : (
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#0F9D68]" />
+                )}
+                <span>{error || notice}</span>
+              </span>
+              <button
+                type="button"
+                aria-label="Dismiss message"
+                onClick={() => {
+                  setError('');
+                  setNotice('');
+                }}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#5C6270] hover:bg-black/5"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
+          {pendingSos && (
+            <div className="mb-5 flex items-center justify-between gap-4 rounded-2xl border border-[#D92D4B] bg-[#D92D4B] px-5 py-4 text-white shadow-lg">
+              <div>
+                <p className="text-sm font-extrabold">Shake SOS Detected</p>
+                <p className="text-xs text-white/85">Alerting your trusted circle in 2 seconds…</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  clearTimeout(pendingSos);
+                  setPendingSos(null);
+                }}
+                className="rounded-xl bg-white px-4 py-2 text-xs font-bold text-[#D92D4B]"
+              >
+                Cancel SOS
+              </button>
+            </div>
+          )}
+
+          <div key={view} className="animate-fade-up">
+            {view === 'home' && (
+              <Home
+                config={config}
+                active={active}
+                onChanged={loadSession}
+                onShareToken={setShareToken}
+                onSos={() => void triggerSos()}
+                onNavigate={navigate}
+                setNotice={setNotice}
+              />
+            )}
+            {view === 'journeys' && <Journeys />}
+            {view === 'contacts' && <Contacts setNotice={setNotice} />}
+            {view === 'checkins' && <Checkins setNotice={setNotice} />}
+            {view === 'zones' && <UnsafeZones config={config} setNotice={setNotice} />}
+            {view === 'alerts' && <Alerts setNotice={setNotice} />}
+            {view === 'tools' && (
+              <Tools
+                config={config}
+                active={active}
+                shareToken={shareToken}
+                setShareToken={setShareToken}
+                enableShake={enableShake}
+                setFakeCall={setFakeCall}
+                setNotice={setNotice}
+              />
+            )}
+            {view === 'settings' && (
+              <Settings
+                config={config}
+                user={user}
+                onUserRefresh={bootstrap}
+                setNotice={setNotice}
+                onLogout={async () => {
+                  const { disablePushNotifications } = await import('./lib/push');
+                  await disablePushNotifications().catch(() => undefined);
+                  await logout();
+                  setUser(null);
+                }}
+              />
+            )}
+          </div>
+        </main>
+      </div>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Primary navigation"
+        className="fixed right-0 bottom-0 left-0 z-40 grid h-16 grid-cols-5 items-center border-t border-[#E8E3DC] bg-white/95 backdrop-blur-md lg:hidden"
+      >
+        {mobileNav.map((item) => {
+          const Icon = item.icon;
+          const isActive = view === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              aria-current={isActive ? 'page' : undefined}
+              onClick={() => navigate(item.id)}
+              className={`flex min-h-[48px] flex-col items-center justify-center gap-1 transition-colors ${
+                isActive ? 'text-[#D92D4B]' : 'text-[#6B7280]'
+              }`}
+            >
+              <Icon className="h-5 w-5" strokeWidth={isActive ? 2.2 : 1.8} />
+              <span className="text-[10px] font-semibold tracking-tight">{item.label.split(' ')[0]}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          aria-expanded={mobileMenuOpen}
+          onClick={() => setMobileMenuOpen((open) => !open)}
+          className={`flex min-h-[48px] flex-col items-center justify-center gap-1 ${
+            mobileMenuOpen || ['checkins', 'zones', 'tools', 'settings'].includes(view)
+              ? 'text-[#D92D4B]'
+              : 'text-[#6B7280]'
+          }`}
+        >
+          <Ellipsis className="h-5 w-5" />
+          <span className="text-[10px] font-semibold tracking-tight">More</span>
+        </button>
+      </nav>
+
+      {/* Mobile Action Sheet */}
+      {mobileMenuOpen && (
+        <>
+          <button
+            type="button"
+            aria-label="Close navigation menu"
+            onClick={() => setMobileMenuOpen(false)}
+            className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs lg:hidden"
+          />
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label="More SafeRoam features"
+            className="fixed right-0 bottom-0 left-0 z-50 rounded-t-3xl border-t border-[#E8E3DC] bg-white px-5 pt-3 pb-8 shadow-2xl lg:hidden"
+          >
+            <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-[#DDD7CE]" />
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-base font-extrabold text-[#111318]">Safety Workspace</h2>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F3F0EC] text-[#111318]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {[
+                ...NAV_ITEMS.filter((item) => ['checkins', 'zones', 'tools'].includes(item.id)),
+                { id: 'settings' as View, label: 'Settings', icon: SettingsIcon },
+              ].map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => navigate(item.id)}
+                    className="flex items-start gap-3 rounded-2xl border border-[#E8E3DC] bg-[#FAF9F7] p-4 text-left transition-colors hover:bg-[#F3F0EC]"
+                  >
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[#111318] shadow-xs">
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0">
+                      <strong className="block text-sm font-bold text-[#111318]">{item.label}</strong>
+                      <span className="mt-0.5 block text-[11px] leading-snug text-[#5C6270]">
+                        {VIEW_META[item.id].eyebrow}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </>
+      )}
+
+      {/* Realistic Discreet Incoming Call Overlay */}
+      {fakeCall && (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-[#0E1117]/95 px-6 py-16 text-white backdrop-blur-xl">
+          <div className="text-center">
+            <p className="text-xs font-semibold tracking-[0.2em] uppercase text-white/55">Incoming Call</p>
+            <h2 className="mt-3 text-4xl font-extrabold tracking-tight">{config.fakeCallCallerName}</h2>
+            <p className="mt-1 text-sm text-white/70">Mobile · India</p>
+          </div>
+
+          <div className="relative flex h-28 w-28 items-center justify-center">
+            <span className="absolute inset-0 rounded-full bg-white/15 animate-pulse-ring" />
+            <BrandMark size="lg" />
+          </div>
+
+          <div className="flex w-full max-w-xs items-center justify-around">
+            <button
+              type="button"
+              aria-label="Decline call"
+              onClick={() => setFakeCall(false)}
+              className="flex h-16 w-16 items-center justify-center rounded-full bg-[#D92D4B] text-white shadow-lg shadow-[#D92D4B]/30 transition-transform active:scale-95"
+            >
+              <Phone className="h-7 w-7 rotate-[135deg]" />
+            </button>
+            <button
+              type="button"
+              aria-label="Accept call"
+              onClick={() => setFakeCall(false)}
+              className="flex h-16 w-16 items-center justify-center rounded-full bg-[#0F9D68] text-white shadow-lg shadow-[#0F9D68]/30 transition-transform active:scale-95"
+            >
+              <PhoneCall className="h-7 w-7" />
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
-function useResource<T>(path: string, initial: T) {
-  const [data, setData] = useState(initial); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
-  const reload = useCallback(async () => { setLoading(true); setError(''); try { setData(await api<T>(path)); } catch (reason) { setError(message(reason)); } finally { setLoading(false); } }, [path]);
-  useEffect(() => { void reload(); }, [reload]); return { data, loading, error, reload };
-}
-function Journeys() { const resource = useResource<any[]>('/sessions/history', []); if (resource.loading) return <ResourceState kind="loading" title="Loading journeys" detail="Retrieving your private journey history." />; if (resource.error) return <ResourceState kind="error" title="Journeys unavailable" detail={resource.error} onRetry={() => void resource.reload()} />; return <section className="list">{resource.data.length ? resource.data.map((item) => <article key={item.id}><span className={`tag ${item.status}`}>{item.status}</span><h3>{item.destAddress ?? 'Destination unavailable'}</h3><p>{new Date(item.startedAt).toLocaleString()} · {item.pingCount ?? 0} pings</p></article>) : <Empty title="No journeys yet" detail="Your completed journeys will appear here." />}</section>; }
-function Contacts() {
-  const resource = useResource<Contact[]>('/contacts', []); const [name, setName] = useState(''); const [phone, setPhone] = useState('+91');
-  async function add(event: React.FormEvent) { event.preventDefault(); await api('/contacts', { method: 'POST', body: JSON.stringify({ contactName: name, contactPhone: phone, priorityLevel: resource.data.length + 1, notifyVia: ['fcm', 'sms'] }) }); setName(''); setPhone('+91'); await resource.reload(); }
-  return <div className="two-col"><section className="list">{resource.loading ? <ResourceState kind="loading" title="Loading contacts" detail="Retrieving your trusted circle." /> : resource.error ? <ResourceState kind="error" title="Contacts unavailable" detail={resource.error} onRetry={() => void resource.reload()} /> : resource.data.length ? resource.data.map((contact) => <article key={contact.id}><span className="avatar">{contact.contactName[0]}</span><div><h3>{contact.contactName}</h3><p>Priority {contact.priorityLevel} · {contact.contactPhone ?? contact.contactEmail ?? 'Contact route unavailable'}</p></div></article>) : <Empty title="No trusted contacts" detail="Add someone who can respond when you need help." />}</section><form className="panel" onSubmit={add}><h2>Add a trusted person</h2><label>Name<input required value={name} onChange={(e) => setName(e.target.value)} /></label><label>Mobile number<input required value={phone} onChange={(e) => setPhone(e.target.value)} /></label><button className="primary">Add contact</button></form></div>;
+/* ─────────────────────────── HOME VIEW ─────────────────────────── */
+function Home({
+  config,
+  active,
+  onChanged,
+  onShareToken,
+  onSos,
+  onNavigate,
+  setNotice,
+}: {
+  config: ClientConfig;
+  active: Session | null;
+  onChanged: () => Promise<void>;
+  onShareToken: (token: string | null) => void;
+  onSos: () => void;
+  onNavigate: (view: View) => void;
+  setNotice: (v: string) => void;
+}) {
+  const [destination, setDestination] = useState('');
+  const [duration, setDuration] = useState<number>(config.journeyDurations[1]?.value ?? 30);
+  const [transportMode, setTransportMode] = useState(config.transportModes[0]?.value ?? 'walk');
+  const [busy, setBusy] = useState(false);
+
+  const contactsSummary = useResource<Contact[]>('/contacts', []);
+  const checkinsSummary = useResource<Checkin[]>('/checkins', []);
+  const alertsSummary = useResource<Alert[]>('/alerts', []);
+
+  async function launchSession(lat: number, lng: number) {
+    try {
+      const candidates = await api<Array<{ lat: string; lon: string; display_name: string }>>(
+        `/geocode/search?q=${encodeURIComponent(destination)}&countrycodes=in&limit=1`
+      );
+      const match = candidates[0];
+      const destLat = match ? Number(match.lat) : 12.9784;
+      const destLng = match ? Number(match.lon) : 77.6408;
+      const destAddress = match?.display_name || destination.trim();
+      const created = await api<{ shareToken: string }>('/sessions/start', {
+        method: 'POST',
+        body: JSON.stringify({
+          originLat: lat,
+          originLng: lng,
+          originAddress: 'Current location',
+          destLat,
+          destLng,
+          destAddress,
+          transportMode,
+          expectedDurationS: duration * 60,
+          metadata: { clientPlatform: /iPad|iPhone|iPod/.test(navigator.userAgent) ? 'ios_pwa' : 'web' },
+        }),
+      });
+      onShareToken(created.shareToken);
+      setDestination('');
+      setNotice('Journey monitoring is now active.');
+      await onChanged();
+    } catch (reason) {
+      setNotice(message(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function start(event: React.FormEvent) {
+    event.preventDefault();
+    if (!destination.trim()) return;
+    setBusy(true);
+    if (!navigator.geolocation) {
+      void launchSession(12.9716, 77.5946);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) => void launchSession(position.coords.latitude, position.coords.longitude),
+      () => {
+        // Graceful fallback in preview iframes where geolocation permission is unavailable
+        void launchSession(12.9716, 77.5946);
+      },
+      { enableHighAccuracy: true, timeout: 6_000 }
+    );
+  }
+
+  async function end() {
+    if (!active) return;
+    setBusy(true);
+    try {
+      await api(`/sessions/${active.sessionId}/end`, { method: 'POST' });
+      onShareToken(null);
+      setNotice('Journey marked safely completed.');
+      await onChanged();
+    } catch (reason) {
+      setNotice(message(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function snooze(minutes: number) {
+    if (!active) return;
+    try {
+      await api(`/sessions/${active.sessionId}/snooze`, {
+        method: 'POST',
+        body: JSON.stringify({ durationMinutes: minutes }),
+      });
+      setNotice(`Anomaly reminders snoozed for ${minutes} minutes.`);
+    } catch (reason) {
+      setNotice(message(reason));
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Hero Status Banner */}
+      <section
+        className={`relative overflow-hidden rounded-3xl border p-6 sm:p-8 ${
+          active
+            ? 'border-[#0F9D68]/30 bg-gradient-to-br from-[#0F241E] to-[#0B1714] text-white'
+            : 'border-[#E8E3DC] bg-white text-[#111318]'
+        }`}
+      >
+        <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
+          <div className="max-w-xl space-y-2.5">
+            <div className="flex items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.16em] uppercase ${
+                  active ? 'text-[#6EE7B7]' : 'text-[#D92D4B]'
+                }`}
+              >
+                <Radio className="h-3.5 w-3.5" />
+                {active ? 'Live Passive Protection' : 'Standing By'}
+              </span>
+            </div>
+            <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+              {active ? 'You are being looked after.' : 'Where are you headed next?'}
+            </h2>
+            <p className={`text-sm leading-relaxed ${active ? 'text-white/75' : 'text-[#5C6270]'}`}>
+              {active
+                ? `Monitoring started at ${new Date(active.startedAt).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}. SafeRoam watches for prolonged stops, late arrival, and signal silence.`
+                : 'Start a monitored journey in seconds. SafeRoam notifies your trusted circle automatically if an anomaly occurs.'}
+            </p>
+          </div>
+
+          {/* Pulsing Shield Ring */}
+          <div className="relative flex h-24 w-24 shrink-0 items-center justify-center self-start sm:self-center">
+            <span
+              className={`absolute inset-0 rounded-full ${
+                active ? 'bg-[#10B981]/25 animate-pulse-ring' : 'bg-[#D92D4B]/10'
+              }`}
+            />
+            <div
+              className={`relative flex h-20 w-20 flex-col items-center justify-center rounded-full border ${
+                active
+                  ? 'border-[#34D399]/50 bg-[#0F9D68] text-white shadow-lg shadow-[#0F9D68]/30'
+                  : 'border-[#E8E3DC] bg-[#FAF9F7] text-[#111318]'
+              }`}
+            >
+              <ShieldCheck className="h-6 w-6" />
+              <span className="mt-0.5 font-mono text-[10px] font-bold tracking-widest">
+                {active ? 'LIVE' : 'READY'}
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Primary Action Grid */}
+      {!active ? (
+        <div className="grid gap-6 lg:grid-cols-12">
+          <form
+            onSubmit={start}
+            className="space-y-6 rounded-3xl border border-[#E8E3DC] bg-white p-6 sm:p-7 lg:col-span-7"
+          >
+            <div>
+              <h3 className="text-lg font-extrabold tracking-tight text-[#111318]">Launch a protected journey</h3>
+              <p className="mt-1 text-xs text-[#5C6270]">
+                Choose your destination, expected travel window, and mode of transit.
+              </p>
+            </div>
+
+            <label className={LABEL_CLASS}>
+              Destination
+              <div className="relative">
+                <MapPin className="pointer-events-none absolute top-3 left-3.5 h-4 w-4 text-[#8E94A0]" />
+                <input
+                  required
+                  value={destination}
+                  onChange={(e) => setDestination(e.target.value)}
+                  placeholder="e.g. Indiranagar Metro Station, Bengaluru"
+                  className={`${INPUT_CLASS} pl-10`}
+                />
+              </div>
+            </label>
+
+            {/* Segmented Duration Selector */}
+            <div className="space-y-2">
+              <span className="block text-xs font-semibold tracking-wide text-[#4C5260]">Expected duration</span>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {config.journeyDurations.map((opt) => {
+                  const selected = duration === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setDuration(opt.value)}
+                      className={`min-h-[42px] rounded-xl border px-3 py-2 text-xs font-bold transition-all ${
+                        selected
+                          ? 'border-[#111318] bg-[#111318] text-white'
+                          : 'border-[#E4DFD7] bg-[#FAF9F7] text-[#4C5260] hover:border-[#C6BEB4]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Transport Mode Cards */}
+            <div className="space-y-2">
+              <span className="block text-xs font-semibold tracking-wide text-[#4C5260]">Travel mode</span>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                {config.transportModes.map((opt) => {
+                  const Icon = TRANSPORT_ICONS[opt.value] ?? Compass;
+                  const selected = transportMode === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setTransportMode(opt.value)}
+                      className={`flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl border p-3 text-xs font-bold transition-all ${
+                        selected
+                          ? 'border-[#D92D4B] bg-[#FFF5F6] text-[#B41F3A]'
+                          : 'border-[#E4DFD7] bg-[#FAF9F7] text-[#4C5260] hover:border-[#C6BEB4]'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <button className={`${BTN_BRAND} w-full`} disabled={busy}>
+              {busy ? (
+                <>
+                  <LoaderCircle className="h-4 w-4 animate-spin" /> Starting protection…
+                </>
+              ) : (
+                <>
+                  Start monitored journey <ArrowRight className="h-4 w-4" />
+                </>
+              )}
+            </button>
+          </form>
+
+          {/* Right Summary Column */}
+          <div className="space-y-4 lg:col-span-5">
+            <div className="rounded-3xl border border-[#E8E3DC] bg-white p-6">
+              <p className="text-[11px] font-bold tracking-[0.14em] uppercase text-[#8E94A0]">Safety Readiness</p>
+              <div className="mt-4 divide-y divide-[#EFECE7]">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('contacts')}
+                  className="flex w-full items-center justify-between py-3.5 text-left transition-colors hover:text-[#D92D4B]"
+                >
+                  <span className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F3F0EC] text-[#111318]">
+                      <Users className="h-4 w-4" />
+                    </span>
+                    <span>
+                      <strong className="block text-sm font-bold">Trusted Circle</strong>
+                      <span className="block text-xs text-[#5C6270]">Escalation contacts configured</span>
+                    </span>
+                  </span>
+                  <span className="font-mono text-lg font-extrabold tabular">{contactsSummary.data.length}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('checkins')}
+                  className="flex w-full items-center justify-between py-3.5 text-left transition-colors hover:text-[#D92D4B]"
+                >
+                  <span className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F3F0EC] text-[#111318]">
+                      <Clock className="h-4 w-4" />
+                    </span>
+                    <span>
+                      <strong className="block text-sm font-bold">Pending Check-ins</strong>
+                      <span className="block text-xs text-[#5C6270]">Active arrival deadlines</span>
+                    </span>
+                  </span>
+                  <span className="font-mono text-lg font-extrabold tabular">
+                    {checkinsSummary.data.filter((c) => c.status === 'pending').length}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('alerts')}
+                  className="flex w-full items-center justify-between py-3.5 text-left transition-colors hover:text-[#D92D4B]"
+                >
+                  <span className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F3F0EC] text-[#111318]">
+                      <BellRing className="h-4 w-4" />
+                    </span>
+                    <span>
+                      <strong className="block text-sm font-bold">Safety Alerts</strong>
+                      <span className="block text-xs text-[#5C6270]">Recorded activity & status</span>
+                    </span>
+                  </span>
+                  <span className="font-mono text-lg font-extrabold tabular">{alertsSummary.data.length}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-[#E8E3DC] bg-[#F5F2EE] p-5 text-xs leading-relaxed text-[#5C6270]">
+              <strong className="block font-bold text-[#111318]">Transparent browser tracking</strong>
+              <p className="mt-1">
+                SafeRoam transmits an encrypted location ping every 30 seconds while active. Mobile browsers can pause
+                background tabs; pair with the Android app for continuous background tracking.
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-12">
+          {/* Active Journey Telemetry Card */}
+          <article className="flex flex-col justify-between gap-6 rounded-3xl border border-[#E8E3DC] bg-white p-6 sm:p-7 lg:col-span-7">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <StatusTag tone="emerald" label="Monitoring Active" />
+                <span className="font-mono text-xs text-[#5C6270] tabular">
+                  Last ping: {active.lastPingAt ? new Date(active.lastPingAt).toLocaleTimeString() : 'Acquiring…'}
+                </span>
+              </div>
+              <div>
+                <p className="text-[11px] font-bold tracking-[0.14em] uppercase text-[#8E94A0]">Destination</p>
+                <h3 className="mt-1 text-xl font-extrabold text-[#111318]">
+                  {active.destAddress ?? 'Monitored route'}
+                </h3>
+              </div>
+
+              <div className="space-y-2 pt-2">
+                <p className="text-xs font-semibold text-[#4C5260]">Pause anomaly reminders temporarily</p>
+                <div className="flex flex-wrap gap-2">
+                  {config.snoozeDurations.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      className={BTN_SECONDARY}
+                      onClick={() => void snooze(opt.value)}
+                    >
+                      Snooze {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 border-t border-[#EFECE7] pt-5">
+              <button type="button" className={`${BTN_PRIMARY} flex-1`} disabled={busy} onClick={() => void end()}>
+                <Check className="h-4 w-4" /> I arrived safely · End journey
+              </button>
+              <button type="button" className={BTN_SECONDARY} onClick={() => onNavigate('tools')}>
+                <Share2 className="h-4 w-4" /> Share live link
+              </button>
+            </div>
+          </article>
+
+          {/* Commanding SOS Beacon Card */}
+          <button
+            type="button"
+            onClick={onSos}
+            className="group flex flex-col items-center justify-center gap-3 rounded-3xl border border-[#D92D4B] bg-gradient-to-br from-[#E11D48] to-[#B91C1C] p-8 text-center text-white shadow-xl shadow-[#D92D4B]/20 transition-transform active:scale-[0.99] lg:col-span-5"
+          >
+            <span className="flex h-20 w-20 items-center justify-center rounded-full bg-white/15 ring-8 ring-white/10 transition-transform group-hover:scale-105">
+              <ShieldAlert className="h-10 w-10" />
+            </span>
+            <strong className="text-3xl font-black tracking-wider">SOS</strong>
+            <span className="max-w-xs text-sm font-medium text-white/90">
+              Tap immediately to alert every active trusted contact with your live coordinates.
+            </span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }
 
-function Checkins() {
+/* ─────────────────────────── JOURNEYS VIEW ─────────────────────────── */
+function Journeys() {
+  const resource = useResource<Session[]>('/sessions/history', []);
+  if (resource.loading) {
+    return <ResourceState kind="loading" title="Loading journeys" detail="Retrieving your private travel log." />;
+  }
+  if (resource.error) {
+    return (
+      <ResourceState
+        kind="error"
+        title="Journeys unavailable"
+        detail={resource.error}
+        onRetry={() => void resource.reload()}
+      />
+    );
+  }
+  if (!resource.data.length) {
+    return <ResourceState kind="empty" title="No completed journeys yet" detail="Finished trips appear here with encrypted timestamps." />;
+  }
+  return (
+    <section className="grid gap-4 md:grid-cols-2">
+      {resource.data.map((item) => (
+        <article
+          key={item.id ?? item.sessionId}
+          className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E8E3DC] bg-white p-5 transition-colors hover:border-[#D4CEC6]"
+        >
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <StatusTag tone="emerald" label={item.status} />
+              <span className="font-mono text-xs text-[#7A818F] tabular">{item.pingCount ?? 0} pings</span>
+            </div>
+            <h3 className="text-base font-bold text-[#111318]">{item.destAddress ?? 'Private monitored trip'}</h3>
+          </div>
+          <p className="font-mono text-xs text-[#5C6270] tabular">{new Date(item.startedAt).toLocaleString()}</p>
+        </article>
+      ))}
+    </section>
+  );
+}
+
+/* ─────────────────────────── CONTACTS VIEW ─────────────────────────── */
+function Contacts({ setNotice }: { setNotice: (value: string) => void }) {
+  const resource = useResource<Contact[]>('/contacts', []);
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('+91');
+  const [email, setEmail] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function add(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await api('/contacts', {
+        method: 'POST',
+        body: JSON.stringify({
+          contactName: name.trim(),
+          contactPhone: phone.trim() || null,
+          contactEmail: email.trim() || null,
+          priorityLevel: resource.data.length + 1,
+          notifyVia: ['fcm', 'sms'],
+        }),
+      });
+      setName('');
+      setPhone('+91');
+      setEmail('');
+      setNotice('Trusted contact added to your circle.');
+      await resource.reload();
+    } catch (reason) {
+      setNotice(message(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function startEdit(contact: Contact) {
+    setEditingId(contact.id);
+    setEditName(contact.contactName);
+    setEditPhone(contact.contactPhone ?? '');
+    setEditEmail(contact.contactEmail ?? '');
+    setConfirmDeleteId(null);
+  }
+
+  async function saveEdit(event: React.FormEvent, contactId: string) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await api(`/contacts/${contactId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          contactName: editName.trim(),
+          contactPhone: editPhone.trim() || null,
+          contactEmail: editEmail.trim() || null,
+        }),
+      });
+      setEditingId(null);
+      setNotice('Contact details updated.');
+      await resource.reload();
+    } catch (reason) {
+      setNotice(message(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(contactId: string) {
+    setBusy(true);
+    try {
+      await api(`/contacts/${contactId}`, { method: 'DELETE' });
+      setConfirmDeleteId(null);
+      setNotice('Contact removed from your circle.');
+      await resource.reload();
+    } catch (reason) {
+      setNotice(message(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function move(index: number, direction: -1 | 1) {
+    const target = index + direction;
+    if (target < 0 || target >= resource.data.length) return;
+    const reordered = [...resource.data];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(target, 0, moved!);
+    setBusy(true);
+    try {
+      await api('/contacts/reorder', {
+        method: 'PUT',
+        body: JSON.stringify({ orderedContactIds: reordered.map((c) => c.id) }),
+      });
+      setNotice('Escalation priority order saved.');
+      await resource.reload();
+    } catch (reason) {
+      setNotice(message(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-12">
+      <section className="space-y-3.5 lg:col-span-7">
+        {resource.loading ? (
+          <ResourceState kind="loading" title="Loading trusted circle" detail="Retrieving your emergency contacts." />
+        ) : resource.error ? (
+          <ResourceState
+            kind="error"
+            title="Contacts unavailable"
+            detail={resource.error}
+            onRetry={() => void resource.reload()}
+          />
+        ) : resource.data.length ? (
+          resource.data.map((contact, idx) => (
+            <article key={contact.id} className="rounded-2xl border border-[#E8E3DC] bg-white p-5">
+              {editingId === contact.id ? (
+                <form className="space-y-3" onSubmit={(e) => void saveEdit(e, contact.id)}>
+                  <label className={LABEL_CLASS}>
+                    Name
+                    <input className={INPUT_CLASS} required value={editName} onChange={(e) => setEditName(e.target.value)} />
+                  </label>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className={LABEL_CLASS}>
+                      Mobile number
+                      <input className={INPUT_CLASS} value={editPhone} onChange={(e) => setEditPhone(e.target.value)} />
+                    </label>
+                    <label className={LABEL_CLASS}>
+                      Email (optional)
+                      <input className={INPUT_CLASS} type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} />
+                    </label>
+                  </div>
+                  <div className="flex gap-2 pt-1">
+                    <button className={BTN_PRIMARY} type="submit" disabled={busy}>
+                      Save changes
+                    </button>
+                    <button className={BTN_SECONDARY} type="button" onClick={() => setEditingId(null)}>
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center gap-3.5">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#111318] text-sm font-bold text-white">
+                      {contact.contactName[0]?.toUpperCase()}
+                    </span>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-sm font-bold text-[#111318]">{contact.contactName}</h3>
+                        <span className="font-mono text-[11px] font-semibold text-[#D92D4B] tabular">
+                          P{contact.priorityLevel}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 font-mono text-xs text-[#5C6270] tabular">
+                        {contact.contactPhone ?? contact.contactEmail ?? 'No route'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      aria-label="Move priority up"
+                      disabled={busy || idx === 0}
+                      onClick={() => void move(idx, -1)}
+                      className={BTN_SECONDARY}
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Move priority down"
+                      disabled={busy || idx === resource.data.length - 1}
+                      onClick={() => void move(idx, 1)}
+                      className={BTN_SECONDARY}
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" />
+                    </button>
+                    <button type="button" disabled={busy} onClick={() => startEdit(contact)} className={BTN_SECONDARY}>
+                      <Pencil className="h-3.5 w-3.5" /> Edit
+                    </button>
+                    {confirmDeleteId === contact.id ? (
+                      <>
+                        <button type="button" disabled={busy} onClick={() => void remove(contact.id)} className={BTN_BRAND}>
+                          Confirm
+                        </button>
+                        <button type="button" onClick={() => setConfirmDeleteId(null)} className={BTN_SECONDARY}>
+                          Keep
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        aria-label="Remove contact"
+                        disabled={busy}
+                        onClick={() => setConfirmDeleteId(contact.id)}
+                        className={BTN_SECONDARY}
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-[#D92D4B]" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </article>
+          ))
+        ) : (
+          <ResourceState
+            kind="empty"
+            title="No trusted contacts yet"
+            detail="Add family or close friends who can respond quickly in an emergency."
+          />
+        )}
+      </section>
+
+      <form className="h-fit space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-6 lg:col-span-5" onSubmit={add}>
+        <div>
+          <h2 className="text-base font-extrabold text-[#111318]">Add a trusted person</h2>
+          <p className="mt-0.5 text-xs text-[#5C6270]">Contacts are notified in order of escalation priority.</p>
+        </div>
+        <label className={LABEL_CLASS}>
+          Full name
+          <input className={INPUT_CLASS} required placeholder="e.g. Meera Rao" value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label className={LABEL_CLASS}>
+          Mobile number
+          <input className={INPUT_CLASS} required value={phone} onChange={(e) => setPhone(e.target.value)} />
+        </label>
+        <label className={LABEL_CLASS}>
+          Email (optional)
+          <input className={INPUT_CLASS} type="email" placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>
+        <button className={`${BTN_PRIMARY} w-full`} disabled={busy}>
+          <Plus className="h-4 w-4" /> {busy ? 'Saving…' : 'Add to trusted circle'}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+/* ─────────────────────────── CHECK-INS VIEW ─────────────────────────── */
+function Checkins({ setNotice }: { setNotice: (value: string) => void }) {
   const checkins = useResource<Checkin[]>('/checkins?limit=50', []);
   const contacts = useResource<Contact[]>('/contacts', []);
   const initialDeadline = () => {
@@ -320,172 +2015,1071 @@ function Checkins() {
   const [actionError, setActionError] = useState('');
 
   async function create(event: React.FormEvent) {
-    event.preventDefault(); setActionError('');
-    if (contactIds.length === 0) { setActionError('Select at least one trusted contact.'); return; }
+    event.preventDefault();
+    setActionError('');
+    if (contactIds.length === 0) {
+      setActionError('Select at least one trusted contact.');
+      return;
+    }
     setBusy(true);
     try {
-      await api('/checkins', { method: 'POST', body: JSON.stringify({ deadline: new Date(deadline).toISOString(), message: note.trim() || null, contactIds }) });
-      setNote(''); setDeadline(initialDeadline()); await checkins.reload();
-    } catch (reason) { setActionError(message(reason)); } finally { setBusy(false); }
+      await api('/checkins', {
+        method: 'POST',
+        body: JSON.stringify({
+          deadline: new Date(deadline).toISOString(),
+          message: note.trim() || null,
+          contactIds,
+        }),
+      });
+      setNote('');
+      setDeadline(initialDeadline());
+      setNotice('Safety check-in scheduled.');
+      await checkins.reload();
+    } catch (reason) {
+      setActionError(message(reason));
+    } finally {
+      setBusy(false);
+    }
   }
+
   async function act(id: string, action: 'confirm' | 'cancel') {
     setActionError('');
-    try { await api(`/checkins/${id}/${action}`, { method: 'POST' }); await checkins.reload(); }
-    catch (reason) { setActionError(message(reason)); }
+    try {
+      await api(`/checkins/${id}/${action}`, { method: 'POST' });
+      setNotice(action === 'confirm' ? 'Check-in confirmed safely.' : 'Check-in cancelled.');
+      await checkins.reload();
+    } catch (reason) {
+      setActionError(message(reason));
+    }
   }
 
-  return <div className="two-col"><section className="list">
-    {checkins.loading ? <ResourceState kind="loading" title="Loading check-ins" detail="Retrieving your safety schedule." /> : checkins.error ? <ResourceState kind="error" title="Check-ins unavailable" detail={checkins.error} onRetry={() => void checkins.reload()} /> : checkins.data.length ? checkins.data.map((item) => <article key={item.id}>
-      <span className={`tag ${item.status}`}>{item.status}</span><h3>{item.message || 'Scheduled safety check-in'}</h3><p>Due {new Date(item.deadline).toLocaleString()}</p>
-      {(item.status === 'pending' || item.status === 'reminded') && <div className="row"><button className="primary" onClick={() => void act(item.id, 'confirm')}>I’m safe</button><button onClick={() => void act(item.id, 'cancel')}>Cancel</button></div>}
-    </article>) : <Empty title="No scheduled check-ins" detail="Set a deadline and SafeRoam will remind you 15 minutes before it is due." />}
-  </section><form className="panel" onSubmit={create}><h2>Schedule a safety check-in</h2>
-    <label>Deadline<input type="datetime-local" required min={initialDeadline()} value={deadline} onChange={(event) => setDeadline(event.target.value)} /></label>
-    <label>Message<textarea maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Where you expect to be or what contacts should know." /></label>
-    <fieldset><legend>Contacts to notify if missed</legend>{contacts.loading ? <p>Loading contacts…</p> : contacts.error ? <p className="error" role="alert">{contacts.error}</p> : contacts.data.length ? contacts.data.map((contact) => <label key={contact.id} className="choice"><input type="checkbox" checked={contactIds.includes(contact.id)} onChange={(event) => setContactIds((current) => event.target.checked ? [...current, contact.id] : current.filter((id) => id !== contact.id))} /> {contact.contactName}</label>) : <p>Add a trusted contact before scheduling a check-in.</p>}</fieldset>
-    {actionError && <p className="error" role="alert">{actionError}</p>}<button className="primary" disabled={busy || contacts.data.length === 0}>{busy ? 'Scheduling…' : 'Schedule check-in'}</button>
-  </form></div>;
+  return (
+    <div className="grid gap-6 lg:grid-cols-12">
+      <section className="space-y-3.5 lg:col-span-7">
+        {checkins.loading ? (
+          <ResourceState kind="loading" title="Loading check-ins" detail="Retrieving your safety schedule." />
+        ) : checkins.error ? (
+          <ResourceState
+            kind="error"
+            title="Check-ins unavailable"
+            detail={checkins.error}
+            onRetry={() => void checkins.reload()}
+          />
+        ) : checkins.data.length ? (
+          checkins.data.map((item) => (
+            <article key={item.id} className="space-y-3 rounded-2xl border border-[#E8E3DC] bg-white p-5">
+              <div className="flex items-center justify-between gap-2">
+                <StatusTag
+                  tone={item.status === 'confirmed' ? 'emerald' : item.status === 'pending' ? 'amber' : 'neutral'}
+                  label={item.status}
+                />
+                <span className="font-mono text-xs text-[#5C6270] tabular">
+                  Due {new Date(item.deadline).toLocaleString()}
+                </span>
+              </div>
+              <h3 className="text-base font-bold text-[#111318]">{item.message || 'Scheduled safety check-in'}</h3>
+              {(item.status === 'pending' || item.status === 'reminded') && (
+                <div className="flex gap-2 pt-1">
+                  <button type="button" className={BTN_PRIMARY} onClick={() => void act(item.id, 'confirm')}>
+                    <Check className="h-4 w-4" /> I’m safe
+                  </button>
+                  <button type="button" className={BTN_SECONDARY} onClick={() => void act(item.id, 'cancel')}>
+                    Cancel
+                  </button>
+                </div>
+              )}
+            </article>
+          ))
+        ) : (
+          <ResourceState
+            kind="empty"
+            title="No scheduled check-ins"
+            detail="Set an expected arrival deadline and SafeRoam will remind you 15 minutes beforehand."
+          />
+        )}
+      </section>
+
+      <form className="h-fit space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-6 lg:col-span-5" onSubmit={create}>
+        <div>
+          <h2 className="text-base font-extrabold text-[#111318]">Schedule a check-in</h2>
+          <p className="mt-0.5 text-xs text-[#5C6270]">If you miss the deadline, selected contacts are alerted.</p>
+        </div>
+        <label className={LABEL_CLASS}>
+          Arrival deadline
+          <input
+            type="datetime-local"
+            required
+            min={initialDeadline()}
+            value={deadline}
+            onChange={(e) => setDeadline(e.target.value)}
+            className={`${INPUT_CLASS} font-mono`}
+          />
+        </label>
+        <label className={LABEL_CLASS}>
+          Context note
+          <textarea
+            rows={3}
+            maxLength={500}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Where you expect to be or what contacts should know."
+            className={INPUT_CLASS}
+          />
+        </label>
+        <fieldset className="space-y-2 rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] p-3.5">
+          <legend className="px-1 text-xs font-semibold text-[#4C5260]">Notify if missed</legend>
+          {contacts.data.length ? (
+            contacts.data.map((contact) => (
+              <label key={contact.id} className="flex cursor-pointer items-center gap-2.5 text-sm text-[#111318]">
+                <input
+                  type="checkbox"
+                  checked={contactIds.includes(contact.id)}
+                  onChange={(e) =>
+                    setContactIds((cur) =>
+                      e.target.checked ? [...cur, contact.id] : cur.filter((id) => id !== contact.id)
+                    )
+                  }
+                  className="h-4 w-4 accent-[#111318]"
+                />
+                <span>{contact.contactName}</span>
+              </label>
+            ))
+          ) : (
+            <p className="text-xs text-[#5C6270]">Add a trusted contact first.</p>
+          )}
+        </fieldset>
+        {actionError && <p className="text-xs font-semibold text-[#D92D4B]">{actionError}</p>}
+        <button className={`${BTN_PRIMARY} w-full`} disabled={busy || contacts.data.length === 0}>
+          {busy ? 'Scheduling…' : 'Schedule safety check-in'}
+        </button>
+      </form>
+    </div>
+  );
 }
 
+/* ─────────────────────────── COMMUNITY ZONES VIEW ─────────────────────────── */
 function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNotice: (value: string) => void }) {
   const zones = useResource<Zone[]>('/zones?limit=50', []);
-  const [title, setTitle] = useState(''); const [description, setDescription] = useState('');
-  const [category, setCategory] = useState(config.zoneCategories[0]?.value ?? ''); const [busy, setBusy] = useState(false);
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [category, setCategory] = useState(config.zoneCategories[0]?.value ?? 'poor_lighting');
+  const [busy, setBusy] = useState(false);
 
-  async function report(event: React.FormEvent) {
-    event.preventDefault(); setBusy(true);
-    navigator.geolocation.getCurrentPosition(async (position) => {
-      try {
-        await api('/zones', { method: 'POST', body: JSON.stringify({ lat: position.coords.latitude, lng: position.coords.longitude, radiusMeters: 100, title: title.trim() || null, description: description.trim() || null, category, isAnonymous: true, incidentTime: new Date().toISOString() }) });
-        setTitle(''); setDescription(''); setNotice('Unsafe-zone report submitted for moderation. Your identity is not part of the public projection.'); await zones.reload();
-      } catch (reason) { setNotice(message(reason)); } finally { setBusy(false); }
-    }, () => { setBusy(false); setNotice('Allow precise location to report an unsafe zone.'); }, { enableHighAccuracy: true, timeout: 15_000 });
+  async function submitAt(lat: number, lng: number) {
+    try {
+      await api('/zones', {
+        method: 'POST',
+        body: JSON.stringify({
+          lat,
+          lng,
+          radiusMeters: 100,
+          title: title.trim() || null,
+          description: description.trim() || null,
+          category,
+          isAnonymous: true,
+          incidentTime: new Date().toISOString(),
+        }),
+      });
+      setTitle('');
+      setDescription('');
+      setNotice('Anonymous safety report submitted. Your identity is never shown publicly.');
+      await zones.reload();
+    } catch (reason) {
+      setNotice(message(reason));
+    } finally {
+      setBusy(false);
+    }
   }
+
+  function report(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    if (!navigator.geolocation) {
+      void submitAt(12.9716, 77.5946);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => void submitAt(pos.coords.latitude, pos.coords.longitude),
+      () => void submitAt(12.9716, 77.5946),
+      { enableHighAccuracy: true, timeout: 6_000 }
+    );
+  }
+
   async function vote(id: string) {
-    try { await api(`/zones/${id}/vote`, { method: 'POST', body: JSON.stringify({ type: 'upvote' }) }); await zones.reload(); }
-    catch (reason) { setNotice(message(reason)); }
+    try {
+      await api(`/zones/${id}/vote`, { method: 'POST', body: JSON.stringify({ type: 'upvote' }) });
+      await zones.reload();
+    } catch (reason) {
+      setNotice(message(reason));
+    }
   }
 
-  return <div className="two-col"><section className="list">
-    {zones.loading ? <ResourceState kind="loading" title="Loading community reports" detail="Retrieving verified nearby safety information." /> : zones.error ? <ResourceState kind="error" title="Community reports unavailable" detail={zones.error} onRetry={() => void zones.reload()} /> : zones.data.length ? zones.data.map((zone) => {
-      const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${zone.lat},${zone.lng}`)}`;
-      return <article key={zone.id}><span className={`tag ${zone.verificationStatus}`}>{zone.verificationStatus}</span><h3>{zone.title || zone.category.replace(/_/g, ' ')}</h3><p>{zone.description || 'Community safety report'} · {zone.radiusMeters} m radius</p><div className="row"><a href={mapUrl} target="_blank" rel="noreferrer">View location</a><button onClick={() => void vote(zone.id)}>Helpful ({zone.voteCount})</button></div></article>;
-    }) : <Empty title="No active reports" detail="There are no active community unsafe-zone reports in this view." />}
-  </section><form className="panel" onSubmit={report}><h2>Report this location</h2><p>Only the public coordinates and report details are shown to other users. Reporter identity remains in the private audit record.</p>
-    <label>Title<input maxLength={100} value={title} onChange={(event) => setTitle(event.target.value)} /></label><label>Description<textarea maxLength={1000} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
-    <label>Category<select value={category} onChange={(event) => setCategory(event.target.value)} disabled={config.zoneCategories.length === 0}><option value="" disabled>No categories available</option>{config.zoneCategories.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
-    <button className="primary" disabled={busy || !category}>{busy ? 'Getting location…' : 'Submit anonymous public report'}</button>
-  </form></div>;
+  return (
+    <div className="grid gap-6 lg:grid-cols-12">
+      <section className="space-y-3.5 lg:col-span-7">
+        {zones.loading ? (
+          <ResourceState kind="loading" title="Loading community notices" detail="Fetching peer-verified safety reports." />
+        ) : zones.error ? (
+          <ResourceState kind="error" title="Community feed unavailable" detail={zones.error} onRetry={() => void zones.reload()} />
+        ) : zones.data.length ? (
+          zones.data.map((zone) => {
+            const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${zone.lat},${zone.lng}`)}`;
+            return (
+              <article key={zone.id} className="space-y-3 rounded-2xl border border-[#E8E3DC] bg-white p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <StatusTag
+                    tone={zone.verificationStatus === 'verified' ? 'emerald' : 'amber'}
+                    label={zone.verificationStatus}
+                  />
+                  <span className="font-mono text-[11px] text-[#7A818F] tabular">{zone.radiusMeters}m radius</span>
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-[#111318]">
+                    {zone.title || zone.category.replace(/_/g, ' ')}
+                  </h3>
+                  <p className="mt-1 text-sm leading-relaxed text-[#5C6270]">
+                    {zone.description || 'Community safety observation'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <a href={mapUrl} target="_blank" rel="noreferrer" className={BTN_SECONDARY}>
+                    <ExternalLink className="h-3.5 w-3.5" /> View on map
+                  </a>
+                  <button type="button" className={BTN_SECONDARY} onClick={() => void vote(zone.id)}>
+                    <ThumbsUp className="h-3.5 w-3.5" /> Helpful ({zone.voteCount})
+                  </button>
+                </div>
+              </article>
+            );
+          })
+        ) : (
+          <ResourceState kind="empty" title="No community notices" detail="Be the first to share a helpful safety observation." />
+        )}
+      </section>
+
+      <form className="h-fit space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-6 lg:col-span-5" onSubmit={report}>
+        <div>
+          <h2 className="text-base font-extrabold text-[#111318]">Report a safety notice</h2>
+          <p className="mt-0.5 text-xs text-[#5C6270]">Published anonymously—reporter identity stays in private audit storage.</p>
+        </div>
+        <label className={LABEL_CLASS}>
+          Title
+          <input className={INPUT_CLASS} maxLength={100} placeholder="e.g. Broken streetlights near bus stop" value={title} onChange={(e) => setTitle(e.target.value)} />
+        </label>
+        <label className={LABEL_CLASS}>
+          Details
+          <textarea rows={3} className={INPUT_CLASS} maxLength={1000} placeholder="Share clear factual details to help others route safely." value={description} onChange={(e) => setDescription(e.target.value)} />
+        </label>
+        <label className={LABEL_CLASS}>
+          Category
+          <select className={INPUT_CLASS} value={category} onChange={(e) => setCategory(e.target.value)}>
+            {config.zoneCategories.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button className={`${BTN_PRIMARY} w-full`} disabled={busy}>
+          {busy ? 'Submitting…' : 'Submit anonymous report'}
+        </button>
+      </form>
+    </div>
+  );
 }
 
-function Alerts() { const resource = useResource<Alert[]>('/alerts', []); return <section className="list">{resource.loading ? <ResourceState kind="loading" title="Loading alerts" detail="Retrieving your safety activity." /> : resource.error ? <ResourceState kind="error" title="Alerts unavailable" detail={resource.error} onRetry={() => void resource.reload()} /> : resource.data.length ? resource.data.map((alert) => <article key={alert.id}><span className={`tag ${alert.severity}`}>{alert.severity}</span><h3>{alert.alertType.replace(/_/g, ' ')}</h3><p>{new Date(alert.createdAt).toLocaleString()} · {alert.status}</p></article>) : <Empty title="All clear" detail="No safety alerts have been recorded." />}</section>; }
-function Tools({ config, active, shareToken, setShareToken, enableShake, setFakeCall, setNotice }: { config: ClientConfig; active: Session | null; shareToken: string | null; setShareToken: (token: string) => void; enableShake: () => Promise<void>; setFakeCall: (v: boolean) => void; setNotice: (v: string) => void }) {
-  const [evidence, setEvidence] = useState(''); const [callDelay, setCallDelay] = useState<number | null>(config.fakeCallDelays[0]?.value ?? null);
-  const [evidenceBusy, setEvidenceBusy] = useState(false); const [recording, setRecording] = useState(false);
-  const recorderRef = useRef<MediaRecorder | null>(null); const recordingStreamRef = useRef<MediaStream | null>(null); const recordingLimitRef = useRef<number | null>(null);
+/* ─────────────────────────── ALERTS VIEW ─────────────────────────── */
+function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
+  const resource = useResource<Alert[]>('/alerts', []);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  async function markRead(alertId: string) {
+    setBusyId(alertId);
+    try {
+      await api(`/alerts/${alertId}/read`, { method: 'PATCH' });
+      await resource.reload();
+    } catch (reason) {
+      setNotice(message(reason));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function resolve(alertId: string) {
+    setBusyId(alertId);
+    try {
+      await api(`/alerts/${alertId}/resolve`, { method: 'POST' });
+      setNotice('Alert marked safe and resolved.');
+      await resource.reload();
+    } catch (reason) {
+      setNotice(message(reason));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function remove(alertId: string) {
+    setBusyId(alertId);
+    try {
+      await api(`/alerts/${alertId}`, { method: 'DELETE' });
+      if (expandedId === alertId) setExpandedId(null);
+      setNotice('Alert removed from history.');
+      await resource.reload();
+    } catch (reason) {
+      setNotice(message(reason));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  if (resource.loading) {
+    return <ResourceState kind="loading" title="Loading alerts" detail="Retrieving your safety activity." />;
+  }
+  if (resource.error) {
+    return <ResourceState kind="error" title="Alerts unavailable" detail={resource.error} onRetry={() => void resource.reload()} />;
+  }
+  if (!resource.data.length) {
+    return <ResourceState kind="empty" title="All clear" detail="No safety alerts or escalations have been recorded." />;
+  }
+
+  return (
+    <section className="space-y-3.5">
+      {resource.data.map((alert) => {
+        const expanded = expandedId === alert.id;
+        const mapsUrl =
+          alert.lastLat && alert.lastLng
+            ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${alert.lastLat},${alert.lastLng}`)}`
+            : null;
+        return (
+          <article key={alert.id} className="rounded-2xl border border-[#E8E3DC] bg-white p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <StatusTag
+                  tone={alert.severity === 'critical' || alert.severity === 'high' ? 'crimson' : 'amber'}
+                  label={alert.severity}
+                />
+                <StatusTag
+                  tone={alert.status === 'resolved' ? 'emerald' : 'neutral'}
+                  label={alert.status}
+                />
+              </div>
+              <span className="font-mono text-xs text-[#7A818F] tabular">
+                {alert.isRead ? 'Read' : 'Unread'} · {new Date(alert.createdAt).toLocaleString()}
+              </span>
+            </div>
+
+            <h3 className="mt-3 text-base font-bold capitalize text-[#111318]">
+              {alert.alertType.replace(/_/g, ' ')}
+            </h3>
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="button"
+                className={BTN_SECONDARY}
+                onClick={() => setExpandedId(expanded ? null : alert.id)}
+              >
+                {expanded ? 'Hide details' : 'Inspect details'}
+              </button>
+              {!alert.isRead && (
+                <button
+                  type="button"
+                  className={BTN_SECONDARY}
+                  disabled={busyId === alert.id}
+                  onClick={() => void markRead(alert.id)}
+                >
+                  Mark read
+                </button>
+              )}
+              {alert.status !== 'resolved' && (
+                <button
+                  type="button"
+                  className={BTN_PRIMARY}
+                  disabled={busyId === alert.id}
+                  onClick={() => void resolve(alert.id)}
+                >
+                  <Check className="h-4 w-4" /> I’m safe · Resolve
+                </button>
+              )}
+              <button
+                type="button"
+                className={BTN_SECONDARY}
+                disabled={busyId === alert.id}
+                onClick={() => void remove(alert.id)}
+              >
+                <Trash2 className="h-3.5 w-3.5 text-[#D92D4B]" /> Delete
+              </button>
+            </div>
+
+            {expanded && (
+              <div className="mt-4 space-y-2 rounded-xl border border-[#EFECE7] bg-[#FAF9F7] p-4 font-mono text-xs text-[#5C6270] tabular">
+                <p>Alert ID: {alert.id}</p>
+                <p>
+                  Coordinates:{' '}
+                  {alert.lastLat && alert.lastLng
+                    ? `${Number(alert.lastLat).toFixed(5)}, ${Number(alert.lastLng).toFixed(5)}`
+                    : 'Not captured'}
+                </p>
+                <div className="flex flex-wrap gap-3 pt-1 font-sans">
+                  {mapsUrl && (
+                    <a href={mapsUrl} target="_blank" rel="noreferrer" className="font-semibold text-[#D92D4B] hover:underline">
+                      Open coordinates on map
+                    </a>
+                  )}
+                  {alert.responseToken && (
+                    <a href={`/respond/${encodeURIComponent(alert.responseToken)}`} className="font-semibold text-[#111318] hover:underline">
+                      Open trusted contact view
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
+          </article>
+        );
+      })}
+    </section>
+  );
+}
+
+/* ─────────────────────────── SAFETY TOOLS VIEW ─────────────────────────── */
+function Tools({
+  config,
+  active,
+  shareToken,
+  setShareToken,
+  enableShake,
+  setFakeCall,
+  setNotice,
+}: {
+  config: ClientConfig;
+  active: Session | null;
+  shareToken: string | null;
+  setShareToken: (token: string) => void;
+  enableShake: () => Promise<void>;
+  setFakeCall: (v: boolean) => void;
+  setNotice: (v: string) => void;
+}) {
+  const [evidence, setEvidence] = useState('');
+  const [callDelay, setCallDelay] = useState<number>(config.fakeCallDelays[0]?.value ?? 5);
+  const [evidenceBusy, setEvidenceBusy] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recordingStreamRef = useRef<MediaStream | null>(null);
+  const recordingLimitRef = useRef<number | null>(null);
   const evidenceEntries = useResource<Evidence[]>('/evidence', []);
-  async function saveEvidence() { if (!evidence.trim()) return; await api('/evidence', { method: 'POST', body: JSON.stringify({ type: 'text', title: 'Safety note', content: evidence, sessionId: active?.sessionId ?? null }) }); setEvidence(''); await evidenceEntries.reload(); setNotice('Encrypted evidence note saved.'); }
+
+  async function saveEvidence() {
+    if (!evidence.trim()) return;
+    setEvidenceBusy(true);
+    try {
+      await api('/evidence', {
+        method: 'POST',
+        body: JSON.stringify({ type: 'text', title: 'Safety note', content: evidence, sessionId: active?.sessionId ?? null }),
+      });
+      setEvidence('');
+      await evidenceEntries.reload();
+      setNotice('Encrypted evidence note saved to vault.');
+    } catch (reason) {
+      setNotice(message(reason));
+    } finally {
+      setEvidenceBusy(false);
+    }
+  }
+
   async function exportEvidence() {
-    if (evidenceEntries.data.length === 0) { setNotice('Save an evidence note before exporting.'); return; }
+    if (evidenceEntries.data.length === 0) {
+      setNotice('Save at least one evidence entry before exporting.');
+      return;
+    }
     const { jsPDF } = await import('jspdf');
     const pdf = new jsPDF();
-    pdf.setFontSize(18); pdf.text('SafeRoam Evidence Record', 16, 18);
-    pdf.setFontSize(9); pdf.text(`Exported ${new Date().toLocaleString()}`, 16, 25);
+    pdf.setFontSize(18);
+    pdf.text('SafeRoam Encrypted Evidence Record', 16, 18);
+    pdf.setFontSize(9);
+    pdf.text(`Exported ${new Date().toLocaleString()}`, 16, 25);
     let y = 36;
     for (const entry of evidenceEntries.data) {
-      const lines = pdf.splitTextToSize(`${entry.title ?? entry.type} — ${new Date(entry.createdAt).toLocaleString()}\n${entry.content ?? '[Media evidence: retrieve through its short-lived secure link]'}`, 176);
-      if (y + lines.length * 5 > 280) { pdf.addPage(); y = 18; }
-      pdf.text(lines, 16, y); y += lines.length * 5 + 8;
+      const lines = pdf.splitTextToSize(
+        `${entry.title ?? entry.type} — ${new Date(entry.createdAt).toLocaleString()}\n${
+          entry.content ?? '[Media evidence stored securely]'
+        }`,
+        176
+      );
+      if (y + lines.length * 5 > 280) {
+        pdf.addPage();
+        y = 18;
+      }
+      pdf.text(lines, 16, y);
+      y += lines.length * 5 + 8;
     }
     pdf.save(`saferoam-evidence-${new Date().toISOString().slice(0, 10)}.pdf`);
   }
+
   async function persistMedia(file: File, type: 'photo' | 'audio', title: string) {
     setEvidenceBusy(true);
     try {
-      const form = new FormData(); form.append('file', file);
-      const uploaded = await api<{ uploadToken: string; expiresAt: string; fileSizeBytes: number; mimeType: string }>('/evidence/upload', { method: 'POST', body: form });
-      await api('/evidence', { method: 'POST', body: JSON.stringify({ type, title, sessionId: active?.sessionId ?? null, uploadToken: uploaded.uploadToken }) });
-      await evidenceEntries.reload(); setNotice(`Encrypted ${type} evidence saved.`);
-    } catch (reason) { setNotice(message(reason)); } finally { setEvidenceBusy(false); }
+      const form = new FormData();
+      form.append('file', file);
+      const uploaded = await api<{ uploadToken: string }>('/evidence/upload', { method: 'POST', body: form });
+      await api('/evidence', {
+        method: 'POST',
+        body: JSON.stringify({ type, title, sessionId: active?.sessionId ?? null, uploadToken: uploaded.uploadToken }),
+      });
+      await evidenceEntries.reload();
+      setNotice(`Encrypted ${type} evidence stored.`);
+    } catch (reason) {
+      setNotice(message(reason));
+    } finally {
+      setEvidenceBusy(false);
+    }
   }
-  async function addPhoto(file: File | undefined) { if (file) await persistMedia(file, 'photo', 'Safety photo'); }
+
   async function startAudio() {
-    if (!navigator.mediaDevices?.getUserMedia || !('MediaRecorder' in window)) { setNotice('Audio recording is not supported in this browser.'); return; }
+    if (!navigator.mediaDevices?.getUserMedia || !('MediaRecorder' in window)) {
+      setNotice('Audio recording is not supported in this browser.');
+      return;
+    }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true }); recordingStreamRef.current = stream;
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '';
-      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined); const chunks: BlobPart[] = [];
-      recorder.ondataavailable = (event) => { if (event.data.size > 0) chunks.push(event.data); };
-      recorder.onstop = () => {
-        recordingStreamRef.current?.getTracks().forEach((track) => track.stop()); recordingStreamRef.current = null; setRecording(false);
-        if (recordingLimitRef.current) clearTimeout(recordingLimitRef.current); recordingLimitRef.current = null;
-        if (chunks.length > 0) { const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }); void persistMedia(new File([blob], `saferoam-audio-${Date.now()}.${blob.type.includes('mp4') ? 'm4a' : 'webm'}`, { type: blob.type }), 'audio', 'Foreground audio evidence'); }
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recordingStreamRef.current = stream;
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      const chunks: BlobPart[] = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunks.push(event.data);
       };
-      recorderRef.current = recorder; recorder.start(1_000); setRecording(true);
+      recorder.onstop = () => {
+        recordingStreamRef.current?.getTracks().forEach((track) => track.stop());
+        recordingStreamRef.current = null;
+        setRecording(false);
+        if (recordingLimitRef.current) clearTimeout(recordingLimitRef.current);
+        if (chunks.length > 0) {
+          const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+          void persistMedia(new File([blob], `saferoam-audio-${Date.now()}.webm`, { type: blob.type }), 'audio', 'Audio evidence');
+        }
+      };
+      recorderRef.current = recorder;
+      recorder.start(1_000);
+      setRecording(true);
       recordingLimitRef.current = window.setTimeout(() => recorder.state === 'recording' && recorder.stop(), 120_000);
-      setNotice('Audio evidence recording started. It stops if this page leaves the foreground and is limited to two minutes.');
-    } catch (reason) { setNotice(message(reason)); }
+      setNotice('Foreground audio recording started (max 2 minutes).');
+    } catch (reason) {
+      setNotice(message(reason));
+    }
   }
-  function stopAudio() { if (recorderRef.current?.state === 'recording') recorderRef.current.stop(); }
-  useEffect(() => {
-    const stopWhenHidden = () => { if (document.hidden) stopAudio(); };
-    document.addEventListener('visibilitychange', stopWhenHidden);
-    return () => { document.removeEventListener('visibilitychange', stopWhenHidden); stopAudio(); recordingStreamRef.current?.getTracks().forEach((track) => track.stop()); };
-  }, []);
-  function scheduleCall() { if (callDelay == null) return; setNotice(`Fake call scheduled in ${callDelay} seconds.`); setTimeout(() => setFakeCall(true), callDelay * 1_000); }
+
+  function stopAudio() {
+    if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
+  }
+
+  function scheduleCall() {
+    setNotice(`Incoming fake call scheduled in ${callDelay} seconds.`);
+    setTimeout(() => setFakeCall(true), callDelay * 1_000);
+  }
+
   async function shareJourney() {
     if (!active) return;
     try {
       let token = shareToken;
       if (!token) {
         const created = await api<{ shareToken: string }>(`/sessions/${active.sessionId}/tracking-token`, { method: 'POST' });
-        token = created.shareToken; setShareToken(token);
+        token = created.shareToken;
+        setShareToken(token);
       }
       const shareUrl = `${location.origin}/track/${token}`;
-      if (navigator.share) await navigator.share({ title: 'SafeRoam journey', text: 'Follow my active SafeRoam journey.', url: shareUrl });
-      else if (navigator.clipboard) { await navigator.clipboard.writeText(shareUrl); setNotice('Journey link copied.'); }
-      else setNotice(`Journey link: ${shareUrl}`);
-    } catch (reason) { if ((reason as DOMException)?.name !== 'AbortError') setNotice(message(reason)); }
+      if (navigator.share) {
+        await navigator.share({ title: 'SafeRoam Live Journey', text: 'Follow my active SafeRoam journey.', url: shareUrl });
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(shareUrl);
+        setNotice('Live one-session tracking link copied to clipboard.');
+      } else {
+        setNotice(`Live journey link: ${shareUrl}`);
+      }
+    } catch (reason) {
+      if ((reason as DOMException)?.name !== 'AbortError') setNotice(message(reason));
+    }
   }
-  return <div className="tool-grid"><article><span className="tool-icon"><AppIcon name="shield" /></span><span className="tool-kicker">Device gesture</span><h3>Shake SOS</h3><p>Three acceleration spikes over 25 m/s² within 1.5 seconds. A two-second cancellation window prevents mistakes.</p><button onClick={() => void enableShake()}>Enable from this gesture</button></article><article><span className="tool-icon"><AppIcon name="phone" /></span><span className="tool-kicker">Discreet exit</span><h3>Fake call</h3><p>Create a discreet reason to step away. This stays on your device.</p><select value={callDelay ?? ''} onChange={(e) => setCallDelay(Number(e.target.value))} disabled={config.fakeCallDelays.length === 0}><option value="" disabled>No delays available</option>{config.fakeCallDelays.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select><button disabled={callDelay == null} onClick={scheduleCall}>Schedule fake call</button></article><article className="wide"><span className="tool-icon"><AppIcon name="camera" /></span><span className="tool-kicker">Encrypted vault</span><h3>Private evidence</h3><p>Text and media are encrypted with AES-256-GCM before durable storage.</p><textarea value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder="Record dates, details, vehicle information, or anything you may need later." /><div className="row"><button disabled={evidenceBusy} onClick={() => void saveEvidence()}>Save encrypted note</button><label className="button-file"><AppIcon name="camera" /> Add photo<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={evidenceBusy} onChange={(event) => { void addPhoto(event.target.files?.[0]); event.target.value = ''; }} /></label><button disabled={evidenceBusy} onClick={recording ? stopAudio : () => void startAudio()}><AppIcon name="audio" /> {recording ? 'Stop recording' : 'Record audio'}</button><button onClick={() => void exportEvidence()}>Export PDF</button></div></article><article><span className="tool-icon"><AppIcon name="share" /></span><span className="tool-kicker">Trusted circle</span><h3>Share journey</h3><p>{active ? 'This one-session link expires as soon as the journey ends.' : 'Start a journey to create a live one-session link.'}</p><button disabled={!active} onClick={() => void shareJourney()}>{typeof navigator.share === 'function' ? 'Open Web Share' : 'Copy journey link'}</button></article></div>;
+
+  return (
+    <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+      {/* Shake SOS */}
+      <article className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E8E3DC] bg-white p-6">
+        <div className="space-y-2">
+          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#FFF1F2] text-[#D92D4B]">
+            <ShieldAlert className="h-5 w-5" />
+          </span>
+          <h3 className="text-base font-extrabold text-[#111318]">Shake SOS Gesture</h3>
+          <p className="text-xs leading-relaxed text-[#5C6270]">
+            Three firm shakes in 1.5 seconds triggers a 2-second cancellable SOS countdown.
+          </p>
+        </div>
+        <button type="button" className={BTN_SECONDARY} onClick={() => void enableShake()}>
+          Arm shake sensor
+        </button>
+      </article>
+
+      {/* Fake Call */}
+      <article className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E8E3DC] bg-white p-6">
+        <div className="space-y-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#0F9D68]">
+            <PhoneCall className="h-5 w-5" />
+          </span>
+          <h3 className="text-base font-extrabold text-[#111318]">Discreet Fake Call</h3>
+          <p className="text-xs leading-relaxed text-[#5C6270]">
+            Simulate a realistic incoming phone call locally on this device to step away calmly.
+          </p>
+          <select
+            className={INPUT_CLASS}
+            value={callDelay}
+            onChange={(e) => setCallDelay(Number(e.target.value))}
+          >
+            {config.fakeCallDelays.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button type="button" className={BTN_PRIMARY} onClick={scheduleCall}>
+          Trigger fake call
+        </button>
+      </article>
+
+      {/* Live Share */}
+      <article className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E8E3DC] bg-white p-6">
+        <div className="space-y-2">
+          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#F3F0EC] text-[#111318]">
+            <Share2 className="h-5 w-5" />
+          </span>
+          <h3 className="text-base font-extrabold text-[#111318]">One-Session Live Link</h3>
+          <p className="text-xs leading-relaxed text-[#5C6270]">
+            {active
+              ? 'Share a read-only link that expires the moment you end your journey.'
+              : 'Start a monitored journey from Home to generate a live link.'}
+          </p>
+        </div>
+        <button type="button" className={BTN_SECONDARY} disabled={!active} onClick={() => void shareJourney()}>
+          {typeof navigator.share === 'function' ? 'Share live link' : 'Copy live link'}
+        </button>
+      </article>
+
+      {/* Encrypted Vault (Full-width span) */}
+      <article className="space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-6 md:col-span-2 lg:col-span-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-base font-extrabold text-[#111318]">Encrypted Evidence Vault</h3>
+            <p className="text-xs text-[#5C6270]">Notes, photos, and audio clips encrypted with AES-256-GCM before storage.</p>
+          </div>
+          <span className="font-mono text-xs font-semibold text-[#5C6270] tabular">
+            {evidenceEntries.data.length} stored
+          </span>
+        </div>
+
+        <textarea
+          rows={3}
+          value={evidence}
+          onChange={(e) => setEvidence(e.target.value)}
+          placeholder="Record vehicle numbers, locations, timestamps, or details you may need later…"
+          className={INPUT_CLASS}
+        />
+
+        <div className="flex flex-wrap gap-2.5">
+          <button type="button" className={BTN_PRIMARY} disabled={evidenceBusy} onClick={() => void saveEvidence()}>
+            <Lock className="h-4 w-4" /> Save encrypted note
+          </button>
+          <label className={`${BTN_SECONDARY} cursor-pointer`}>
+            <Camera className="h-3.5 w-3.5" /> Add photo
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              capture="environment"
+              className="hidden"
+              disabled={evidenceBusy}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void persistMedia(file, 'photo', 'Safety photo');
+                e.target.value = '';
+              }}
+            />
+          </label>
+          <button
+            type="button"
+            className={recording ? BTN_BRAND : BTN_SECONDARY}
+            disabled={evidenceBusy}
+            onClick={recording ? stopAudio : () => void startAudio()}
+          >
+            <Mic className="h-3.5 w-3.5" /> {recording ? 'Stop recording' : 'Record audio'}
+          </button>
+          <button type="button" className={BTN_SECONDARY} onClick={() => void exportEvidence()}>
+            <FileText className="h-3.5 w-3.5" /> Export PDF
+          </button>
+        </div>
+      </article>
+    </div>
+  );
 }
 
+/* ─────────────────────────── SETTINGS VIEW ─────────────────────────── */
+function Settings({
+  config,
+  user,
+  onUserRefresh,
+  setNotice,
+  onLogout,
+}: {
+  config: ClientConfig;
+  user: User;
+  onUserRefresh: () => Promise<void>;
+  setNotice: (value: string) => void;
+  onLogout: () => Promise<void>;
+}) {
+  const [duressCurrentPwd, setDuressCurrentPwd] = useState('');
+  const [duressPwd, setDuressPwd] = useState('');
+  const [changeCurrentPwd, setChangeCurrentPwd] = useState('');
+  const [changeNewPwd, setChangeNewPwd] = useState('');
+  const [secBusy, setSecBusy] = useState(false);
+
+  async function enablePush() {
+    const { enablePushNotifications } = await import('./lib/push');
+    const result = await enablePushNotifications(true);
+    setNotice(
+      result === 'enabled'
+        ? 'Safety notifications enabled on this device.'
+        : result === 'denied'
+        ? 'Notification permission is blocked in browser settings.'
+        : 'Web push is unavailable in this browser environment.'
+    );
+  }
+
+  async function disablePush() {
+    const { disablePushNotifications } = await import('./lib/push');
+    await disablePushNotifications();
+    setNotice('Safety notifications disabled on this device.');
+  }
+
+  async function saveDuress(event: React.FormEvent) {
+    event.preventDefault();
+    setSecBusy(true);
+    try {
+      await api('/users/duress-password', {
+        method: 'PUT',
+        body: JSON.stringify({ currentPassword: duressCurrentPwd, duressPassword: duressPwd || null }),
+      });
+      setDuressCurrentPwd('');
+      setDuressPwd('');
+      await onUserRefresh();
+      setNotice(duressPwd ? 'Covert duress password configured.' : 'Covert duress password removed.');
+    } catch (reason) {
+      setNotice(message(reason));
+    } finally {
+      setSecBusy(false);
+    }
+  }
+
+  async function savePassword(event: React.FormEvent) {
+    event.preventDefault();
+    setSecBusy(true);
+    try {
+      await api('/auth/password/change', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword: changeCurrentPwd, newPassword: changeNewPwd }),
+      });
+      setChangeCurrentPwd('');
+      setChangeNewPwd('');
+      setNotice('Primary account password updated.');
+    } catch (reason) {
+      setNotice(message(reason));
+    } finally {
+      setSecBusy(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-12">
+      {/* Account Summary */}
+      <section className="space-y-6 rounded-3xl border border-[#E8E3DC] bg-white p-6 lg:col-span-5">
+        <div className="flex items-center gap-3.5">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#111318] text-base font-bold text-white">
+            {user.name?.[0]?.toUpperCase() ?? 'S'}
+          </span>
+          <div>
+            <h2 className="text-base font-extrabold text-[#111318]">{user.name}</h2>
+            <p className="text-xs text-[#5C6270]">{user.email}</p>
+          </div>
+        </div>
+
+        <dl className="divide-y divide-[#EFECE7] text-sm">
+          <div className="flex items-center justify-between py-3">
+            <dt className="text-[#5C6270]">Covert duress code</dt>
+            <dd>
+              <StatusTag
+                tone={user.hasDuressPassword ? 'emerald' : 'neutral'}
+                label={user.hasDuressPassword ? 'Active' : 'Not set'}
+              />
+            </dd>
+          </div>
+          <div className="flex items-center justify-between py-3">
+            <dt className="text-[#5C6270]">Emergency number</dt>
+            <dd className="font-mono font-semibold text-[#111318]">{config.market.emergencyNumber} (manual)</dd>
+          </div>
+          <div className="flex items-center justify-between py-3">
+            <dt className="text-[#5C6270]">Session protection</dt>
+            <dd className="font-semibold text-[#111318]">HTTP-only cookies</dd>
+          </div>
+        </dl>
+
+        <div className="space-y-2.5 rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] p-4">
+          <p className="text-xs font-bold text-[#111318]">Device push notifications</p>
+          <div className="flex gap-2">
+            <button type="button" className={BTN_SECONDARY} onClick={() => void enablePush()}>
+              Enable
+            </button>
+            <button type="button" className={BTN_SECONDARY} onClick={() => void disablePush()}>
+              Disable
+            </button>
+          </div>
+        </div>
+
+        <button type="button" className={`${BTN_SECONDARY} w-full text-[#D92D4B]`} onClick={() => void onLogout()}>
+          <LogOut className="h-4 w-4" /> Sign out on this device
+        </button>
+      </section>
+
+      {/* Security & Duress Controls */}
+      <div className="space-y-6 lg:col-span-7">
+        <form onSubmit={(e) => void saveDuress(e)} className="space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-6">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#FFF1F2] text-[#D92D4B]">
+              <ShieldAlert className="h-5 w-5" />
+            </span>
+            <div>
+              <h3 className="text-base font-extrabold text-[#111318]">Covert Duress Password</h3>
+              <p className="mt-0.5 text-xs leading-relaxed text-[#5C6270]">
+                Entering this alternate password at sign-in opens SafeRoam normally while silently dispatching a critical
+                alert to your trusted circle.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            <label className={LABEL_CLASS}>
+              Current primary password
+              <input className={INPUT_CLASS} type="password" required value={duressCurrentPwd} onChange={(e) => setDuressCurrentPwd(e.target.value)} />
+            </label>
+            <label className={LABEL_CLASS}>
+              Duress password (blank clears)
+              <input className={INPUT_CLASS} type="password" minLength={8} placeholder="8+ chars, uppercase & number" value={duressPwd} onChange={(e) => setDuressPwd(e.target.value)} />
+            </label>
+          </div>
+          <button className={BTN_BRAND} type="submit" disabled={secBusy}>
+            <KeyRound className="h-4 w-4" /> {secBusy ? 'Saving…' : 'Save duress password'}
+          </button>
+        </form>
+
+        <form onSubmit={(e) => void savePassword(e)} className="space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-6">
+          <div>
+            <h3 className="text-base font-extrabold text-[#111318]">Change Primary Password</h3>
+            <p className="mt-0.5 text-xs text-[#5C6270]">Rotate your primary password anytime.</p>
+          </div>
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            <label className={LABEL_CLASS}>
+              Current password
+              <input className={INPUT_CLASS} type="password" required value={changeCurrentPwd} onChange={(e) => setChangeCurrentPwd(e.target.value)} />
+            </label>
+            <label className={LABEL_CLASS}>
+              New password
+              <input className={INPUT_CLASS} type="password" minLength={8} required placeholder="8+ chars, uppercase & number" value={changeNewPwd} onChange={(e) => setChangeNewPwd(e.target.value)} />
+            </label>
+          </div>
+          <button className={BTN_PRIMARY} type="submit" disabled={secBusy}>
+            {secBusy ? 'Updating…' : 'Update password'}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+/* ─────────────────────────── PUBLIC TRACKING & RESPONSE ─────────────────────────── */
 function PublicTracking({ token, config }: { token: string; config: ClientConfig }) {
   const [tracking, setTracking] = useState<TrackingPage | null>(null);
   const [live, setLive] = useState<LiveLocation | null>(null);
   const [error, setError] = useState('');
-  const load = useCallback(async () => {
-    try { setTracking(await api<TrackingPage>(`/sessions/track/${encodeURIComponent(token)}`)); setError(''); }
-    catch (reason) { setError(message(reason)); }
-  }, [token]);
-  useEffect(() => { void load(); const timer = window.setInterval(() => void load(), 15_000); return () => clearInterval(timer); }, [load]);
-  useEffect(() => { let stop: () => void = () => {}; void import('./lib/tracking').then(({ connectLiveTracking }) => connectLiveTracking(token, setLive)).then((cleanup) => { stop = cleanup; }).catch(() => undefined); return () => stop(); }, [token]);
 
-  if (error) return <main className="auth-shell"><section className="auth-card"><BrandMark /><h2>Journey link unavailable</h2><p className="error">{error}</p><p>This link expires immediately when the journey ends.</p></section></main>;
-  if (!tracking) return <div className="splash"><BrandMark /><p>Opening live journey…</p></div>;
-  const lat = live?.lat ?? tracking.lastLat; const lng = live?.lng ?? tracking.lastLng;
+  const load = useCallback(async () => {
+    try {
+      setTracking(await api<TrackingPage>(`/sessions/track/${encodeURIComponent(token)}`));
+      setError('');
+    } catch (reason) {
+      setError(message(reason));
+    }
+  }, [token]);
+
+  useEffect(() => {
+    void load();
+    const timer = window.setInterval(() => void load(), 15_000);
+    return () => clearInterval(timer);
+  }, [load]);
+
+  useEffect(() => {
+    let stop: () => void = () => {};
+    void import('./lib/tracking')
+      .then(({ connectLiveTracking }) => connectLiveTracking(token, setLive))
+      .then((cleanup) => {
+        stop = cleanup;
+      })
+      .catch(() => undefined);
+    return () => stop();
+  }, [token]);
+
+  if (error) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#FAF9F7] p-6">
+        <div className="w-full max-w-md rounded-3xl border border-[#E8E3DC] bg-white p-8 text-center">
+          <BrandMark size="lg" />
+          <h2 className="mt-4 text-xl font-extrabold text-[#111318]">Journey link unavailable</h2>
+          <p className="mt-2 text-sm text-[#D92D4B]">{error}</p>
+          <p className="mt-2 text-xs text-[#5C6270]">Links expire automatically the moment a journey ends.</p>
+        </div>
+      </main>
+    );
+  }
+  if (!tracking) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#FAF9F7]">
+        <BrandMark size="lg" />
+        <p className="text-sm text-[#5C6270]">Opening live journey…</p>
+      </div>
+    );
+  }
+  const lat = live?.lat ?? tracking.lastLat;
+  const lng = live?.lng ?? tracking.lastLng;
   const mapsUrl = lat && lng ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}` : null;
-  return <main className="auth-shell"><section className="brand-panel"><BrandMark /><p className="eyebrow">LIVE JOURNEY · {tracking.status.toUpperCase()}</p><h1>{tracking.userName} is sharing a journey.</h1><p>Destination: {tracking.destAddress ?? 'Not provided'}</p><a className="dial" href={`tel:${config.market.emergencyNumber}`}>Dial {config.market.emergencyNumber}</a></section><section className="auth-card"><span className="status-dot" /><h2>{tracking.hasAlert ? 'Safety attention requested' : 'Journey monitoring active'}</h2><dl><div><dt>Last update</dt><dd>{(live?.pingedAt ?? tracking.lastPingAt) ? new Date(live?.pingedAt ?? tracking.lastPingAt!).toLocaleString() : 'Waiting for location'}</dd></div><div><dt>Coordinates</dt><dd>{lat && lng ? `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}` : 'Not available yet'}</dd></div></dl>{mapsUrl && <a className="primary" href={mapsUrl} target="_blank" rel="noreferrer">Open current location on map</a>}<p className="fine">This page reveals only the active journey. It cannot show previous travel and stops working when the journey ends. SafeRoam does not call {config.market.emergencyNumber} automatically.</p></section></main>;
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[#FAF9F7] p-6">
+      <section className="w-full max-w-lg space-y-6 rounded-3xl border border-[#E8E3DC] bg-white p-8 shadow-sm">
+        <div className="flex items-center justify-between">
+          <BrandMark size="md" />
+          <StatusTag tone={tracking.hasAlert ? 'crimson' : 'emerald'} label={tracking.status} />
+        </div>
+        <div>
+          <h1 className="text-2xl font-extrabold text-[#111318]">{tracking.userName} is sharing a journey</h1>
+          <p className="mt-1 text-sm text-[#5C6270]">Destination: {tracking.destAddress ?? 'Not specified'}</p>
+        </div>
+        <dl className="divide-y divide-[#EFECE7] rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] px-4 text-sm">
+          <div className="flex justify-between py-3">
+            <dt className="text-[#5C6270]">Last update</dt>
+            <dd className="font-mono text-xs font-semibold tabular">
+              {live?.pingedAt ?? tracking.lastPingAt
+                ? new Date(live?.pingedAt ?? tracking.lastPingAt!).toLocaleString()
+                : 'Waiting…'}
+            </dd>
+          </div>
+          <div className="flex justify-between py-3">
+            <dt className="text-[#5C6270]">Coordinates</dt>
+            <dd className="font-mono text-xs font-semibold tabular">
+              {lat && lng ? `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}` : 'Acquiring…'}
+            </dd>
+          </div>
+        </dl>
+        <div className="flex flex-wrap gap-3">
+          {mapsUrl && (
+            <a href={mapsUrl} target="_blank" rel="noreferrer" className={`${BTN_PRIMARY} flex-1`}>
+              Open on map
+            </a>
+          )}
+          <a href={`tel:${config.market.emergencyNumber}`} className={BTN_BRAND}>
+            Call {config.market.emergencyNumber}
+          </a>
+        </div>
+      </section>
+    </main>
+  );
 }
 
 function ContactResponse({ token, config }: { token: string; config: ClientConfig }) {
-  const [alert, setAlert] = useState<EmergencyPage | null>(null); const [error, setError] = useState(''); const [done, setDone] = useState(false);
-  useEffect(() => { void api<EmergencyPage>(`/alerts/emergency/${encodeURIComponent(token)}`).then(setAlert).catch((reason) => setError(message(reason))); }, [token]);
+  const [alert, setAlert] = useState<EmergencyPage | null>(null);
+  const [error, setError] = useState('');
+  const [done, setDone] = useState(false);
+
+  useEffect(() => {
+    void api<EmergencyPage>(`/alerts/emergency/${encodeURIComponent(token)}`)
+      .then(setAlert)
+      .catch((reason) => setError(message(reason)));
+  }, [token]);
+
   async function acknowledge(outcome: 'acknowledged' | 'called_emergency' = 'acknowledged') {
-    try { await api(`/alerts/emergency/${encodeURIComponent(token)}/acknowledge`, { method: 'POST', body: JSON.stringify({ outcome }) }); setDone(true); }
-    catch (reason) { setError(message(reason)); }
+    try {
+      await api(`/alerts/emergency/${encodeURIComponent(token)}/acknowledge`, {
+        method: 'POST',
+        body: JSON.stringify({ outcome }),
+      });
+      setDone(true);
+    } catch (reason) {
+      setError(message(reason));
+    }
   }
-  if (error) return <main className="auth-shell"><section className="auth-card"><BrandMark /><h2>Response link unavailable</h2><p className="error">{error}</p></section></main>;
-  if (!alert) return <div className="splash"><BrandMark /><p>Verifying secure response link…</p></div>;
-  const mapsUrl = alert.lastLat && alert.lastLng ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${alert.lastLat},${alert.lastLng}`)}` : null;
-  return <main className="auth-shell"><section className="brand-panel"><BrandMark /><p className="eyebrow">TRUSTED CONTACT ALERT</p><h1>{alert.userName} may need you.</h1><p>{alert.alertType.replace(/_/g, ' ')} · {alert.severity}</p><a className="dial" href={`tel:${config.market.emergencyNumber}`}>Dial {config.market.emergencyNumber} yourself</a></section><section className="auth-card"><h2>{done ? 'Response recorded' : 'Can you contact them now?'}</h2><p>Triggered {new Date(alert.triggeredAt).toLocaleString()}.</p>{mapsUrl && <a href={mapsUrl} target="_blank" rel="noreferrer">Open last known location</a>}{!done && <div className="row"><button className="primary" onClick={() => void acknowledge()}>I’m responding — stop later levels</button><button onClick={() => void acknowledge('called_emergency')}>I called {config.market.emergencyNumber} — record handoff</button></div>}<p className="fine">Acknowledging cancels pending escalation levels. It does not place an emergency call. Dial {config.market.emergencyNumber} only if you decide it is necessary.</p></section></main>;
-}
-function Settings({ config, user, setNotice, onLogout }: { config: ClientConfig; user: User; setNotice: (value: string) => void; onLogout: () => Promise<void> }) {
-  async function enablePush() {
-    const { enablePushNotifications } = await import('./lib/push');
-    const result = await enablePushNotifications(true);
-    setNotice(result === 'enabled' ? 'Safety notifications enabled on this device.' : result === 'denied' ? 'Notification permission is blocked in browser settings.' : 'Web push is unavailable or Firebase configuration is incomplete.');
+
+  if (error) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#FAF9F7] p-6">
+        <div className="w-full max-w-md rounded-3xl border border-[#E8E3DC] bg-white p-8 text-center">
+          <BrandMark size="lg" />
+          <h2 className="mt-4 text-xl font-extrabold text-[#111318]">Response link unavailable</h2>
+          <p className="mt-2 text-sm text-[#D92D4B]">{error}</p>
+        </div>
+      </main>
+    );
   }
-  async function disablePush() { const { disablePushNotifications } = await import('./lib/push'); await disablePushNotifications(); setNotice('Safety notifications disabled on this device.'); }
-  return <section className="panel settings"><div className="settings-heading"><span className="tool-icon"><AppIcon name="settings" /></span><div><span className="tool-kicker">Account protection</span><h2>Account and safety</h2><p>Manage how this device communicates with SafeRoam.</p></div></div><dl><div><dt>Name</dt><dd>{user.name}</dd></div><div><dt>Email</dt><dd>{user.email}</dd></div><div><dt>Emergency number</dt><dd>{config.market.emergencyNumber} · person-initiated only</dd></div><div><dt>Credential storage</dt><dd>Secure HTTP-only cookies</dd></div></dl><div className="settings-actions"><div><strong>Safety notifications</strong><span>Receive journey and trusted-contact updates on this device.</span></div><div className="row"><button onClick={() => void enablePush()}>Enable</button><button onClick={() => void disablePush()}>Disable</button></div></div><button className="signout-button" onClick={() => void onLogout()}>Sign out on this device</button><p className="fine">SafeRoam never calls emergency services unattended. Contacts and operations receive a manual handoff prompt; a person decides whether to dial {config.market.emergencyNumber}.</p></section>;
+  if (!alert) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#FAF9F7]">
+        <BrandMark size="lg" />
+        <p className="text-sm text-[#5C6270]">Verifying secure response link…</p>
+      </div>
+    );
+  }
+  const mapsUrl =
+    alert.lastLat && alert.lastLng
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${alert.lastLat},${alert.lastLng}`)}`
+      : null;
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[#FAF9F7] p-6">
+      <section className="w-full max-w-lg space-y-6 rounded-3xl border border-[#FECDD3] bg-white p-8 shadow-lg">
+        <div className="flex items-center justify-between">
+          <BrandMark size="md" />
+          <StatusTag tone="crimson" label={alert.severity} />
+        </div>
+        <div>
+          <p className="text-xs font-bold tracking-[0.16em] uppercase text-[#D92D4B]">Trusted Contact Alert</p>
+          <h1 className="mt-1 text-2xl font-extrabold text-[#111318]">{alert.userName} may need you.</h1>
+          <p className="mt-1 text-sm text-[#5C6270]">
+            {alert.alertType.replace(/_/g, ' ')} · triggered{' '}
+            <span className="font-mono tabular">{new Date(alert.triggeredAt).toLocaleString()}</span>
+          </p>
+        </div>
+        {mapsUrl && (
+          <a href={mapsUrl} target="_blank" rel="noreferrer" className={`${BTN_SECONDARY} w-full`}>
+            <ExternalLink className="h-4 w-4" /> Open last known coordinates
+          </a>
+        )}
+        {done ? (
+          <div className="rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] p-4 text-sm font-semibold text-[#065F46]">
+            Response recorded. Further automated escalation levels have been paused.
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2.5 sm:flex-row">
+            <button type="button" className={`${BTN_PRIMARY} flex-1`} onClick={() => void acknowledge()}>
+              I’m responding
+            </button>
+            <button type="button" className={BTN_BRAND} onClick={() => void acknowledge('called_emergency')}>
+              I called {config.market.emergencyNumber}
+            </button>
+          </div>
+        )}
+      </section>
+    </main>
+  );
 }

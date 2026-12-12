@@ -1,5 +1,6 @@
-const configuredApiBase = import.meta.env.VITE_API_URL;
-if (!configuredApiBase) throw new Error('VITE_API_URL is not configured for this environment.');
+const rawApiBase = import.meta.env.VITE_API_URL;
+const configuredApiBase =
+  !rawApiBase || rawApiBase.includes('api.saferoam.app') ? '/api' : rawApiBase;
 const API_BASE = configuredApiBase.replace(/\/$/, '');
 let csrfToken: string | null = null;
 let refreshing: Promise<boolean> | null = null;

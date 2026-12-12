@@ -1,57 +1,64 @@
 <main class="login-wrapper">
   <div class="login-shell">
     <section class="login-story" aria-label="SafeRoam operations console">
-      <div class="story-top">
-        <div class="story-brand">
-          <span class="brand-mark"><img src="/saferoam-logo.svg" alt="" /></span>
-          <span>SafeRoam</span>
+      <img
+        src="/twilight-sanctuary.jpg"
+        alt="SafeRoam twilight city corridor"
+        class="story-photo"
+        referrerpolicy="no-referrer"
+      />
+      <div class="story-scrim" aria-hidden="true"></div>
+
+      <div class="story-inner">
+        <div class="story-top">
+          <div class="story-brand">
+            <span class="brand-mark"><img src="/saferoam-logo.svg" alt="" /></span>
+            <span>SafeRoam</span>
+          </div>
+          <span class="region-meta">India Operations · 112 Handoff</span>
         </div>
-        <span class="region-badge"><span></span> India safety operations</span>
-      </div>
 
-      <div class="story-content">
-        <p class="story-kicker">One operating picture</p>
-        <h1>Coordinate every safety response with clarity.</h1>
-        <p class="story-lead">
-          Monitor active journeys, triage distress signals, and keep every operator action accountable from one secure workspace.
-        </p>
+        <div class="story-content">
+          <p class="story-kicker">Operations command</p>
+          <h1>Coordinate every safety response with calm clarity.</h1>
+          <p class="story-lead">
+            Monitor active journeys, triage distress signals, and keep every administrative action auditable from one unified workspace.
+          </p>
 
-        <div class="story-points">
-          <div class="story-point">
-            <span class="point-icon"><sr-icon name="bolt" /></span>
-            <div><strong>Live incident visibility</strong><small>Prioritised alerts and escalation context.</small></div>
-          </div>
-          <div class="story-point">
-            <span class="point-icon"><sr-icon name="phone" /></span>
-            <div><strong>Human-led emergency handoff</strong><small>Trusted contacts and explicit 112 actions.</small></div>
-          </div>
-          <div class="story-point">
-            <span class="point-icon"><sr-icon name="history" /></span>
-            <div><strong>Auditable by default</strong><small>Administrative actions remain traceable.</small></div>
+          <div class="story-metrics">
+            <div class="story-metric">
+              <strong>Live triage</strong>
+              <span>Prioritised distress &amp; escalation context</span>
+            </div>
+            <div class="story-metric">
+              <strong>Human-led</strong>
+              <span>Trusted contacts &amp; explicit 112 dispatch</span>
+            </div>
+            <div class="story-metric">
+              <strong>Audited</strong>
+              <span>Traceable operator governance logs</span>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="story-footnote">
-        <sr-icon name="lock" />
-        Restricted operations environment
+        <div class="story-footnote">
+          <sr-icon name="lock" [size]="15" />
+          <span>Restricted operations environment</span>
+        </div>
       </div>
     </section>
 
     <section class="login-panel">
       <div class="mobile-brand">
         <span class="brand-mark"><img src="/saferoam-logo.svg" alt="" /></span>
-        <div><strong>SafeRoam</strong><small>Operations console</small></div>
+        <div><strong>SafeRoam</strong><small>Operations Console</small></div>
       </div>
 
       <div class="login-card">
         <header class="form-heading">
-          <span class="form-icon"><sr-icon [name]="isForgotPasswordMode() ? 'key' : 'user'" /></span>
-          <div>
-            <p class="form-kicker">Administrator access</p>
-            <h2>{{ isForgotPasswordMode() ? 'Recover access' : 'Welcome back' }}</h2>
-            <p>{{ isForgotPasswordMode() ? 'We will send recovery instructions to your registered address.' : 'Sign in to continue to the operations workspace.' }}</p>
-          </div>
+          <p class="form-kicker">Administrator access</p>
+          <h2>{{ isForgotPasswordMode() ? 'Recover access' : 'Sign in to console' }}</h2>
+          <p>{{ isForgotPasswordMode() ? 'Enter your work email and we will send recovery instructions.' : 'Use your SafeRoam operator credentials to continue.' }}</p>
         </header>
 
         @if (!isForgotPasswordMode()) {
@@ -59,7 +66,7 @@
             <div class="form-group">
               <label for="loginEmailInput" class="form-label">Work email</label>
               <div class="input-shell">
-                <sr-icon name="envelope" class="input-leading" [size]="18" />
+                <sr-icon name="envelope" class="input-leading" [size]="17" />
                 <input id="loginEmailInput" type="email" formControlName="email"
                        placeholder="admin@saferoam.com" autocomplete="username"
                        class="sr-input login-input"
@@ -67,7 +74,7 @@
               </div>
               @if (loginForm.get('email')?.invalid && loginForm.get('email')?.touched) {
                 <small class="validation-error">
-                  <sr-icon name="exclamation-circle" [size]="16" />
+                  <sr-icon name="exclamation-circle" [size]="15" />
                   @if (loginForm.get('email')?.errors?.['required']) { Work email is required. }
                   @else if (loginForm.get('email')?.errors?.['email']) { Enter a valid email address. }
                 </small>
@@ -80,18 +87,18 @@
                 <a href="#" (click)="toggleMode(); $event.preventDefault()" class="text-link">Forgot password?</a>
               </div>
               <div class="input-shell">
-                <sr-icon name="lock" class="input-leading" [size]="18" />
+                <sr-icon name="lock" class="input-leading" [size]="17" />
                 <input id="loginPasswordInput" [type]="showPassword() ? 'text' : 'password'"
                        formControlName="password" placeholder="Enter your password"
                        autocomplete="current-password" class="sr-input login-input password-input"
                        [class.sr-input-invalid]="loginForm.get('password')?.invalid && loginForm.get('password')?.touched" />
                 <button type="button" class="password-toggle" (click)="showPassword.update(value => !value)"
                         [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'">
-                  <sr-icon [name]="showPassword() ? 'eye-slash' : 'eye'" [size]="18" />
+                  <sr-icon [name]="showPassword() ? 'eye-slash' : 'eye'" [size]="17" />
                 </button>
               </div>
               @if (loginForm.get('password')?.invalid && loginForm.get('password')?.touched) {
-                <small class="validation-error"><sr-icon name="exclamation-circle" [size]="16" /> Password is required.</small>
+                <small class="validation-error"><sr-icon name="exclamation-circle" [size]="15" /> Password is required.</small>
               }
             </div>
 
@@ -114,14 +121,14 @@
             <div class="form-group">
               <label for="recoveryEmailInput" class="form-label">Registered work email</label>
               <div class="input-shell">
-                <sr-icon name="envelope" class="input-leading" [size]="18" />
+                <sr-icon name="envelope" class="input-leading" [size]="17" />
                 <input id="recoveryEmailInput" type="email" formControlName="email"
                        placeholder="admin@saferoam.com" autocomplete="email"
                        class="sr-input login-input"
                        [class.sr-input-invalid]="forgotPasswordForm.get('email')?.invalid && forgotPasswordForm.get('email')?.touched" />
               </div>
               @if (forgotPasswordForm.get('email')?.invalid && forgotPasswordForm.get('email')?.touched) {
-                <small class="validation-error"><sr-icon name="exclamation-circle" [size]="16" /> Enter a valid registered email.</small>
+                <small class="validation-error"><sr-icon name="exclamation-circle" [size]="15" /> Enter a valid registered email.</small>
               }
             </div>
 
@@ -141,8 +148,8 @@
         }
 
         <footer class="security-note">
-          <span class="security-icon"><sr-icon name="lock" /></span>
-          <p><strong>Protected access</strong><span>Sign-in attempts and operator actions are securely audited.</span></p>
+          <sr-icon name="lock" [size]="15" class="security-icon" />
+          <span>All operator sessions and administrative actions are securely audited.</span>
         </footer>
       </div>
     </section>

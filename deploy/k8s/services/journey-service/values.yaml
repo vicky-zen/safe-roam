@@ -1,0 +1,48 @@
+serviceName: journey-service
+domain: safety
+image:
+  repository: ghcr.io/saferoam/journey-service
+  tag: "1.0.0"
+service:
+  port: 4002
+  targetPort: 4002
+  grpcPort: 50052
+resources:
+  requests:
+    cpu: 200m
+    memory: 256Mi
+  limits:
+    cpu: 1000m
+    memory: 768Mi
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 25
+  targetCPUUtilizationPercentage: 65
+migrations:
+  enabled: true
+  command: ["node", "dist/migrate.js"]
+networkPolicy:
+  enabled: true
+  allowedIngressNamespaces:
+    - saferoam-edge
+    - saferoam-safety
+  allowDatabaseEgress: true
+  allowRedisEgress: true
+  allowKafkaEgress: true
+  allowExternalHttpsEgress: true
+externalSecrets:
+  enabled: true
+  remoteKeys:
+    - secretKey: DATABASE_URL
+      remoteKey: saferoam/journey/db
+      property: url
+    - secretKey: DATA_ENCRYPTION_KEY_BASE64
+      remoteKey: saferoam/journey/encryption
+      property: master_key_base64
+    - secretKey: REDIS_URL
+      remoteKey: saferoam/shared/redis
+      property: url
+    - secretKey: KAFKA_BROKERS
+      remoteKey: saferoam/shared/kafka
+      property: brokers

@@ -1,0 +1,67 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: saferoam-edge-gateway
+  namespace: saferoam-edge
+spec:
+  gatewayClassName: envoy-gateway
+  listeners:
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: api.saferoam.app
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: saferoam-api-tls
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: saferoam-api-route
+  namespace: saferoam-edge
+spec:
+  parentRefs:
+    - name: saferoam-edge-gateway
+  hostnames:
+    - api.saferoam.app
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/v1
+        - path:
+            type: PathPrefix
+            value: /api
+      backendRefs:
+        - name: api-gateway
+          port: 4000
+          weight: 100
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/socket.io
+      backendRefs:
+        - name: journey-service
+          namespace: saferoam-safety
+          port: 4002
+          weight: 100
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: allow-edge-to-journey-ws
+  namespace: saferoam-safety
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: saferoam-edge
+  to:
+    - group: ""
+      kind: Service
+      name: journey-service

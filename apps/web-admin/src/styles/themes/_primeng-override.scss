@@ -462,19 +462,19 @@
     }
 
     &.p-toast-message-info {
-      border-left: 4px solid var(--color-info) !important;
+      border-color: var(--color-info-border) !important;
       .p-toast-message-icon { color: var(--color-info) !important; }
     }
     &.p-toast-message-success {
-      border-left: 4px solid var(--color-success) !important;
+      border-color: var(--color-success-border) !important;
       .p-toast-message-icon { color: var(--color-success) !important; }
     }
     &.p-toast-message-warn {
-      border-left: 4px solid var(--color-warning) !important;
+      border-color: var(--color-warning-border) !important;
       .p-toast-message-icon { color: var(--color-warning) !important; }
     }
     &.p-toast-message-error {
-      border-left: 4px solid var(--color-danger) !important;
+      border-color: var(--color-danger-border) !important;
       .p-toast-message-icon { color: var(--color-danger) !important; }
     }
   }
@@ -518,7 +518,7 @@
       &.p-highlight .p-tabview-nav-link {
         color: var(--text-color) !important;
         font-weight: 600 !important;
-        border-bottom-color: var(--color-success) !important;
+        border-bottom-color: var(--primary-color) !important;
       }
     }
   }
@@ -556,14 +556,13 @@
 ::selection {
   background: var(--primary-color) !important;
   color: var(--primary-color-text) !important;
-  opacity: 0.3 !important;
 }
 
 /* 13. Select / Dropdown & Overlay Panel Overrides */
 .p-select, .p-dropdown {
   background-color: var(--surface-card) !important;
   border: 1px solid var(--surface-border) !important;
-  border-radius: var(--border-radius-input) !important; /* 14px */
+  border-radius: var(--border-radius-input) !important;
   transition: var(--transition-fast) !important;
   font-family: var(--font-body) !important;
   height: auto !important;
@@ -578,7 +577,7 @@
 
   &.p-focus, &:focus-within {
     border-color: var(--primary-color) !important;
-    box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.2) !important;
+    box-shadow: 0 0 0 3px var(--primary-color-bg) !important;
   }
 
   .p-select-label, .p-dropdown-label {
@@ -595,9 +594,9 @@
 }
 
 .p-select-panel, .p-dropdown-panel {
-  background-color: var(--surface-overlay) !important;
+  background-color: var(--surface-card) !important;
   border: 1px solid var(--surface-border) !important;
-  border-radius: var(--border-radius-lg) !important; /* 12px */
+  border-radius: var(--border-radius-lg) !important;
   box-shadow: var(--shadow-lg) !important;
   padding: var(--spacing-xs) !important;
   font-family: var(--font-body) !important;
@@ -613,7 +612,7 @@
   }
 
   .p-select-option, .p-dropdown-item {
-    border-radius: var(--border-radius-sm) !important; /* 6px */
+    border-radius: var(--border-radius-sm) !important;
     padding: 0.5rem 0.75rem !important;
     font-size: 13.5px !important;
     font-family: var(--font-body) !important;
@@ -628,12 +627,12 @@
     }
 
     &.p-highlight, &.p-select-option-selected, &.p-dropdown-item-selected {
-      background-color: rgba(99, 102, 241, 0.12) !important; /* 12% opacity primary */
+      background-color: var(--primary-color-bg) !important;
       color: var(--primary-color) !important;
       font-weight: 600 !important;
-      
+
       &:hover {
-        background-color: rgba(99, 102, 241, 0.18) !important;
+        background-color: var(--primary-color-bg) !important;
       }
     }
   }

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: saferoam-service
+description: Reusable cloud-agnostic Helm chart for SafeRoam independently deployable microservices (DOMA)
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

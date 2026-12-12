@@ -1,0 +1,21 @@
+replicaCount: 2
+image:
+  tag: "staging-latest"
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 8
+  targetCPUUtilizationPercentage: 65
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+resources:
+  requests:
+    cpu: 350m
+    memory: 768Mi
+  limits:
+    cpu: 1000m
+    memory: 1536Mi
+env:
+  SPRING_PROFILES_ACTIVE: "staging"
+  LOGGING_LEVEL_COM_SAFEROAM: "INFO"

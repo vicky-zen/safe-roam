@@ -1,0 +1,90 @@
+syntax = "proto3";
+
+package saferoam.internal.v1;
+
+option java_multiple_files = true;
+option java_package = "com.saferoam.contracts.v1";
+
+// Synchronous internal mTLS contracts between SafeRoam DOMA domain services.
+
+service IdentityInternalService {
+  rpc VerifySession (VerifySessionRequest) returns (VerifySessionResponse);
+  rpc ListActiveTrustedContacts (UserIdRequest) returns (TrustedContactListResponse);
+}
+
+service JourneyInternalService {
+  rpc GetActiveSessionContext (SessionIdRequest) returns (SessionContextResponse);
+  rpc ListActiveSessions (EmptyRequest) returns (SessionContextListResponse);
+}
+
+service AlertingInternalService {
+  rpc TriggerAlert (TriggerAlertRequest) returns (TriggerAlertResponse);
+}
+
+message EmptyRequest {}
+
+message UserIdRequest {
+  string user_id = 1;
+}
+
+message SessionIdRequest {
+  string session_id = 1;
+}
+
+message VerifySessionRequest {
+  string access_token = 1;
+}
+
+message VerifySessionResponse {
+  bool valid = 1;
+  string user_id = 2;
+  string email = 3;
+  string name = 4;
+  bool is_admin = 5;
+  bool is_duress = 6;
+}
+
+message TrustedContact {
+  string id = 1;
+  string contact_name = 2;
+  string contact_phone = 3;
+  string contact_email = 4;
+  string fcm_token = 5;
+  int32 priority_level = 6;
+}
+
+message TrustedContactListResponse {
+  repeated TrustedContact contacts = 1;
+}
+
+message SessionContextResponse {
+  string session_id = 1;
+  string user_id = 2;
+  string client_platform = 3;
+  int64 expected_end_at_epoch_s = 4;
+  int64 last_ping_at_epoch_s = 5;
+  bool is_snoozed = 6;
+  bool is_at_known_stop = 7;
+  double last_lat = 8;
+  double last_lng = 9;
+}
+
+message SessionContextListResponse {
+  repeated SessionContextResponse sessions = 1;
+}
+
+message TriggerAlertRequest {
+  string idempotency_key = 1;
+  string user_id = 2;
+  string session_id = 3;
+  string alert_type = 4;
+  string severity = 5;
+  int32 severity_score = 6;
+  double last_lat = 7;
+  double last_lng = 8;
+}
+
+message TriggerAlertResponse {
+  string alert_id = 1;
+  bool deduplicated = 2;
+}

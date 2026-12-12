@@ -1,0 +1,49 @@
+serviceName: evidence-service
+domain: core
+image:
+  repository: ghcr.io/saferoam/evidence-service
+  tag: "1.0.0"
+service:
+  port: 4005
+  targetPort: 4005
+resources:
+  requests:
+    cpu: 150m
+    memory: 256Mi
+  limits:
+    cpu: 750m
+    memory: 768Mi
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 8
+migrations:
+  enabled: true
+  command: ["node", "dist/migrate.js"]
+networkPolicy:
+  enabled: true
+  allowedIngressNamespaces:
+    - saferoam-edge
+    - saferoam-ops
+  allowDatabaseEgress: true
+  allowRedisEgress: true
+  allowKafkaEgress: true
+  allowExternalHttpsEgress: true
+externalSecrets:
+  enabled: true
+  remoteKeys:
+    - secretKey: DATABASE_URL
+      remoteKey: saferoam/evidence/db
+      property: url
+    - secretKey: DATA_ENCRYPTION_KEY_BASE64
+      remoteKey: saferoam/evidence/encryption
+      property: master_key_base64
+    - secretKey: S3_BUCKET_NAME
+      remoteKey: saferoam/evidence/s3
+      property: bucket
+    - secretKey: AWS_ACCESS_KEY_ID
+      remoteKey: saferoam/evidence/s3
+      property: access_key_id
+    - secretKey: AWS_SECRET_ACCESS_KEY
+      remoteKey: saferoam/evidence/s3
+      property: secret_access_key

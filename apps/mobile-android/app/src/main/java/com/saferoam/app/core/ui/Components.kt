@@ -176,9 +176,9 @@ fun AppButton(
     type: AppButtonType = AppButtonType.Primary,
     icon: ImageVector? = null
 ) {
-    val radius = LocalAppRadius.current.XL
+    val radius = LocalAppRadius.current.Medium
     val spacing = LocalAppSpacing.current
-    
+
     val content = @Composable {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -187,7 +187,7 @@ fun AppButton(
             if (loading) {
                 CircularProgressIndicator(
                     color = if (type == AppButtonType.Primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(18.dp),
                     strokeWidth = 2.dp
                 )
             } else {
@@ -201,7 +201,9 @@ fun AppButton(
                 }
                 Text(
                     text = text,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -214,6 +216,7 @@ fun AppButton(
                 modifier = modifier.heightIn(min = 52.dp),
                 enabled = enabled && !loading,
                 shape = RoundedCornerShape(radius),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
@@ -227,9 +230,10 @@ fun AppButton(
                 modifier = modifier.heightIn(min = 52.dp),
                 enabled = enabled && !loading,
                 shape = RoundedCornerShape(radius),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    contentColor = MaterialTheme.colorScheme.onSurface
                 ),
                 content = { content() }
             )
@@ -241,13 +245,17 @@ fun AppButton(
                 enabled = enabled && !loading,
                 shape = RoundedCornerShape(radius),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ),
                 content = { content() }
             )
         }
         AppButtonType.Text -> {
             TextButton(
                 onClick = onClick,
-                modifier = modifier,
+                modifier = modifier.heightIn(min = 44.dp),
                 enabled = enabled && !loading,
                 colors = ButtonDefaults.textButtonColors(
                     contentColor = MaterialTheme.colorScheme.primary
@@ -259,25 +267,27 @@ fun AppButton(
 }
 
 /**
- * AppCard displays content within a standard corner-radius outline/elevation block.
+ * AppCard displays content within a single-elevation crisp hairline-bordered surface.
  */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
-    elevation: Dp = LocalAppElevation.current.Level1,
+    elevation: Dp = LocalAppElevation.current.Level0,
     onClick: (() -> Unit)? = null,
     border: BorderStroke? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val radius = LocalAppRadius.current.Large
     val outlineBorder = border ?: BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-    
+
     val cardModifier = if (onClick != null) {
-        modifier.clickable(onClick = onClick)
+        modifier
+            .clip(RoundedCornerShape(radius))
+            .clickable(onClick = onClick)
     } else {
         modifier
     }
-    
+
     Card(
         modifier = cardModifier,
         shape = RoundedCornerShape(radius),
@@ -291,7 +301,7 @@ fun AppCard(
 }
 
 /**
- * AppTextField standardizes forms inputs.
+ * AppTextField standardizes form inputs with clean surface fills and crisp labels.
  */
 @Composable
 fun AppTextField(
@@ -315,16 +325,24 @@ fun AppTextField(
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge.copy(
-                color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
             ),
-            modifier = Modifier.padding(bottom = spacing.Space4)
+            modifier = Modifier.padding(bottom = spacing.Space8)
         )
-        
+
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
             modifier = Modifier.fillMaxWidth(),
-            placeholder = placeholder?.let { { Text(text = it) } },
+            placeholder = placeholder?.let {
+                {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                    )
+                }
+            },
             leadingIcon = leadingIcon,
             trailingIcon = trailingIcon,
             isError = error != null,
@@ -334,18 +352,21 @@ fun AppTextField(
             singleLine = singleLine,
             shape = RoundedCornerShape(radius),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = MaterialTheme.colorScheme.onBackground,
-                unfocusedTextColor = MaterialTheme.colorScheme.onBackground,
+                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                 focusedBorderColor = MaterialTheme.colorScheme.primary,
                 unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                errorBorderColor = MaterialTheme.colorScheme.error
+                errorBorderColor = MaterialTheme.colorScheme.error,
+                cursorColor = MaterialTheme.colorScheme.primary
             )
         )
 
         if (error != null) {
             Text(
                 text = error,
-                style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.error),
+                style = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.error),
                 modifier = Modifier.padding(top = spacing.Space4, start = spacing.Space4)
             )
         }
@@ -366,30 +387,30 @@ fun AppDialog(
     onDismiss: (() -> Unit)? = null,
     icon: ImageVector? = null
 ) {
-    val radius = LocalAppRadius.current.Large
-    
+    val radius = LocalAppRadius.current.XLarge
+
     AlertDialog(
         onDismissRequest = onDismissRequest,
         icon = icon?.let { { Icon(imageVector = it, contentDescription = null, tint = MaterialTheme.colorScheme.primary) } },
         title = {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onBackground
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface
             )
         },
         text = {
             Text(
                 text = message,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
         confirmButton = {
             TextButton(onClick = onConfirm) {
                 Text(
                     text = confirmButtonText,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
@@ -399,7 +420,7 @@ fun AppDialog(
                 TextButton(onClick = onDismiss ?: onDismissRequest) {
                     Text(
                         text = text,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -425,8 +446,8 @@ fun AppBottomSheet(
         modifier = modifier,
         sheetState = sheetState,
         shape = RoundedCornerShape(
-            topStart = LocalAppRadius.current.Large,
-            topEnd = LocalAppRadius.current.Large
+            topStart = LocalAppRadius.current.XXLarge,
+            topEnd = LocalAppRadius.current.XXLarge
         ),
         containerColor = MaterialTheme.colorScheme.surface,
         dragHandle = { BottomSheetDefaults.DragHandle() },
@@ -435,7 +456,7 @@ fun AppBottomSheet(
 }
 
 /**
- * AppListItem displays rows.
+ * AppListItem displays clean tap rows with generous touch height.
  */
 @Composable
 fun AppListItem(
@@ -448,10 +469,11 @@ fun AppListItem(
 ) {
     val spacing = LocalAppSpacing.current
     val clickModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
-    
+
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .heightIn(min = 56.dp)
             .then(clickModifier)
             .padding(horizontal = spacing.Space16, vertical = spacing.Space12),
         verticalAlignment = Alignment.CenterVertically
@@ -460,23 +482,23 @@ fun AppListItem(
             leadingContent()
             Spacer(modifier = Modifier.width(spacing.Space16))
         }
-        
+
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onBackground
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
             )
             if (subtitle != null) {
                 Spacer(modifier = Modifier.height(spacing.Space4))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
-        
+
         if (trailingContent != null) {
             Spacer(modifier = Modifier.width(spacing.Space16))
             trailingContent()
@@ -485,7 +507,7 @@ fun AppListItem(
 }
 
 /**
- * AppEmptyState displays empty lists or views.
+ * AppEmptyState displays calm empty lists or error views.
  */
 @Composable
 fun AppEmptyState(
@@ -497,7 +519,7 @@ fun AppEmptyState(
     onActionClick: () -> Unit = {}
 ) {
     val spacing = LocalAppSpacing.current
-    
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -509,25 +531,34 @@ fun AppEmptyState(
             verticalArrangement = Arrangement.Center
         ) {
             if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f),
-                    modifier = Modifier.size(64.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(LocalAppRadius.current.Large))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(LocalAppRadius.current.Large)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
                 Spacer(modifier = Modifier.height(spacing.Space16))
             }
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(spacing.Space8))
             Text(
                 text = description,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = spacing.Space16)
             )
@@ -536,7 +567,7 @@ fun AppEmptyState(
                 AppButton(
                     text = actionText,
                     onClick = onActionClick,
-                    modifier = Modifier.width(200.dp)
+                    modifier = Modifier.widthIn(min = 180.dp)
                 )
             }
         }
@@ -544,7 +575,7 @@ fun AppEmptyState(
 }
 
 /**
- * AppLoadingState displays general loader.
+ * AppLoadingState displays a calm, uncluttered loader.
  */
 @Composable
 fun AppLoadingState(
@@ -552,7 +583,7 @@ fun AppLoadingState(
     message: String = "Loading..."
 ) {
     val spacing = LocalAppSpacing.current
-    
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -565,16 +596,14 @@ fun AppLoadingState(
         ) {
             CircularProgressIndicator(
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(44.dp),
-                strokeWidth = 3.dp
+                modifier = Modifier.size(36.dp),
+                strokeWidth = 2.5.dp
             )
-            Spacer(modifier = Modifier.height(spacing.Space16))
+            Spacer(modifier = Modifier.height(spacing.Space12))
             Text(
-                text = message.uppercase(),
-                style = MaterialTheme.typography.labelLarge.copy(
-                    color = MaterialTheme.colorScheme.primary,
-                    letterSpacing = 2.sp
-                )
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

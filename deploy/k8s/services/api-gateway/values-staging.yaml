@@ -1,0 +1,23 @@
+replicaCount: 2
+image:
+  tag: "staging-latest"
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+resources:
+  requests:
+    cpu: 150m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+env:
+  NODE_ENV: "staging"
+  LOG_LEVEL: "info"
+  RATE_LIMIT_MAX: "180"
+  UPSTREAM_TIMEOUT_MS: "10000"

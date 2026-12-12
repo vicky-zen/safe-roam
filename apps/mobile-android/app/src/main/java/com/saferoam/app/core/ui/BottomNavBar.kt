@@ -1,7 +1,6 @@
 package com.saferoam.app.core.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -12,6 +11,7 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,9 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.saferoam.app.core.navigation.Screen
-import com.saferoam.app.theme.*
+import com.saferoam.app.theme.SafeRed
 
 @Composable
 fun BottomNavBar(
@@ -31,24 +32,26 @@ fun BottomNavBar(
     onNavigate: (Screen) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.98f))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            .background(MaterialTheme.colorScheme.surface)
             .navigationBarsPadding()
     ) {
+        HorizontalDivider(
+            thickness = 1.dp,
+            color = MaterialTheme.colorScheme.outline
+        )
         Row(
             modifier = Modifier
-                .align(Alignment.Center)
+                .align(Alignment.CenterHorizontally)
                 .widthIn(max = AppContentWidth.Screen)
                 .fillMaxWidth()
-                .heightIn(min = 64.dp)
+                .height(64.dp)
                 .padding(horizontal = AppSpacing.Space8),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 1. Home
             BottomNavItem(
                 icon = Icons.Default.Home,
                 label = "Home",
@@ -57,7 +60,6 @@ fun BottomNavBar(
                 modifier = Modifier.weight(1f)
             )
 
-            // 2. Contacts
             BottomNavItem(
                 icon = Icons.Default.People,
                 label = "Contacts",
@@ -66,10 +68,10 @@ fun BottomNavBar(
                 modifier = Modifier.weight(1f)
             )
 
-            // 3. SOS (Center Prominent Accent Tab)
+            // Center SOS Emergency Action
             Box(
                 modifier = Modifier
-                    .weight(1.2f)
+                    .weight(1.1f)
                     .fillMaxHeight()
                     .clickable { onNavigate(Screen.SosDashboard) },
                 contentAlignment = Alignment.Center
@@ -82,36 +84,33 @@ fun BottomNavBar(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(SafeRed)
-                            .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape),
+                            .background(SafeRed),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Warning,
                             contentDescription = "SOS",
                             tint = Color.White,
-                            modifier = Modifier.size(AppIconSize.Small)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     Text(
                         text = "SOS",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = SafeRed,
                         maxLines = 1
                     )
                 }
             }
 
-            // 4. Community Map (Labeled Community)
             BottomNavItem(
                 icon = Icons.Default.Map,
-                label = "Community",
+                label = "Zones",
                 active = currentRoute == Screen.SafetyMap.route,
                 onClick = { onNavigate(Screen.SafetyMap) },
                 modifier = Modifier.weight(1f)
             )
 
-            // 5. Profile
             BottomNavItem(
                 icon = Icons.Default.Person,
                 label = "Profile",
@@ -140,7 +139,7 @@ private fun BottomNavItem(
     ) {
         Box(
             modifier = Modifier
-                .size(width = 36.dp, height = 28.dp)
+                .size(width = 40.dp, height = 28.dp)
                 .clip(RoundedCornerShape(AppRadius.Full))
                 .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent),
             contentAlignment = Alignment.Center
@@ -149,12 +148,15 @@ private fun BottomNavItem(
                 imageVector = icon,
                 contentDescription = label,
                 tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(AppIconSize.Medium)
+                modifier = Modifier.size(21.dp)
             )
         }
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+            ),
             color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1
         )

@@ -1,0 +1,63 @@
+serviceName: alerting-service
+domain: safety
+image:
+  repository: ghcr.io/saferoam/alerting-service
+  tag: "1.0.0"
+service:
+  port: 4003
+  targetPort: 4003
+  grpcPort: 50053
+resources:
+  requests:
+    cpu: 150m
+    memory: 256Mi
+  limits:
+    cpu: 800m
+    memory: 512Mi
+autoscaling:
+  enabled: false
+keda:
+  enabled: true
+  minReplicaCount: 2
+  maxReplicaCount: 20
+  pollingInterval: 10
+  cooldownPeriod: 120
+  kafka:
+    bootstrapServers: "kafka-bootstrap.saferoam-platform.svc.cluster.local:9092"
+    consumerGroup: "alerting-escalation-workers"
+    topic: "anomaly.created"
+    lagThreshold: "25"
+pdb:
+  enabled: true
+  minAvailable: 2
+migrations:
+  enabled: true
+  command: ["node", "dist/migrate.js"]
+networkPolicy:
+  enabled: true
+  allowedIngressNamespaces:
+    - saferoam-edge
+    - saferoam-safety
+    - saferoam-core
+  allowDatabaseEgress: true
+  allowRedisEgress: true
+  allowKafkaEgress: true
+  allowExternalHttpsEgress: true
+externalSecrets:
+  enabled: true
+  remoteKeys:
+    - secretKey: DATABASE_URL
+      remoteKey: saferoam/alerting/db
+      property: url
+    - secretKey: TWILIO_ACCOUNT_SID
+      remoteKey: saferoam/alerting/twilio
+      property: account_sid
+    - secretKey: TWILIO_AUTH_TOKEN
+      remoteKey: saferoam/alerting/twilio
+      property: auth_token
+    - secretKey: FIREBASE_SERVICE_ACCOUNT_BASE64
+      remoteKey: saferoam/alerting/firebase
+      property: service_account_base64
+    - secretKey: KAFKA_BROKERS
+      remoteKey: saferoam/shared/kafka
+      property: brokers

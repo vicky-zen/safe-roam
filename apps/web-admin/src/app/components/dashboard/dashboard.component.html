@@ -3,8 +3,8 @@
   <div class="filters-row">
     <div class="overview-strip">
       <div class="overview-copy">
-        <span class="live-workspace-badge"><span></span> Live workspace</span>
         <div>
+          <p class="overview-kicker">Live operations · India 112 corridor</p>
           <h2>Operational pulse</h2>
           <p>Current safety demand, platform load, and response readiness.</p>
         </div>
@@ -26,10 +26,9 @@
           <div class="broadcast-left-wrap">
             <span class="broadcast-pulse broadcast-pulse-dot"></span>
             <div>
-              <h3 class="broadcast-title">Critical Safety Alert Broadcast</h3>
+              <h3 class="broadcast-title">Active Distress Alert</h3>
               <p class="broadcast-text">
-                System is monitoring <strong>{{ stats().activeSos }}</strong> active distress event(s) requiring emergency
-                response.
+                Monitoring <strong>{{ stats().activeSos }}</strong> active distress event(s) requiring operator triage.
               </p>
             </div>
           </div>
@@ -98,7 +97,8 @@
       <div class="pillar-value">{{ stats().totalUsers }}</div>
 
       <div class="pillar-sub">
-        <span class="growth-label" [class.positive]="stats().growthRate >= 0" [class.negative]="stats().growthRate < 0">{{ stats().growthRate }}%</span>
+        <span class="growth-metric" [class.positive]="stats().growthRate >= 0" [class.negative]="stats().growthRate < 0">{{ stats().growthRate }}%</span>
+        <span aria-hidden="true">·</span>
         <span class="sub-text"><strong>{{ stats().activeUsers }}</strong> active now</span>
       </div>
     </div>
@@ -125,7 +125,8 @@
       <div class="pillar-value">{{ stats().apiTraffic | number }}</div>
 
       <div class="pillar-sub">
-        <span class="growth-label" [class.positive]="stats().errorRatePct === 0" [class.negative]="stats().errorRatePct > 0">{{ stats().errorRatePct }}% errors</span>
+        <span class="growth-metric" [class.positive]="stats().errorRatePct === 0" [class.negative]="stats().errorRatePct > 0">{{ stats().errorRatePct }}% errors</span>
+        <span aria-hidden="true">·</span>
         <span class="sub-text"><strong>{{ stats().activeJobs }}</strong> active jobs</span>
       </div>
     </div>
@@ -168,7 +169,7 @@
       <div class="dashboard-card">
         <div class="card-header-row">
           <h3 class="card-title">Live Activity Log</h3>
-          <span class="sr-badge sr-badge-success">Audited</span>
+          <span class="caption text-success font-semibold">Audited ledger</span>
         </div>
         <div class="activity-log-list">
           @for (act of recentActivities(); track act.text) {
@@ -178,7 +179,7 @@
             </div>
             <div class="activity-details">
               <span class="activity-text">{{ act.text }}</span>
-              <span class="activity-time">{{ act.time }}</span>
+              <span class="activity-time mono">{{ act.time }}</span>
             </div>
           </div>
           }
@@ -234,8 +235,9 @@
               <div>
                 <div class="ticker-item-text">{{ alert.user?.name || 'Identity unavailable' }}</div>
                 <div class="ticker-item-sub">
-                  <sr-icon name="bolt" class="text-red" [size]="16" /> {{ alert.triggerType | titlecase }} • {{ alert.createdAt |
-                  date:'shortTime' }}
+                  <span>{{ alert.triggerType | titlecase }}</span>
+                  <span aria-hidden="true">·</span>
+                  <span class="mono">{{ alert.createdAt | date:'shortTime' }}</span>
                 </div>
               </div>
             </div>
@@ -243,7 +245,7 @@
               @if (alert.status === 'active') {
               <button (click)="resolveAlert(alert.id)" class="sr-btn sr-btn-danger sr-btn-sm">Clear</button>
               } @else {
-              <span class="sr-badge sr-badge-neutral">Resolved</span>
+              <span class="caption font-semibold">Resolved</span>
               }
             </div>
           </div>
@@ -270,10 +272,13 @@
           <div class="mod-card">
             <div class="mod-header">
               <div>
-                <span class="sr-badge sr-badge-warning">{{ zone.category }}</span>
+                <div class="mod-meta">
+                  <span>{{ zone.category }}</span>
+                  <span aria-hidden="true">·</span>
+                  <span class="mono">{{ zone.voteCount }} votes</span>
+                </div>
                 <h4 class="mod-title">{{ zone.title || 'Unlabeled Threat' }}</h4>
               </div>
-              <span class="mod-votes"><sr-icon name="thumbs-up" [size]="16" /> {{ zone.voteCount }}</span>
             </div>
             <p class="mod-desc">{{ zone.description }}</p>
             <div class="mod-actions">

@@ -30,7 +30,7 @@
     "@opentelemetry/instrumentation-express": "^0.41.0",
     "@opentelemetry/instrumentation-pg": "^0.45.0",
     "@opentelemetry/sdk-node": "^0.52.1",
-    "@saferoam/shared": "workspace:*",
+    "@saferoam/shared": "*",
     "argon2": "^0.40.3",
     "bcrypt": "^5.1.1",
     "bullmq": "^5.8.2",

@@ -38,7 +38,7 @@ router.use('/routing',  routingRouter);
 router.use('/config',   clientConfigRouter);
 router.use('/admin',    adminRouter);
 router.use('/admin',    adminEvolutionRouter);
-router.use('/admin',    adminWebhookRouter);
+router.use('/admin/webhooks', adminWebhookRouter);
 router.use('/notifications', notificationsRouter);
 router.use('/search',   searchRouter);
 router.use('/batch',    batchRouter);

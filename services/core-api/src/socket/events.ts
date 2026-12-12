@@ -238,14 +238,18 @@ export function initializeSocketHandlers(io: Server): void {
     // Join user's personal room
     if (!socket.isAdmin) joinUserRoom(io, socket);
 
-    // ── Subscribe to session tracking ───────────────────────────
-    socket.on('session:subscribe', async ({ sessionId }) => {
-      if (!socket.userId) return;
-      const allowed = socket.isAdmin || await AppDataSource.getRepository(TravelSession).existsBy({
+    const canAccessSession = async (sessionId: string): Promise<boolean> => {
+      if (!socket.userId || typeof sessionId !== 'string' || !sessionId.trim()) return false;
+      if (socket.isAdmin) return true;
+      return AppDataSource.getRepository(TravelSession).existsBy({
         id: sessionId,
         userId: socket.userId,
       });
-      if (!allowed) {
+    };
+
+    // ── Subscribe to session tracking ───────────────────────────
+    socket.on('session:subscribe', async ({ sessionId }) => {
+      if (!(await canAccessSession(sessionId))) {
         socket.emit('error', { code: 'FORBIDDEN', message: 'Session subscription is not allowed.' });
         return;
       }
@@ -259,10 +263,12 @@ export function initializeSocketHandlers(io: Server): void {
       joinedRooms.get(socket.id)?.delete(room);
     });
 
-    // ── Subscribe to trusted contact tracking ───────────────────
-    // ── Get live location from cache ────────────────────────────
+    // ── Get live location from cache (authorized owner/admin only) ──
     socket.on('session:location', async ({ sessionId }) => {
-      if (!socket.userId) return;
+      if (!(await canAccessSession(sessionId))) {
+        socket.emit('error', { code: 'FORBIDDEN', message: 'Session location access is not allowed.' });
+        return;
+      }
 
       if (!isRedisDisabled && redisConnection) {
         const cached = await redisConnection.get(`live:${sessionId}`);
@@ -281,15 +287,17 @@ export function initializeSocketHandlers(io: Server): void {
       socket.emit('pong', { timestamp: Date.now() });
     });
 
-    // ── Typing indicator for contacts ────────────────────────────
-    socket.on('typing:start', ({ sessionId }) => {
+    // ── Typing indicator for contacts (authorized owner/admin only) ──
+    socket.on('typing:start', async ({ sessionId }) => {
+      if (!(await canAccessSession(sessionId))) return;
       socket.to(`session:${sessionId}:contacts`).emit('typing:start', {
         userId: socket.userId,
         userName: socket.userName,
       });
     });
 
-    socket.on('typing:stop', ({ sessionId }) => {
+    socket.on('typing:stop', async ({ sessionId }) => {
+      if (!(await canAccessSession(sessionId))) return;
       socket.to(`session:${sessionId}:contacts`).emit('typing:stop', {
         userId: socket.userId,
       });

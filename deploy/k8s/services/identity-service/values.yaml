@@ -1,0 +1,40 @@
+serviceName: identity-service
+domain: core
+image:
+  repository: ghcr.io/saferoam/identity-service
+  tag: "1.0.0"
+service:
+  port: 4001
+  targetPort: 4001
+  grpcPort: 50051
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+migrations:
+  enabled: true
+  command: ["node", "dist/migrate.js"]
+networkPolicy:
+  enabled: true
+  allowedIngressNamespaces:
+    - saferoam-edge
+    - saferoam-safety
+    - saferoam-ops
+  allowDatabaseEgress: true
+  allowRedisEgress: true
+  allowKafkaEgress: true
+externalSecrets:
+  enabled: true
+  remoteKeys:
+    - secretKey: DATABASE_URL
+      remoteKey: saferoam/identity/db
+      property: url
+    - secretKey: JWT_PRIVATE_KEY_BASE64
+      remoteKey: saferoam/identity/jwt
+      property: private_key_base64
+    - secretKey: JWT_PUBLIC_KEY_BASE64
+      remoteKey: saferoam/identity/jwt
+      property: public_key_base64
+    - secretKey: KAFKA_BROKERS
+      remoteKey: saferoam/shared/kafka
+      property: brokers
