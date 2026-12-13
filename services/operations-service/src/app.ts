@@ -11,6 +11,7 @@ import { InMemoryOperationsRepository } from './infrastructure/repositories.js';
 export interface OperationsAppOptions {
   readonly port?: number;
   readonly version?: string;
+  readonly internalAuthSecret?: string;
   readonly repository?: OperationsRepository;
   readonly db?: SqlExecutor;
 }
@@ -27,6 +28,7 @@ export function createOperationsApp(options: OperationsAppOptions = {}) {
       domain: 'ops',
       port,
       version,
+      internalAuthSecret: options.internalAuthSecret,
       readinessCheck: options.db ? () => options.db!.ping() : undefined,
       onShutdown: options.db ? () => options.db!.close() : undefined,
     },

@@ -1,6 +1,6 @@
 # SafeRoam Architecture & Repository Guide
 
-Welcome to the **SafeRoam** monorepo! This document describes the structure, domain boundaries, and build orchestration for developers and maintainers.
+Welcome to the **SafeRoam** monorepo. This document describes the active repository structure, domain boundaries, and build commands.
 
 ---
 
@@ -10,19 +10,28 @@ Welcome to the **SafeRoam** monorepo! This document describes the structure, dom
 safe-roam/
 ├── apps/                                # FRONTEND & MOBILE APPLICATIONS
 │   ├── mobile-android/                  # Native Android App (Kotlin / Jetpack Compose)
-│   ├── web-admin/                       # Angular Enterprise Admin Portal Dashboard
-│   └── web-client/                      # React + Vite Customer Web App
+│   ├── web-admin/                       # Angular 21 Enterprise Operations Console
+│   └── web-client/                      # React 19 + Vite Customer Safety PWA
 │
-├── services/                            # BACKEND MICROSERVICES & APIS
-│   ├── anomaly-service/                 # Java 17 Spring Boot Real-time Anomaly Intelligence Engine
-│   └── core-api/                        # Express + Prisma REST & WebSocket API Gateway
+├── services/                            # BACKEND MICROSERVICES
+│   ├── api-gateway/                     # Edge Ingress, CSRF, Rate Limiting, Circuit Breakers
+│   ├── identity-service/                # Authentication, MFA, Duress, Trusted Contacts
+│   ├── journey-service/                 # Live Journeys, Encrypted Pings, Scheduled Check-ins
+│   ├── alerting-service/                # Alert Lifecycle & Public Emergency Escalation Links
+│   ├── community-service/               # Unsafe Zone Reporting & Community Verification
+│   ├── evidence-service/                # Encrypted Evidence Vault & Upload Grants
+│   ├── operations-service/              # Admin Governance, Audit Logs, Webhooks, Feature Flags
+│   └── anomaly-service/                 # Java 17 Spring Boot Real-time Anomaly Engine
 │
-├── packages/                            # SHARED LIBRARIES & CONTRACTS
-│   └── ts-types/                        # Shared TypeScript DTOs & Domain Interfaces (@saferoam/shared)
+├── packages/                            # SHARED PLATFORM PACKAGES
+│   └── contracts/                       # Shared Service Kit, Security Primitives, OpenAPI 3.1 (@saferoam/contracts)
 │
-├── docs/                                # Project Architecture & Integration Documentation
-├── package.json                         # Root workspace script orchestrator
-└── pnpm-workspace.yaml                  # Monorepo pnpm workspace configuration
+├── deploy/k8s/                          # Helm Charts, ArgoCD GitOps & Platform Manifests
+├── docs/                                # Architecture, Security, Privacy & Runbook Docs
+├── scripts/                             # Operational & Validation Scripts
+├── tests/                               # Unit, Integration, Resilience, Contract & Security Suites
+├── compose.yaml                         # Local Docker Compose Microservice Stack
+└── package.json                         # Root Workspace Orchestrator
 ```
 
 ---
@@ -30,16 +39,17 @@ safe-roam/
 ## 2. Applications & Services Summary
 
 ### Applications (`apps/`)
-- **`apps/web-client`**: Customer Web App built with React 18, Vite, and Tailwind CSS. Provides live safety tracking, check-in setup, and safety map navigation.
-- **`apps/web-admin`**: Enterprise Admin & Moderation Portal built with Angular 17+. Provides system configuration, user management, audit log inspection, and anomaly rule configuration.
-- **`apps/mobile-android`**: Native Android app built with Kotlin, Jetpack Compose, and Material3. Includes background location tracking, SOS panic button, and fake call setup.
+- **`apps/web-client`**: Customer Safety PWA built with React 19, Vite, Tailwind CSS v4, and NIST FIPS 203 ML-KEM post-quantum encryption.
+- **`apps/web-admin`**: Enterprise Operations Console built with Angular 21, PrimeNG, Chart.js, and Leaflet for live triage, governance, and zone moderation.
+- **`apps/mobile-android`**: Native Android client built with Kotlin, Jetpack Compose, and Material3 featuring hardware panic triggers, offline ping buffering, and live tracking.
 
 ### Backend Services (`services/`)
-- **`services/core-api`**: Express REST API & WebSocket server using Prisma ORM with PostgreSQL & Redis. Manages authentication, user sessions, safe zones, evidence storage, and live sockets.
-- **`services/anomaly-service`**: Microservice built with Java 17, Spring Boot 3.3, Flyway, and Apache Kafka. Executes anomaly algorithms (Isolation Forest, LOF), rule evaluation engines, risk snapshotting, and webhook event delivery.
+- **`services/api-gateway`**: Edge router enforcing Origin allowlists, timing-safe double-submit CSRF, payload size caps, rate limiting, circuit breakers, and HMAC-signed gateway identity headers.
+- **`services/identity-service`**, **`journey-service`**, **`alerting-service`**, **`community-service`**, **`evidence-service`**, **`operations-service`**: Domain-isolated Node.js microservices following Clean Architecture with PostgreSQL migrations and transactional outbox workers.
+- **`services/anomaly-service`**: Java 17 Spring Boot microservice evaluating real-time spatial and temporal anomaly rules (Isolation Forest / LOF).
 
-### Packages (`packages/`)
-- **`packages/ts-types`** (`@saferoam/shared`): Common TypeScript contracts and type definitions shared across `core-api`, `web-client`, and `web-admin`.
+### Shared Packages (`packages/`)
+- **`packages/contracts`** (`@saferoam/contracts`): Shared service bootstrap kit, HMAC identity verification, RFC 6238 TOTP MFA primitives, upload validation, Kafka event contracts, resilience primitives, and OpenAPI 3.1 specification.
 
 ---
 
@@ -48,36 +58,33 @@ safe-roam/
 Run these commands from the repository root:
 
 ```bash
-# Install all node workspace dependencies
-pnpm install
+# Run Customer Web PWA in development mode (port 3000)
+npm run dev
 
-# Run backend API service in dev mode
-pnpm dev:api
+# Build and lint the Customer Web PWA
+npm run build && npm run lint
 
-# Run React Web Client in dev mode
-pnpm dev:client
+# Typecheck and build contracts + all 7 Node.js microservices
+npm run typecheck:services && npm run build:services
 
-# Run Angular Admin Portal in dev mode
-pnpm dev:admin
+# Run full automated test suite (unit, resilience, contract, integration, security)
+npm test
 
-# Run all web dev servers in parallel
-pnpm dev:all
+# Validate Kubernetes manifests, Helm values, and OpenAPI 3.1 contract
+npm run validate:k8s
 
-# Build shared contracts
-pnpm build:shared
-
-# Build all web apps & Node services
-pnpm build:all
+# Build the Angular Admin Console locally
+npm --prefix apps/web-admin run build:local
 ```
 
 ### Building Java Anomaly Service
 ```bash
 cd services/anomaly-service
-mvn clean compile
+./mvnw clean compile
 ```
 
 ### Building Android Application
 ```bash
 cd apps/mobile-android
-./gradlew build
+./gradlew assembleDebug -PsaferoamEnvironment=local
 ```

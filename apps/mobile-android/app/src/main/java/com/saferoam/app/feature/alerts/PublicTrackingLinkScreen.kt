@@ -33,6 +33,7 @@ fun PublicTrackingLinkScreen(
 ) {
     val context = LocalContext.current
     var tokenInput by remember { mutableStateOf("") }
+    var tokenError by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = Modifier
@@ -74,8 +75,12 @@ fun PublicTrackingLinkScreen(
 
         CustomTextField(
             value = tokenInput,
-            onValueChange = { tokenInput = it },
-            label = "Enter Share Token / Link"
+            onValueChange = {
+                tokenInput = it
+                tokenError = null
+            },
+            label = "Enter Share Token / Link",
+            error = tokenError
         )
 
         Spacer(modifier = Modifier.height(48.dp))
@@ -83,10 +88,11 @@ fun PublicTrackingLinkScreen(
         PrimaryButton(
             text = "LOCATE ACTIVE SESSION",
             onClick = {
-                if (tokenInput.isBlank()) {
-                    Toast.makeText(context, "Please enter a valid token", Toast.LENGTH_SHORT).show()
+                val formattedToken = tokenInput.trim().substringAfterLast("/")
+                if (formattedToken.length < 4) {
+                    tokenError = "Please enter a valid share token or tracking link"
                 } else {
-                    val formattedToken = tokenInput.trim().substringAfterLast("/")
+                    tokenError = null
                     onTrackToken(formattedToken)
                 }
             }

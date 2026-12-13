@@ -13,6 +13,7 @@ import { InMemoryEvidenceRepository } from './infrastructure/repositories.js';
 export interface EvidenceAppOptions {
   readonly port?: number;
   readonly version?: string;
+  readonly internalAuthSecret?: string;
   readonly vaultKey?: Buffer;
   readonly repository?: EvidenceRepository;
   readonly outbox?: OutboxStore;
@@ -38,6 +39,7 @@ export function createEvidenceApp(options: EvidenceAppOptions = {}) {
       domain: 'core',
       port,
       version,
+      internalAuthSecret: options.internalAuthSecret,
       readinessCheck: options.db ? () => options.db!.ping() : undefined,
       onShutdown: options.db ? () => options.db!.close() : undefined,
     },

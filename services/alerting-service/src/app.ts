@@ -12,6 +12,7 @@ import { InMemoryAlertRepository } from './infrastructure/repositories.js';
 export interface AlertingAppOptions {
   readonly port?: number;
   readonly version?: string;
+  readonly internalAuthSecret?: string;
   readonly repository?: AlertRepository;
   readonly outbox?: OutboxStore;
   readonly db?: SqlExecutor;
@@ -30,6 +31,7 @@ export function createAlertingApp(options: AlertingAppOptions = {}) {
       domain: 'safety',
       port,
       version,
+      internalAuthSecret: options.internalAuthSecret,
       readinessCheck: options.db ? () => options.db!.ping() : undefined,
       onShutdown: options.db ? () => options.db!.close() : undefined,
     },

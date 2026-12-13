@@ -2,28 +2,25 @@ import { Component, signal } from '@angular/core';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AdminService } from '../../services/admin.service';
-import { InputTextModule } from 'primeng/inputtext';
-import { PasswordModule } from 'primeng/password';
-import { ButtonModule } from 'primeng/button';
-import { FloatLabelModule } from 'primeng/floatlabel';
 import { SafeIconComponent } from '../ui/safe-icon/safe-icon.component';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [ReactiveFormsModule, InputTextModule, PasswordModule, ButtonModule, FloatLabelModule, SafeIconComponent],
+  imports: [ReactiveFormsModule, SafeIconComponent],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss'
 })
 export class LoginComponent {
   loginForm: FormGroup;
   forgotPasswordForm: FormGroup;
-  
+
   isForgotPasswordMode = signal(false);
   errorMessage = signal<string | null>(null);
   successMessage = signal<string | null>(null);
   isLoading = signal(false);
   showPassword = signal(false);
+  heroImageError = signal(false);
 
   constructor(
     private fb: FormBuilder,

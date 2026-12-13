@@ -1,7 +1,0 @@
-key,value,dataType,description,isPublic
-ping_interval_seconds,30,int,How often the mobile app should ping its location,true
-escalation_level1_timeout_s,180,int,Seconds before escalating an ignored alert to emergency contacts,false
-escalation_vote_threshold,5,int,Number of user flags required to automatically mark a zone as unsafe,false
-location_retention_days,90,int,Number of days to keep location ping history before deletion,false
-maintenance_mode,false,boolean,Whether the API is currently in maintenance mode,true
-default_currency,USD,string,Default currency for billing and reporting,true

@@ -1,14 +1,14 @@
 # SafeRoam Backend with Docker
 
-The root Compose stack runs the complete backend locally:
+The root Compose stack runs the complete microservice backend locally:
 
 - PostgreSQL 16;
 - Redis 7;
-- Express API on port 4000;
-- dedicated BullMQ/database reconciliation worker;
+- API Gateway on port 4000;
+- six domain microservices (`identity`, `journey`, `alerting`, `community`, `evidence`, `operations`);
 - private Spring Boot anomaly service on port 8081.
 
-The API and anomaly service use separate databases inside the same PostgreSQL container. This prevents their independently managed webhook tables and migration histories from colliding.
+The Node.js services and anomaly service use separate databases inside the same PostgreSQL container so independently managed migration histories never collide.
 
 ## Prerequisites
 
@@ -23,17 +23,17 @@ docker compose --env-file .env.docker up --build -d
 docker compose --env-file .env.docker ps
 ```
 
-The generated `.env.docker` is ignored by Git and contains a local RSA keypair, encryption key, HMAC secret, and PostgreSQL password. Do not reuse these credentials outside local development.
+The generated `.env.docker` is ignored by Git and contains local RSA keys, session signing secret, internal service token, encryption key, HMAC secret, and PostgreSQL password. Do not reuse these credentials outside local development.
 
 ## Verify
 
 ```powershell
-Invoke-RestMethod http://localhost:4000/api/v1/health/ready
+Invoke-RestMethod http://localhost:4000/health/ready
 Invoke-RestMethod http://localhost:8081/health/readiness
-docker compose --env-file .env.docker logs --tail 100 api worker anomaly-service
+docker compose --env-file .env.docker logs --tail 100 api-gateway identity-service journey-service anomaly-service
 ```
 
-API documentation is available at `http://localhost:4000/api-docs`. Java actuator health is available at `http://localhost:8081/health`.
+OpenAPI 3.1 documentation lives in `packages/contracts/openapi.yaml`. Java actuator health is available at `http://localhost:8081/health`.
 
 Firebase, Twilio, SMTP, and S3 are intentionally omitted from the local development environment. Their adapters report unavailable or skip delivery; production startup continues to require their real credentials.
 

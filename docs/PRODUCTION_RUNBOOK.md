@@ -2,13 +2,13 @@
 
 ## Release topology
 
-Use one Railway project and one environment containing `api`, `worker`, `anomaly`, PostgreSQL, and Redis. The anomaly service must have no public domain; `ANOMALY_SERVICE_URL` must use Railway private DNS. Deploy the PWA at `app.saferoam.app`, admin at `admin.saferoam.app`, and API at `api.saferoam.app` under the same registrable domain so Strict cookies remain same-site.
+Deploy SafeRoam's 8 independent microservices (`api-gateway`, `identity-service`, `journey-service`, `alerting-service`, `community-service`, `evidence-service`, `operations-service`, and `anomaly-service`) onto Kubernetes using the shared Helm chart (`deploy/k8s/charts/saferoam-service`) and ArgoCD GitOps manifests (`deploy/k8s/gitops/`). Keep `anomaly-service` and internal domain services restricted to cluster-internal traffic enforced by Istio mTLS (`deploy/k8s/platform/mtls-security.yaml`). Expose the PWA at `app.saferoam.app`, admin console at `admin.saferoam.app`, and API Gateway at `api.saferoam.app` under the same registrable domain so Strict cookies remain same-site.
 
-Attach `deploy/railway/api.railway.json`, `worker.railway.json`, and `anomaly.railway.json` to their corresponding Railway services. Both Node services use the same image and secrets but different commands. Give the worker no public domain. Configure PostgreSQL daily backups plus PITR before the first production migration, and record a successful restore drill.
+Use the environment overlays in `deploy/k8s/services/<service>/values-{dev,staging,prod}.yaml` and validate manifests before release with `npm run validate:k8s`. Configure PostgreSQL daily backups plus PITR before the first production migration, and record a successful restore drill.
 
 ## Secret creation
 
-Run these commands in a protected operator shell and store outputs directly in Railway/Vercel; never commit generated material.
+Run these commands in a protected operator shell and store outputs in your external secrets manager (`deploy/k8s/platform/external-secrets-store.yaml`); never commit generated material.
 
 ```sh
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out jwt-private.pem

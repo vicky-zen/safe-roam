@@ -15,6 +15,8 @@ import {
   Compass,
   Ellipsis,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileText,
   Footprints,
   House,
@@ -48,8 +50,23 @@ import {
 import { api, ApiError, login, logout } from './lib/api';
 import { queuePing, queuedPings, removePing } from './lib/pingQueue';
 import type { LiveLocation } from './lib/tracking';
+import { encryptWithPqc } from './lib/quantumCrypto';
+import {
+  validateCheckinForm,
+  validateContactForm,
+  validateDestination,
+  validateEmail,
+  validateEvidenceNote,
+  validateFullName,
+  validateLoginPassword,
+  validatePhone,
+  validateStrongPassword,
+  validateZoneForm,
+  type FieldErrors,
+} from './lib/validation';
+import { QuantumCipherBadge, usePqcSession } from './components/QuantumCipherBadge';
 import saferoamLogo from './assets/safe-roam.svg';
-import twilightHero from './assets/twilight-sanctuary.jpg';
+import pwaLoginHero from './assets/images/pwa_login_twilight_1797170292608.jpg';
 
 type View = 'home' | 'journeys' | 'contacts' | 'checkins' | 'zones' | 'alerts' | 'tools' | 'settings';
 type User = { id: string; name: string; email: string; phone?: string; hasDuressPassword?: boolean };
@@ -81,7 +98,15 @@ type Alert = {
   lastLng?: string | null;
   responseToken?: string;
 };
-type Evidence = { id: string; type: string; title: string | null; content: string | null; createdAt: string };
+type Evidence = {
+  id: string;
+  type: string;
+  title: string | null;
+  content: string | null;
+  cipherMode?: string;
+  pqcKeyId?: string | null;
+  createdAt: string;
+};
 type Checkin = {
   id: string;
   deadline: string;
@@ -195,7 +220,24 @@ const TRANSPORT_ICONS: Record<string, LucideIcon> = {
 
 const INPUT_CLASS =
   'w-full rounded-xl border border-[#E4DFD7] bg-white px-3.5 py-2.5 text-sm text-[#111318] placeholder:text-[#8E94A0] transition-colors focus:border-[#111318] focus:outline-none focus:ring-2 focus:ring-[#111318]/10';
+const INPUT_ERROR_CLASS =
+  'w-full rounded-xl border border-[#D92D4B] bg-[#FFF9FA] px-3.5 py-2.5 text-sm text-[#111318] placeholder:text-[#8E94A0] transition-colors focus:border-[#D92D4B] focus:outline-none focus:ring-2 focus:ring-[#D92D4B]/15';
 const LABEL_CLASS = 'block space-y-1.5 text-xs font-semibold tracking-wide text-[#4C5260]';
+
+function inputClass(hasError?: string, extra = ''): string {
+  return `${hasError ? INPUT_ERROR_CLASS : INPUT_CLASS}${extra ? ` ${extra}` : ''}`;
+}
+
+function FieldError({ message: errorMessage }: { message?: string }) {
+  if (!errorMessage) return null;
+  return (
+    <p role="alert" className="mt-1 flex items-center gap-1.5 text-[11px] font-medium text-[#BE123C]">
+      <CircleAlert className="h-3.5 w-3.5 shrink-0 text-[#D92D4B]" />
+      <span>{errorMessage}</span>
+    </p>
+  );
+}
+
 const BTN_PRIMARY =
   'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#111318] px-4 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#232733] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50';
 const BTN_BRAND =
@@ -315,6 +357,7 @@ function useResource<T>(path: string, initial: T) {
 
 /* ─────────────────────────── AUTH EXPERIENCE ─────────────────────────── */
 function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }) {
+  const pqc = usePqcSession();
   const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -326,14 +369,60 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
   const [newPassword, setNewPassword] = useState('');
   const [resetStep, setResetStep] = useState<'request' | 'confirm'>('request');
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [heroFailed, setHeroFailed] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<
+    FieldErrors<'name' | 'phone' | 'email' | 'password' | 'resetToken' | 'newPassword' | 'terms' | 'privacy'>
+  >({});
+
+  function clearFieldError(key: keyof typeof fieldErrors) {
+    setFieldErrors((cur) => {
+      if (!cur[key]) return cur;
+      const next = { ...cur };
+      delete next[key];
+      return next;
+    });
+  }
+
+  function validateAuthForm(): boolean {
+    const next: typeof fieldErrors = {};
+    const emailErr = validateEmail(email);
+    if (emailErr) next.email = emailErr;
+
+    if (mode === 'register') {
+      const nameErr = validateFullName(name);
+      if (nameErr) next.name = nameErr;
+      const phoneErr = validatePhone(phone, true);
+      if (phoneErr) next.phone = phoneErr;
+      const pwdErr = validateStrongPassword(password, 'Password');
+      if (pwdErr) next.password = pwdErr;
+      if (!termsAccepted) next.terms = 'You must accept the Terms of Service to continue.';
+      if (!privacyAccepted) next.privacy = 'You must accept the Privacy Policy to continue.';
+    } else if (mode === 'login') {
+      const pwdErr = validateLoginPassword(password);
+      if (pwdErr) next.password = pwdErr;
+    } else if (mode === 'forgot' && resetStep === 'confirm') {
+      if (!resetToken.trim() || resetToken.trim().length < 6) {
+        next.resetToken = 'Enter the one-time reset code sent to your email.';
+      }
+      const newPwdErr = validateStrongPassword(newPassword, 'New password');
+      if (newPwdErr) next.newPassword = newPwdErr;
+    }
+
+    setFieldErrors(next);
+    return Object.keys(next).length === 0;
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    setBusy(true);
     setError('');
     setInfo('');
+    if (!validateAuthForm()) return;
+
+    setBusy(true);
     try {
       if (mode === 'forgot') {
         if (resetStep === 'request') {
@@ -356,6 +445,7 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
           setResetStep('request');
           setPassword('');
           setNewPassword('');
+          setFieldErrors({});
         }
         return;
       }
@@ -388,6 +478,7 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
   async function enterDemo() {
     setBusy(true);
     setError('');
+    setFieldErrors({});
     try {
       await login('asha@saferoam.app', 'SafeRoam2026!');
       onReady();
@@ -400,67 +491,110 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
 
   return (
     <main className="min-h-screen bg-[#FAF9F7] lg:grid lg:grid-cols-12">
-      {/* Editorial Twilight Sanctuary Panel */}
-      <section className="relative hidden overflow-hidden bg-[#121622] lg:col-span-6 lg:flex lg:flex-col lg:justify-between lg:p-12 xl:col-span-7 xl:p-16">
-        <img
-          src={twilightHero}
-          alt="Warmly lit evening boulevard in Bengaluru"
-          className="absolute inset-0 h-full w-full object-cover object-center opacity-75"
+      {/* Editorial Twilight Promenade Panel */}
+      <section className="relative hidden overflow-hidden bg-gradient-to-br from-[#141A2B] via-[#101420] to-[#1D131A] lg:col-span-6 lg:flex lg:flex-col lg:justify-between lg:p-12 xl:col-span-7 xl:p-16">
+        {!heroFailed && (
+          <img
+            src={pwaLoginHero}
+            alt="Woman walking confidently along a warmly lit tree-lined Bengaluru avenue at blue-hour twilight"
+            referrerPolicy="no-referrer"
+            loading="eager"
+            decoding="async"
+            onError={() => setHeroFailed(true)}
+            className="absolute inset-0 h-full w-full scale-[1.01] object-cover object-[center_26%]"
+          />
+        )}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-t from-[#0B0E16]/95 via-[#0B0E16]/30 to-[#0B0E16]/44"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0D1018] via-[#0D1018]/55 to-[#0D1018]/35" />
 
-        <div className="relative z-10 flex items-center gap-3.5">
-          <BrandMark size="md" />
-          <div>
-            <p className="text-base font-bold tracking-tight text-white">SafeRoam</p>
-            <p className="text-xs font-medium text-white/75">{config.market.countryName}-first personal safety</p>
+        <div className="relative z-10 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <BrandMark size="md" />
+            <div>
+              <p className="text-base font-bold tracking-tight text-white">SafeRoam</p>
+              <p className="text-xs font-medium text-white/80">{config.market.countryName}-first personal safety</p>
+            </div>
           </div>
+          <p className="text-xs font-medium text-white/80 tabular-nums">
+            Passive monitoring · {config.market.emergencyNumber} handoff
+          </p>
         </div>
 
         <div className="relative z-10 max-w-xl space-y-6">
-          <p className="text-xs font-semibold tracking-[0.2em] uppercase text-[#F7B2BE]">
-            Passive Protection · Zero Friction
+          <p className="text-sm font-semibold tracking-tight text-[#F7B2BE]">
+            Passive protection · Post-quantum encrypted
           </p>
-          <h1 className="text-4xl font-extrabold tracking-tight text-white leading-[1.08] xl:text-5xl">
+          <h1 className="text-balance text-4xl font-extrabold tracking-tight text-white leading-[1.08] xl:text-5xl">
             Move freely.
             <br />
             Stay quietly connected.
           </h1>
-          <p className="text-base leading-relaxed text-white/80">
-            SafeRoam monitors the journeys you choose to share—watching for unexpected stops, late arrivals, and
+          <p className="max-w-lg text-base leading-relaxed text-white/85">
+            SafeRoam watches over the journeys you choose to share—detecting unexpected stops, late arrivals, and
             silence, then escalating calmly to your trusted circle.
           </p>
 
-          <div className="grid grid-cols-3 gap-5 border-t border-white/15 pt-6 text-white">
+          <div className="grid grid-cols-3 gap-6 border-t border-white/15 pt-6 text-white">
             <div>
-              <p className="text-xs font-semibold text-white/60">Encryption</p>
-              <p className="mt-1 font-mono text-sm font-semibold">AES-256-GCM</p>
+              <p className="text-xs font-medium text-white/70">Session Cipher</p>
+              <p className="mt-1 font-mono text-xs font-semibold tabular-nums">{pqc.cipherLabel}</p>
             </div>
             <div>
-              <p className="text-xs font-semibold text-white/60">Covert Duress</p>
-              <p className="mt-1 text-sm font-semibold">Silent Escalation</p>
+              <p className="text-xs font-medium text-white/70">Covert Duress</p>
+              <p className="mt-1 text-sm font-semibold">Silent escalation</p>
             </div>
             <div>
-              <p className="text-xs font-semibold text-white/60">Response Model</p>
-              <p className="mt-1 text-sm font-semibold">Human-Led {config.market.emergencyNumber}</p>
+              <p className="text-xs font-medium text-white/70">Response Model</p>
+              <p className="mt-1 text-sm font-semibold tabular-nums">Human-led {config.market.emergencyNumber}</p>
             </div>
           </div>
         </div>
       </section>
 
       {/* Clean Authentication Column */}
-      <section className="flex min-h-screen flex-col justify-center px-5 py-10 sm:px-8 lg:col-span-6 lg:px-14 xl:col-span-5">
-        <div className="mx-auto w-full max-w-md animate-fade-up">
-          {/* Mobile Brand Header */}
-          <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <BrandMark size="md" />
+      <section className="flex min-h-screen flex-col justify-between px-5 py-6 sm:px-8 lg:col-span-6 lg:px-14 xl:col-span-5">
+        <div className="mx-auto flex w-full max-w-md items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 lg:hidden">
+            <BrandMark size="sm" />
             <div>
-              <p className="text-lg font-extrabold tracking-tight text-[#111318]">SafeRoam</p>
-              <p className="text-xs text-[#5C6270]">Personal safety companion</p>
+              <p className="text-base font-extrabold tracking-tight text-[#111318]">SafeRoam</p>
+              <p className="text-[11px] text-[#5C6270]">Personal safety</p>
+            </div>
+          </div>
+          <div className="ml-auto">
+            <QuantumCipherBadge />
+          </div>
+        </div>
+
+        <div className="mx-auto my-6 w-full max-w-md space-y-5 animate-fade-up lg:my-8">
+          {/* Mobile & Tablet Editorial Welcome Banner */}
+          <div className="relative h-48 overflow-hidden rounded-3xl bg-gradient-to-br from-[#141A2B] via-[#101420] to-[#1D131A] sm:h-56 lg:hidden">
+            {!heroFailed && (
+              <img
+                src={pwaLoginHero}
+                alt="Woman walking confidently along a warmly lit tree-lined Bengaluru avenue at blue-hour twilight"
+                referrerPolicy="no-referrer"
+                loading="eager"
+                decoding="async"
+                onError={() => setHeroFailed(true)}
+                className="absolute inset-0 h-full w-full object-cover object-[center_22%]"
+              />
+            )}
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-t from-[#0B0E16]/92 via-[#0B0E16]/34 to-[#0B0E16]/20"
+            />
+            <div className="relative z-10 flex h-full flex-col justify-end p-5">
+              <p className="text-xs font-semibold text-[#F7B2BE]">Passive protection · Post-quantum ready</p>
+              <h1 className="mt-1 text-balance text-xl font-extrabold tracking-tight text-white">
+                Move freely. Stay quietly connected.
+              </h1>
             </div>
           </div>
 
-          <div className="rounded-3xl border border-[#E8E3DC] bg-white p-7 shadow-[0_20px_50px_-24px_rgba(17,19,24,0.12)] sm:p-9">
+          <div className="rounded-3xl border border-[#E8E3DC] bg-white p-7 shadow-[0_24px_60px_-28px_rgba(17,19,24,0.16)] sm:p-9">
             {/* Segmented Switcher */}
             {mode !== 'forgot' && (
               <div className="mb-7 grid grid-cols-2 rounded-xl bg-[#F3F0EC] p-1">
@@ -468,10 +602,12 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
                   type="button"
                   onClick={() => {
                     setMode('login');
+                    setShowPassword(false);
                     setError('');
                     setInfo('');
+                    setFieldErrors({});
                   }}
-                  className={`rounded-lg py-2 text-xs font-bold transition-all ${
+                  className={`min-h-[40px] rounded-lg py-2 text-xs font-bold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D92D4B] ${
                     mode === 'login' ? 'bg-white text-[#111318] shadow-xs' : 'text-[#5C6270] hover:text-[#111318]'
                   }`}
                 >
@@ -481,10 +617,12 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
                   type="button"
                   onClick={() => {
                     setMode('register');
+                    setShowPassword(false);
                     setError('');
                     setInfo('');
+                    setFieldErrors({});
                   }}
-                  className={`rounded-lg py-2 text-xs font-bold transition-all ${
+                  className={`min-h-[40px] rounded-lg py-2 text-xs font-bold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D92D4B] ${
                     mode === 'register' ? 'bg-white text-[#111318] shadow-xs' : 'text-[#5C6270] hover:text-[#111318]'
                   }`}
                 >
@@ -510,30 +648,38 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
               </p>
             </div>
 
-            <form className="space-y-4" onSubmit={submit}>
+            <form className="space-y-4" onSubmit={submit} noValidate>
               {mode === 'register' && (
                 <>
                   <label className={LABEL_CLASS}>
                     Full name
                     <input
-                      className={INPUT_CLASS}
+                      className={inputClass(fieldErrors.name)}
                       autoComplete="name"
-                      required
+                      aria-invalid={Boolean(fieldErrors.name)}
                       placeholder="Asha Rao"
                       value={name}
-                      onChange={(e) => setName(e.target.value)}
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        clearFieldError('name');
+                      }}
                     />
+                    <FieldError message={fieldErrors.name} />
                   </label>
                   <label className={LABEL_CLASS}>
                     Mobile number
                     <input
-                      className={INPUT_CLASS}
+                      className={inputClass(fieldErrors.phone)}
                       type="tel"
                       autoComplete="tel"
-                      required
+                      aria-invalid={Boolean(fieldErrors.phone)}
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
+                      onChange={(e) => {
+                        setPhone(e.target.value);
+                        clearFieldError('phone');
+                      }}
                     />
+                    <FieldError message={fieldErrors.phone} />
                   </label>
                 </>
               )}
@@ -541,46 +687,68 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
               <label className={LABEL_CLASS}>
                 Email address
                 <input
-                  className={INPUT_CLASS}
+                  className={inputClass(fieldErrors.email)}
                   type="email"
                   autoComplete="email"
-                  required
+                  aria-invalid={Boolean(fieldErrors.email)}
                   placeholder="you@example.com"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    clearFieldError('email');
+                  }}
                 />
+                <FieldError message={fieldErrors.email} />
               </label>
 
               {mode !== 'forgot' && (
-                <label className={LABEL_CLASS}>
+                <div className={LABEL_CLASS}>
                   <span className="flex items-center justify-between">
-                    <span>Password</span>
+                    <label htmlFor="auth-password">Password</label>
                     {mode === 'login' && (
                       <button
                         type="button"
                         onClick={() => {
                           setMode('forgot');
+                          setShowPassword(false);
+                          setShowNewPassword(false);
                           setError('');
                           setInfo('');
+                          setFieldErrors({});
                           setResetStep('request');
                         }}
-                        className="text-xs font-semibold text-[#D92D4B] hover:underline"
+                        className="rounded text-xs font-semibold text-[#D92D4B] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D92D4B]"
                       >
                         Forgot password?
                       </button>
                     )}
                   </span>
-                  <input
-                    className={INPUT_CLASS}
-                    type="password"
-                    autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                    minLength={8}
-                    required
-                    placeholder="••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                </label>
+                  <div className="relative">
+                    <input
+                      id="auth-password"
+                      className={inputClass(fieldErrors.password, 'pr-12')}
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                      aria-invalid={Boolean(fieldErrors.password)}
+                      placeholder="••••••••"
+                      value={password}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        clearFieldError('password');
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      aria-pressed={showPassword}
+                      className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#5C6270] transition-colors hover:bg-[#F3F0EC] hover:text-[#111318] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#D92D4B]"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  <FieldError message={fieldErrors.password} />
+                </div>
               )}
 
               {mode === 'forgot' && resetStep === 'confirm' && (
@@ -588,51 +756,82 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
                   <label className={LABEL_CLASS}>
                     One-time reset code
                     <input
-                      className={`${INPUT_CLASS} font-mono`}
-                      required
+                      className={inputClass(fieldErrors.resetToken, 'font-mono')}
+                      aria-invalid={Boolean(fieldErrors.resetToken)}
                       value={resetToken}
-                      onChange={(e) => setResetToken(e.target.value)}
+                      onChange={(e) => {
+                        setResetToken(e.target.value);
+                        clearFieldError('resetToken');
+                      }}
                       placeholder="Paste reset code"
                     />
+                    <FieldError message={fieldErrors.resetToken} />
                   </label>
-                  <label className={LABEL_CLASS}>
-                    New password
-                    <input
-                      className={INPUT_CLASS}
-                      type="password"
-                      autoComplete="new-password"
-                      minLength={8}
-                      required
-                      placeholder="8+ chars, uppercase & number"
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                    />
-                  </label>
+                  <div className={LABEL_CLASS}>
+                    <label htmlFor="auth-new-password">New password</label>
+                    <div className="relative">
+                      <input
+                        id="auth-new-password"
+                        className={inputClass(fieldErrors.newPassword, 'pr-12')}
+                        type={showNewPassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        aria-invalid={Boolean(fieldErrors.newPassword)}
+                        placeholder="8+ chars, uppercase & number"
+                        value={newPassword}
+                        onChange={(e) => {
+                          setNewPassword(e.target.value);
+                          clearFieldError('newPassword');
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewPassword((v) => !v)}
+                        aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
+                        aria-pressed={showNewPassword}
+                        className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#5C6270] transition-colors hover:bg-[#F3F0EC] hover:text-[#111318] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#D92D4B]"
+                      >
+                        {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                    <FieldError message={fieldErrors.newPassword} />
+                  </div>
                 </>
               )}
 
               {mode === 'register' && (
                 <div className="space-y-2.5 pt-1 text-xs text-[#5C6270]">
-                  <label className="flex cursor-pointer items-start gap-2.5">
-                    <input
-                      type="checkbox"
-                      required
-                      checked={termsAccepted}
-                      onChange={(e) => setTermsAccepted(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 rounded border-[#D4CEC6] accent-[#111318]"
-                    />
-                    <span>I accept the SafeRoam Terms of Service.</span>
-                  </label>
-                  <label className="flex cursor-pointer items-start gap-2.5">
-                    <input
-                      type="checkbox"
-                      required
-                      checked={privacyAccepted}
-                      onChange={(e) => setPrivacyAccepted(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 rounded border-[#D4CEC6] accent-[#111318]"
-                    />
-                    <span>I accept the Privacy Policy & zero-tracking pledge.</span>
-                  </label>
+                  <div>
+                    <label className="flex cursor-pointer items-start gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={termsAccepted}
+                        aria-invalid={Boolean(fieldErrors.terms)}
+                        onChange={(e) => {
+                          setTermsAccepted(e.target.checked);
+                          clearFieldError('terms');
+                        }}
+                        className="mt-0.5 h-4 w-4 rounded border-[#D4CEC6] accent-[#111318]"
+                      />
+                      <span>I accept the SafeRoam Terms of Service.</span>
+                    </label>
+                    <FieldError message={fieldErrors.terms} />
+                  </div>
+                  <div>
+                    <label className="flex cursor-pointer items-start gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={privacyAccepted}
+                        aria-invalid={Boolean(fieldErrors.privacy)}
+                        onChange={(e) => {
+                          setPrivacyAccepted(e.target.checked);
+                          clearFieldError('privacy');
+                        }}
+                        className="mt-0.5 h-4 w-4 rounded border-[#D4CEC6] accent-[#111318]"
+                      />
+                      <span>I accept the Privacy Policy & zero-tracking pledge.</span>
+                    </label>
+                    <FieldError message={fieldErrors.privacy} />
+                  </div>
                   <p className="text-[11px] text-[#7A818F]">
                     Use at least 8 characters, one uppercase letter, and one number.
                   </p>
@@ -679,6 +878,7 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
                     setMode('login');
                     setError('');
                     setInfo('');
+                    setFieldErrors({});
                   }}
                   className={`${BTN_SECONDARY} w-full`}
                 >
@@ -709,9 +909,10 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
           </div>
 
           <p className="mt-5 flex items-center justify-center gap-1.5 text-center text-[11px] text-[#7A818F]">
-            <Lock className="h-3.5 w-3.5" /> HTTP-only secure session cookies · Credentials never stored in browser
+            <Lock className="h-3.5 w-3.5" /> HTTP-only secure cookies · {pqc.cipherLabel} session protection
           </p>
         </div>
+        <div className="h-1" />
       </section>
     </main>
   );
@@ -1062,8 +1263,10 @@ function AuthenticatedApp({ config }: { config: ClientConfig }) {
             </div>
 
             <div className="flex shrink-0 items-center gap-2.5">
+              <QuantumCipherBadge />
+
               <div
-                className={`hidden items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold sm:flex ${
+                className={`hidden items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold xl:flex ${
                   active
                     ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#047857]'
                     : 'border-[#E8E3DC] bg-white text-[#4C5260]'
@@ -1344,6 +1547,7 @@ function Home({
   setNotice: (v: string) => void;
 }) {
   const [destination, setDestination] = useState('');
+  const [destinationError, setDestinationError] = useState<string | undefined>();
   const [duration, setDuration] = useState<number>(config.journeyDurations[1]?.value ?? 30);
   const [transportMode, setTransportMode] = useState(config.transportModes[0]?.value ?? 'walk');
   const [busy, setBusy] = useState(false);
@@ -1377,6 +1581,7 @@ function Home({
       });
       onShareToken(created.shareToken);
       setDestination('');
+      setDestinationError(undefined);
       setNotice('Journey monitoring is now active.');
       await onChanged();
     } catch (reason) {
@@ -1388,7 +1593,12 @@ function Home({
 
   function start(event: React.FormEvent) {
     event.preventDefault();
-    if (!destination.trim()) return;
+    const err = validateDestination(destination);
+    if (err) {
+      setDestinationError(err);
+      return;
+    }
+    setDestinationError(undefined);
     setBusy(true);
     if (!navigator.geolocation) {
       void launchSession(12.9716, 77.5946);
@@ -1495,6 +1705,7 @@ function Home({
         <div className="grid gap-6 lg:grid-cols-12">
           <form
             onSubmit={start}
+            noValidate
             className="space-y-6 rounded-3xl border border-[#E8E3DC] bg-white p-6 sm:p-7 lg:col-span-7"
           >
             <div>
@@ -1509,13 +1720,17 @@ function Home({
               <div className="relative">
                 <MapPin className="pointer-events-none absolute top-3 left-3.5 h-4 w-4 text-[#8E94A0]" />
                 <input
-                  required
                   value={destination}
-                  onChange={(e) => setDestination(e.target.value)}
+                  aria-invalid={Boolean(destinationError)}
+                  onChange={(e) => {
+                    setDestination(e.target.value);
+                    if (destinationError) setDestinationError(undefined);
+                  }}
                   placeholder="e.g. Indiranagar Metro Station, Bengaluru"
-                  className={`${INPUT_CLASS} pl-10`}
+                  className={inputClass(destinationError, 'pl-10')}
                 />
               </div>
+              <FieldError message={destinationError} />
             </label>
 
             {/* Segmented Duration Selector */}
@@ -1761,15 +1976,23 @@ function Contacts({ setNotice }: { setNotice: (value: string) => void }) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('+91');
   const [email, setEmail] = useState('');
+  const [addErrors, setAddErrors] = useState<FieldErrors<'name' | 'phone' | 'email'>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editEmail, setEditEmail] = useState('');
+  const [editErrors, setEditErrors] = useState<FieldErrors<'name' | 'phone' | 'email'>>({});
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function add(event: React.FormEvent) {
     event.preventDefault();
+    const errs = validateContactForm({ name, phone, email, requirePhone: true });
+    if (Object.keys(errs).length > 0) {
+      setAddErrors(errs);
+      return;
+    }
+    setAddErrors({});
     setBusy(true);
     try {
       await api('/contacts', {
@@ -1799,11 +2022,18 @@ function Contacts({ setNotice }: { setNotice: (value: string) => void }) {
     setEditName(contact.contactName);
     setEditPhone(contact.contactPhone ?? '');
     setEditEmail(contact.contactEmail ?? '');
+    setEditErrors({});
     setConfirmDeleteId(null);
   }
 
   async function saveEdit(event: React.FormEvent, contactId: string) {
     event.preventDefault();
+    const errs = validateContactForm({ name: editName, phone: editPhone, email: editEmail, requirePhone: false });
+    if (Object.keys(errs).length > 0) {
+      setEditErrors(errs);
+      return;
+    }
+    setEditErrors({});
     setBusy(true);
     try {
       await api(`/contacts/${contactId}`, {
@@ -1875,26 +2105,61 @@ function Contacts({ setNotice }: { setNotice: (value: string) => void }) {
           resource.data.map((contact, idx) => (
             <article key={contact.id} className="rounded-2xl border border-[#E8E3DC] bg-white p-5">
               {editingId === contact.id ? (
-                <form className="space-y-3" onSubmit={(e) => void saveEdit(e, contact.id)}>
+                <form className="space-y-3" onSubmit={(e) => void saveEdit(e, contact.id)} noValidate>
                   <label className={LABEL_CLASS}>
                     Name
-                    <input className={INPUT_CLASS} required value={editName} onChange={(e) => setEditName(e.target.value)} />
+                    <input
+                      className={inputClass(editErrors.name)}
+                      aria-invalid={Boolean(editErrors.name)}
+                      value={editName}
+                      onChange={(e) => {
+                        setEditName(e.target.value);
+                        setEditErrors((cur) => ({ ...cur, name: undefined }));
+                      }}
+                    />
+                    <FieldError message={editErrors.name} />
                   </label>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <label className={LABEL_CLASS}>
                       Mobile number
-                      <input className={INPUT_CLASS} value={editPhone} onChange={(e) => setEditPhone(e.target.value)} />
+                      <input
+                        className={inputClass(editErrors.phone)}
+                        aria-invalid={Boolean(editErrors.phone)}
+                        value={editPhone}
+                        onChange={(e) => {
+                          setEditPhone(e.target.value);
+                          setEditErrors((cur) => ({ ...cur, phone: undefined }));
+                        }}
+                      />
+                      <FieldError message={editErrors.phone} />
                     </label>
                     <label className={LABEL_CLASS}>
                       Email (optional)
-                      <input className={INPUT_CLASS} type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} />
+                      <input
+                        className={inputClass(editErrors.email)}
+                        type="email"
+                        aria-invalid={Boolean(editErrors.email)}
+                        value={editEmail}
+                        onChange={(e) => {
+                          setEditEmail(e.target.value);
+                          setEditErrors((cur) => ({ ...cur, email: undefined }));
+                        }}
+                      />
+                      <FieldError message={editErrors.email} />
                     </label>
                   </div>
                   <div className="flex gap-2 pt-1">
                     <button className={BTN_PRIMARY} type="submit" disabled={busy}>
                       Save changes
                     </button>
-                    <button className={BTN_SECONDARY} type="button" onClick={() => setEditingId(null)}>
+                    <button
+                      className={BTN_SECONDARY}
+                      type="button"
+                      onClick={() => {
+                        setEditingId(null);
+                        setEditErrors({});
+                      }}
+                    >
                       Cancel
                     </button>
                   </div>
@@ -1974,22 +2239,53 @@ function Contacts({ setNotice }: { setNotice: (value: string) => void }) {
         )}
       </section>
 
-      <form className="h-fit space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-6 lg:col-span-5" onSubmit={add}>
+      <form className="h-fit space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-6 lg:col-span-5" onSubmit={add} noValidate>
         <div>
           <h2 className="text-base font-extrabold text-[#111318]">Add a trusted person</h2>
           <p className="mt-0.5 text-xs text-[#5C6270]">Contacts are notified in order of escalation priority.</p>
         </div>
         <label className={LABEL_CLASS}>
           Full name
-          <input className={INPUT_CLASS} required placeholder="e.g. Meera Rao" value={name} onChange={(e) => setName(e.target.value)} />
+          <input
+            className={inputClass(addErrors.name)}
+            aria-invalid={Boolean(addErrors.name)}
+            placeholder="e.g. Meera Rao"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setAddErrors((cur) => ({ ...cur, name: undefined }));
+            }}
+          />
+          <FieldError message={addErrors.name} />
         </label>
         <label className={LABEL_CLASS}>
           Mobile number
-          <input className={INPUT_CLASS} required value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <input
+            className={inputClass(addErrors.phone)}
+            type="tel"
+            aria-invalid={Boolean(addErrors.phone)}
+            value={phone}
+            onChange={(e) => {
+              setPhone(e.target.value);
+              setAddErrors((cur) => ({ ...cur, phone: undefined }));
+            }}
+          />
+          <FieldError message={addErrors.phone} />
         </label>
         <label className={LABEL_CLASS}>
           Email (optional)
-          <input className={INPUT_CLASS} type="email" placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input
+            className={inputClass(addErrors.email)}
+            type="email"
+            aria-invalid={Boolean(addErrors.email)}
+            placeholder="name@example.com"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setAddErrors((cur) => ({ ...cur, email: undefined }));
+            }}
+          />
+          <FieldError message={addErrors.email} />
         </label>
         <button className={`${BTN_PRIMARY} w-full`} disabled={busy}>
           <Plus className="h-4 w-4" /> {busy ? 'Saving…' : 'Add to trusted circle'}
@@ -2013,14 +2309,17 @@ function Checkins({ setNotice }: { setNotice: (value: string) => void }) {
   const [contactIds, setContactIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors<'deadline' | 'note' | 'contacts'>>({});
 
   async function create(event: React.FormEvent) {
     event.preventDefault();
     setActionError('');
-    if (contactIds.length === 0) {
-      setActionError('Select at least one trusted contact.');
+    const errs = validateCheckinForm({ deadline, note, contactIds });
+    if (Object.keys(errs).length > 0) {
+      setFieldErrors(errs);
       return;
     }
+    setFieldErrors({});
     setBusy(true);
     try {
       await api('/checkins', {
@@ -2099,7 +2398,7 @@ function Checkins({ setNotice }: { setNotice: (value: string) => void }) {
         )}
       </section>
 
-      <form className="h-fit space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-6 lg:col-span-5" onSubmit={create}>
+      <form className="h-fit space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-6 lg:col-span-5" onSubmit={create} noValidate>
         <div>
           <h2 className="text-base font-extrabold text-[#111318]">Schedule a check-in</h2>
           <p className="mt-0.5 text-xs text-[#5C6270]">If you miss the deadline, selected contacts are alerted.</p>
@@ -2108,47 +2407,67 @@ function Checkins({ setNotice }: { setNotice: (value: string) => void }) {
           Arrival deadline
           <input
             type="datetime-local"
-            required
-            min={initialDeadline()}
+            aria-invalid={Boolean(fieldErrors.deadline)}
             value={deadline}
-            onChange={(e) => setDeadline(e.target.value)}
-            className={`${INPUT_CLASS} font-mono`}
+            onChange={(e) => {
+              setDeadline(e.target.value);
+              setFieldErrors((cur) => ({ ...cur, deadline: undefined }));
+            }}
+            className={inputClass(fieldErrors.deadline, 'font-mono')}
           />
+          <FieldError message={fieldErrors.deadline} />
         </label>
         <label className={LABEL_CLASS}>
           Context note
           <textarea
             rows={3}
             maxLength={500}
+            aria-invalid={Boolean(fieldErrors.note)}
             value={note}
-            onChange={(e) => setNote(e.target.value)}
+            onChange={(e) => {
+              setNote(e.target.value);
+              setFieldErrors((cur) => ({ ...cur, note: undefined }));
+            }}
             placeholder="Where you expect to be or what contacts should know."
-            className={INPUT_CLASS}
+            className={inputClass(fieldErrors.note)}
           />
+          <FieldError message={fieldErrors.note} />
         </label>
-        <fieldset className="space-y-2 rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] p-3.5">
-          <legend className="px-1 text-xs font-semibold text-[#4C5260]">Notify if missed</legend>
-          {contacts.data.length ? (
-            contacts.data.map((contact) => (
-              <label key={contact.id} className="flex cursor-pointer items-center gap-2.5 text-sm text-[#111318]">
-                <input
-                  type="checkbox"
-                  checked={contactIds.includes(contact.id)}
-                  onChange={(e) =>
-                    setContactIds((cur) =>
-                      e.target.checked ? [...cur, contact.id] : cur.filter((id) => id !== contact.id)
-                    )
-                  }
-                  className="h-4 w-4 accent-[#111318]"
-                />
-                <span>{contact.contactName}</span>
-              </label>
-            ))
-          ) : (
-            <p className="text-xs text-[#5C6270]">Add a trusted contact first.</p>
-          )}
-        </fieldset>
-        {actionError && <p className="text-xs font-semibold text-[#D92D4B]">{actionError}</p>}
+        <div>
+          <fieldset
+            className={`space-y-2 rounded-2xl border p-3.5 ${
+              fieldErrors.contacts ? 'border-[#D92D4B] bg-[#FFF9FA]' : 'border-[#EFECE7] bg-[#FAF9F7]'
+            }`}
+          >
+            <legend className="px-1 text-xs font-semibold text-[#4C5260]">Notify if missed</legend>
+            {contacts.data.length ? (
+              contacts.data.map((contact) => (
+                <label key={contact.id} className="flex cursor-pointer items-center gap-2.5 text-sm text-[#111318]">
+                  <input
+                    type="checkbox"
+                    checked={contactIds.includes(contact.id)}
+                    onChange={(e) => {
+                      setContactIds((cur) =>
+                        e.target.checked ? [...cur, contact.id] : cur.filter((id) => id !== contact.id)
+                      );
+                      setFieldErrors((cur) => ({ ...cur, contacts: undefined }));
+                    }}
+                    className="h-4 w-4 accent-[#111318]"
+                  />
+                  <span>{contact.contactName}</span>
+                </label>
+              ))
+            ) : (
+              <p className="text-xs text-[#5C6270]">Add a trusted contact first.</p>
+            )}
+          </fieldset>
+          <FieldError message={fieldErrors.contacts} />
+        </div>
+        {actionError && (
+          <div className="rounded-xl border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-xs font-medium text-[#9F1239]" role="alert">
+            {actionError}
+          </div>
+        )}
         <button className={`${BTN_PRIMARY} w-full`} disabled={busy || contacts.data.length === 0}>
           {busy ? 'Scheduling…' : 'Schedule safety check-in'}
         </button>
@@ -2163,6 +2482,7 @@ function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNotice: (
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState(config.zoneCategories[0]?.value ?? 'poor_lighting');
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors<'title' | 'description' | 'category'>>({});
   const [busy, setBusy] = useState(false);
 
   async function submitAt(lat: number, lng: number) {
@@ -2182,6 +2502,7 @@ function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNotice: (
       });
       setTitle('');
       setDescription('');
+      setFieldErrors({});
       setNotice('Anonymous safety report submitted. Your identity is never shown publicly.');
       await zones.reload();
     } catch (reason) {
@@ -2193,6 +2514,12 @@ function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNotice: (
 
   function report(event: React.FormEvent) {
     event.preventDefault();
+    const errs = validateZoneForm({ title, description, category });
+    if (Object.keys(errs).length > 0) {
+      setFieldErrors(errs);
+      return;
+    }
+    setFieldErrors({});
     setBusy(true);
     if (!navigator.geolocation) {
       void submitAt(12.9716, 77.5946);
@@ -2257,28 +2584,60 @@ function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNotice: (
         )}
       </section>
 
-      <form className="h-fit space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-6 lg:col-span-5" onSubmit={report}>
+      <form className="h-fit space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-6 lg:col-span-5" onSubmit={report} noValidate>
         <div>
           <h2 className="text-base font-extrabold text-[#111318]">Report a safety notice</h2>
           <p className="mt-0.5 text-xs text-[#5C6270]">Published anonymously—reporter identity stays in private audit storage.</p>
         </div>
         <label className={LABEL_CLASS}>
           Title
-          <input className={INPUT_CLASS} maxLength={100} placeholder="e.g. Broken streetlights near bus stop" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <input
+            className={inputClass(fieldErrors.title)}
+            aria-invalid={Boolean(fieldErrors.title)}
+            maxLength={100}
+            placeholder="e.g. Broken streetlights near bus stop"
+            value={title}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              setFieldErrors((cur) => ({ ...cur, title: undefined }));
+            }}
+          />
+          <FieldError message={fieldErrors.title} />
         </label>
         <label className={LABEL_CLASS}>
           Details
-          <textarea rows={3} className={INPUT_CLASS} maxLength={1000} placeholder="Share clear factual details to help others route safely." value={description} onChange={(e) => setDescription(e.target.value)} />
+          <textarea
+            rows={3}
+            className={inputClass(fieldErrors.description)}
+            aria-invalid={Boolean(fieldErrors.description)}
+            maxLength={1000}
+            placeholder="Share clear factual details to help others route safely."
+            value={description}
+            onChange={(e) => {
+              setDescription(e.target.value);
+              setFieldErrors((cur) => ({ ...cur, description: undefined }));
+            }}
+          />
+          <FieldError message={fieldErrors.description} />
         </label>
         <label className={LABEL_CLASS}>
           Category
-          <select className={INPUT_CLASS} value={category} onChange={(e) => setCategory(e.target.value)}>
+          <select
+            className={inputClass(fieldErrors.category)}
+            aria-invalid={Boolean(fieldErrors.category)}
+            value={category}
+            onChange={(e) => {
+              setCategory(e.target.value);
+              setFieldErrors((cur) => ({ ...cur, category: undefined }));
+            }}
+          >
             {config.zoneCategories.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
               </option>
             ))}
           </select>
+          <FieldError message={fieldErrors.category} />
         </label>
         <button className={`${BTN_PRIMARY} w-full`} disabled={busy}>
           {busy ? 'Submitting…' : 'Submit anonymous report'}
@@ -2459,7 +2818,9 @@ function Tools({
   setFakeCall: (v: boolean) => void;
   setNotice: (v: string) => void;
 }) {
+  const pqc = usePqcSession();
   const [evidence, setEvidence] = useState('');
+  const [evidenceError, setEvidenceError] = useState<string | undefined>();
   const [callDelay, setCallDelay] = useState<number>(config.fakeCallDelays[0]?.value ?? 5);
   const [evidenceBusy, setEvidenceBusy] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -2469,16 +2830,40 @@ function Tools({
   const evidenceEntries = useResource<Evidence[]>('/evidence', []);
 
   async function saveEvidence() {
-    if (!evidence.trim()) return;
+    const err = validateEvidenceNote(evidence);
+    if (err) {
+      setEvidenceError(err);
+      return;
+    }
+    setEvidenceError(undefined);
     setEvidenceBusy(true);
     try {
+      const pqcEnvelope = await encryptWithPqc(evidence.trim());
       await api('/evidence', {
         method: 'POST',
-        body: JSON.stringify({ type: 'text', title: 'Safety note', content: evidence, sessionId: active?.sessionId ?? null }),
+        body: JSON.stringify(
+          pqcEnvelope
+            ? {
+                type: 'text',
+                title: 'Safety note',
+                pqcEnvelope,
+                sessionId: active?.sessionId ?? null,
+              }
+            : {
+                type: 'text',
+                title: 'Safety note',
+                content: evidence.trim(),
+                sessionId: active?.sessionId ?? null,
+              }
+        ),
       });
       setEvidence('');
       await evidenceEntries.reload();
-      setNotice('Encrypted evidence note saved to vault.');
+      setNotice(
+        pqcEnvelope
+          ? `Evidence note sealed with ${pqc.cipherLabel} and saved to vault.`
+          : 'Encrypted evidence note saved to vault.'
+      );
     } catch (reason) {
       setNotice(message(reason));
     } finally {
@@ -2667,21 +3052,31 @@ function Tools({
       <article className="space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-6 md:col-span-2 lg:col-span-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-base font-extrabold text-[#111318]">Encrypted Evidence Vault</h3>
-            <p className="text-xs text-[#5C6270]">Notes, photos, and audio clips encrypted with AES-256-GCM before storage.</p>
+            <h3 className="text-base font-extrabold text-[#111318]">Quantum-Resistant Evidence Vault</h3>
+            <p className="text-xs text-[#5C6270]">
+              Notes, photos, and audio clips sealed client-side with{' '}
+              <span className="font-mono font-semibold text-[#111318]">{pqc.cipherLabel}</span> before storage.
+            </p>
           </div>
           <span className="font-mono text-xs font-semibold text-[#5C6270] tabular">
             {evidenceEntries.data.length} stored
           </span>
         </div>
 
-        <textarea
-          rows={3}
-          value={evidence}
-          onChange={(e) => setEvidence(e.target.value)}
-          placeholder="Record vehicle numbers, locations, timestamps, or details you may need later…"
-          className={INPUT_CLASS}
-        />
+        <div>
+          <textarea
+            rows={3}
+            value={evidence}
+            aria-invalid={Boolean(evidenceError)}
+            onChange={(e) => {
+              setEvidence(e.target.value);
+              if (evidenceError) setEvidenceError(undefined);
+            }}
+            placeholder="Record vehicle numbers, locations, timestamps, or details you may need later…"
+            className={inputClass(evidenceError)}
+          />
+          <FieldError message={evidenceError} />
+        </div>
 
         <div className="flex flex-wrap gap-2.5">
           <button type="button" className={BTN_PRIMARY} disabled={evidenceBusy} onClick={() => void saveEvidence()}>
@@ -2714,6 +3109,30 @@ function Tools({
             <FileText className="h-3.5 w-3.5" /> Export PDF
           </button>
         </div>
+
+        {evidenceEntries.data.length > 0 && (
+          <div className="space-y-2 border-t border-[#EFECE7] pt-4">
+            <p className="text-[11px] font-bold tracking-wider uppercase text-[#7A818F]">Recent vault entries</p>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {evidenceEntries.data.slice(0, 4).map((entry) => (
+                <div key={entry.id} className="rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#111318]">{entry.title ?? entry.type}</span>
+                    <span className="font-mono text-[10px] font-semibold text-[#047857]">
+                      {entry.cipherMode ?? pqc.mode}
+                    </span>
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-xs text-[#5C6270]">
+                    {entry.content ?? '[Encrypted media attachment stored]'}
+                  </p>
+                  <p className="mt-1.5 font-mono text-[10px] text-[#7A818F] tabular">
+                    {new Date(entry.createdAt).toLocaleString()}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </article>
     </div>
   );
@@ -2733,10 +3152,14 @@ function Settings({
   setNotice: (value: string) => void;
   onLogout: () => Promise<void>;
 }) {
+  const pqc = usePqcSession();
   const [duressCurrentPwd, setDuressCurrentPwd] = useState('');
   const [duressPwd, setDuressPwd] = useState('');
+  const [duressErrors, setDuressErrors] = useState<FieldErrors<'current' | 'duress'>>({});
   const [changeCurrentPwd, setChangeCurrentPwd] = useState('');
   const [changeNewPwd, setChangeNewPwd] = useState('');
+  const [changeConfirmPwd, setChangeConfirmPwd] = useState('');
+  const [pwdErrors, setPwdErrors] = useState<FieldErrors<'current' | 'next' | 'confirm'>>({});
   const [secBusy, setSecBusy] = useState(false);
 
   async function enablePush() {
@@ -2759,6 +3182,20 @@ function Settings({
 
   async function saveDuress(event: React.FormEvent) {
     event.preventDefault();
+    const errs: FieldErrors<'current' | 'duress'> = {};
+    if (!duressCurrentPwd) errs.current = 'Enter your current primary password to authorize this change.';
+    if (duressPwd) {
+      const strongErr = validateStrongPassword(duressPwd, 'Duress password');
+      if (strongErr) errs.duress = strongErr;
+      else if (duressPwd === duressCurrentPwd) {
+        errs.duress = 'Duress password must be different from your primary password.';
+      }
+    }
+    if (Object.keys(errs).length > 0) {
+      setDuressErrors(errs);
+      return;
+    }
+    setDuressErrors({});
     setSecBusy(true);
     try {
       await api('/users/duress-password', {
@@ -2770,7 +3207,9 @@ function Settings({
       await onUserRefresh();
       setNotice(duressPwd ? 'Covert duress password configured.' : 'Covert duress password removed.');
     } catch (reason) {
-      setNotice(message(reason));
+      const msg = message(reason);
+      if (msg.toLowerCase().includes('current password')) setDuressErrors({ current: msg });
+      else setNotice(msg);
     } finally {
       setSecBusy(false);
     }
@@ -2778,6 +3217,21 @@ function Settings({
 
   async function savePassword(event: React.FormEvent) {
     event.preventDefault();
+    const errs: FieldErrors<'current' | 'next' | 'confirm'> = {};
+    if (!changeCurrentPwd) errs.current = 'Current password is required.';
+    const nextErr = validateStrongPassword(changeNewPwd, 'New password');
+    if (nextErr) errs.next = nextErr;
+    else if (changeNewPwd === changeCurrentPwd) {
+      errs.next = 'New password must be different from your current password.';
+    }
+    if (!changeConfirmPwd) errs.confirm = 'Confirm your new password.';
+    else if (changeConfirmPwd !== changeNewPwd) errs.confirm = 'Passwords do not match.';
+
+    if (Object.keys(errs).length > 0) {
+      setPwdErrors(errs);
+      return;
+    }
+    setPwdErrors({});
     setSecBusy(true);
     try {
       await api('/auth/password/change', {
@@ -2786,9 +3240,12 @@ function Settings({
       });
       setChangeCurrentPwd('');
       setChangeNewPwd('');
+      setChangeConfirmPwd('');
       setNotice('Primary account password updated.');
     } catch (reason) {
-      setNotice(message(reason));
+      const msg = message(reason);
+      if (msg.toLowerCase().includes('current password')) setPwdErrors({ current: msg });
+      else setNotice(msg);
     } finally {
       setSecBusy(false);
     }
@@ -2822,6 +3279,10 @@ function Settings({
             <dt className="text-[#5C6270]">Emergency number</dt>
             <dd className="font-mono font-semibold text-[#111318]">{config.market.emergencyNumber} (manual)</dd>
           </div>
+          <div className="flex items-center justify-between gap-2 py-3">
+            <dt className="text-[#5C6270]">Session cipher</dt>
+            <dd className="font-mono text-xs font-semibold text-[#047857]">{pqc.cipherLabel}</dd>
+          </div>
           <div className="flex items-center justify-between py-3">
             <dt className="text-[#5C6270]">Session protection</dt>
             <dd className="font-semibold text-[#111318]">HTTP-only cookies</dd>
@@ -2847,7 +3308,7 @@ function Settings({
 
       {/* Security & Duress Controls */}
       <div className="space-y-6 lg:col-span-7">
-        <form onSubmit={(e) => void saveDuress(e)} className="space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-6">
+        <form onSubmit={(e) => void saveDuress(e)} noValidate className="space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-6">
           <div className="flex items-start gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#FFF1F2] text-[#D92D4B]">
               <ShieldAlert className="h-5 w-5" />
@@ -2864,11 +3325,32 @@ function Settings({
           <div className="grid gap-3.5 sm:grid-cols-2">
             <label className={LABEL_CLASS}>
               Current primary password
-              <input className={INPUT_CLASS} type="password" required value={duressCurrentPwd} onChange={(e) => setDuressCurrentPwd(e.target.value)} />
+              <input
+                className={inputClass(duressErrors.current)}
+                type="password"
+                aria-invalid={Boolean(duressErrors.current)}
+                value={duressCurrentPwd}
+                onChange={(e) => {
+                  setDuressCurrentPwd(e.target.value);
+                  setDuressErrors((cur) => ({ ...cur, current: undefined }));
+                }}
+              />
+              <FieldError message={duressErrors.current} />
             </label>
             <label className={LABEL_CLASS}>
               Duress password (blank clears)
-              <input className={INPUT_CLASS} type="password" minLength={8} placeholder="8+ chars, uppercase & number" value={duressPwd} onChange={(e) => setDuressPwd(e.target.value)} />
+              <input
+                className={inputClass(duressErrors.duress)}
+                type="password"
+                aria-invalid={Boolean(duressErrors.duress)}
+                placeholder="8+ chars, uppercase & number"
+                value={duressPwd}
+                onChange={(e) => {
+                  setDuressPwd(e.target.value);
+                  setDuressErrors((cur) => ({ ...cur, duress: undefined }));
+                }}
+              />
+              <FieldError message={duressErrors.duress} />
             </label>
           </div>
           <button className={BTN_BRAND} type="submit" disabled={secBusy}>
@@ -2876,19 +3358,55 @@ function Settings({
           </button>
         </form>
 
-        <form onSubmit={(e) => void savePassword(e)} className="space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-6">
+        <form onSubmit={(e) => void savePassword(e)} noValidate className="space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-6">
           <div>
             <h3 className="text-base font-extrabold text-[#111318]">Change Primary Password</h3>
             <p className="mt-0.5 text-xs text-[#5C6270]">Rotate your primary password anytime.</p>
           </div>
           <div className="grid gap-3.5 sm:grid-cols-2">
-            <label className={LABEL_CLASS}>
+            <label className={`${LABEL_CLASS} sm:col-span-2`}>
               Current password
-              <input className={INPUT_CLASS} type="password" required value={changeCurrentPwd} onChange={(e) => setChangeCurrentPwd(e.target.value)} />
+              <input
+                className={inputClass(pwdErrors.current)}
+                type="password"
+                aria-invalid={Boolean(pwdErrors.current)}
+                value={changeCurrentPwd}
+                onChange={(e) => {
+                  setChangeCurrentPwd(e.target.value);
+                  setPwdErrors((cur) => ({ ...cur, current: undefined }));
+                }}
+              />
+              <FieldError message={pwdErrors.current} />
             </label>
             <label className={LABEL_CLASS}>
               New password
-              <input className={INPUT_CLASS} type="password" minLength={8} required placeholder="8+ chars, uppercase & number" value={changeNewPwd} onChange={(e) => setChangeNewPwd(e.target.value)} />
+              <input
+                className={inputClass(pwdErrors.next)}
+                type="password"
+                aria-invalid={Boolean(pwdErrors.next)}
+                placeholder="8+ chars, uppercase & number"
+                value={changeNewPwd}
+                onChange={(e) => {
+                  setChangeNewPwd(e.target.value);
+                  setPwdErrors((cur) => ({ ...cur, next: undefined }));
+                }}
+              />
+              <FieldError message={pwdErrors.next} />
+            </label>
+            <label className={LABEL_CLASS}>
+              Confirm new password
+              <input
+                className={inputClass(pwdErrors.confirm)}
+                type="password"
+                aria-invalid={Boolean(pwdErrors.confirm)}
+                placeholder="Re-enter new password"
+                value={changeConfirmPwd}
+                onChange={(e) => {
+                  setChangeConfirmPwd(e.target.value);
+                  setPwdErrors((cur) => ({ ...cur, confirm: undefined }));
+                }}
+              />
+              <FieldError message={pwdErrors.confirm} />
             </label>
           </div>
           <button className={BTN_PRIMARY} type="submit" disabled={secBusy}>

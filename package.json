@@ -23,7 +23,6 @@
     "lint": "npm run lint --workspace=apps/web-client",
     "dev:client": "npm run dev --workspace=apps/web-client",
     "build:client": "npm run build --workspace=apps/web-client",
-    "build:shared": "npm run build --workspace=packages/ts-types",
     "build:contracts": "npm run build --workspace=packages/contracts",
     "build:services": "npm run build:contracts && npm run build --workspace=services/api-gateway --workspace=services/identity-service --workspace=services/journey-service --workspace=services/alerting-service --workspace=services/community-service --workspace=services/evidence-service --workspace=services/operations-service",
     "typecheck:services": "npm run build:contracts && npm run typecheck --workspace=services/api-gateway --workspace=services/identity-service --workspace=services/journey-service --workspace=services/alerting-service --workspace=services/community-service --workspace=services/evidence-service --workspace=services/operations-service",
@@ -32,12 +31,17 @@
     "test:resilience": "node --test tests/resilience.test.mjs",
     "test:integration": "node --test tests/integration.test.mjs",
     "test:contract": "node --test tests/contract.test.mjs",
+    "test:security": "node --test tests/security.test.mjs",
     "test": "npm run build:services && node --test tests/*.test.mjs",
     "docker:env": "node scripts/generate-docker-env.mjs",
     "docker:config": "docker compose --env-file .env.docker config",
     "docker:up": "docker compose --env-file .env.docker up --build -d",
     "docker:down": "docker compose --env-file .env.docker down",
-    "docker:logs": "docker compose --env-file .env.docker logs -f api worker anomaly-service",
+    "docker:logs": "docker compose --env-file .env.docker logs -f api-gateway identity-service journey-service alerting-service anomaly-service",
     "docker:status": "docker compose --env-file .env.docker ps"
+  },
+  "dependencies": {
+    "@noble/post-quantum": "^0.8.0",
+    "jspdf": "^4.2.1"
   }
 }

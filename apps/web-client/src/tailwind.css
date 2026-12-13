@@ -74,6 +74,26 @@
   animation: fade-up 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes pqc-breathe {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(15, 157, 104, 0.22);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(15, 157, 104, 0);
+  }
+}
+
+.animate-pqc-breathe {
+  animation: pqc-breathe 3.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse-ring,
+  .animate-pqc-breathe {
+    animation: none;
+  }
+}
+
 .tabular {
   font-variant-numeric: tabular-nums;
 }

@@ -25,8 +25,10 @@ const lines = [
   'POSTGRES_DB=saferoam',
   `JWT_PRIVATE_KEY_BASE64=${Buffer.from(privateKey, 'utf8').toString('base64')}`,
   `JWT_PUBLIC_KEY_BASE64=${Buffer.from(publicKey, 'utf8').toString('base64')}`,
+  `JWT_SIGNING_SECRET=${randomBytes(32).toString('hex')}`,
   `DATA_ENCRYPTION_KEY_BASE64=${randomBytes(32).toString('base64')}`,
   `INTERNAL_HMAC_SECRET=${randomBytes(32).toString('hex')}`,
+  `INTERNAL_SERVICE_TOKEN=${randomBytes(32).toString('hex')}`,
   '',
 ];
 

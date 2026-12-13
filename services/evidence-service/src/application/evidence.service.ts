@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import {
   KAFKA_TOPICS,
   NotFoundError,
+  validateUploadMetadata,
   ValidationError,
   type OutboxStore,
 } from '@saferoam/contracts';
@@ -26,6 +27,7 @@ export class EvidenceApplicationService {
   }
 
   public async issueUploadGrant(userId: string, fileSizeBytes: number, mimeType: string) {
+    const validated = validateUploadMetadata(mimeType, fileSizeBytes);
     const uploadToken = crypto.randomBytes(24).toString('hex');
     const expiresAt = Date.now() + 10 * 60_000;
     const objectKey = `vault/${userId}/${crypto.randomUUID()}.enc`;
@@ -33,8 +35,8 @@ export class EvidenceApplicationService {
     return {
       uploadToken,
       expiresAt: new Date(expiresAt).toISOString(),
-      fileSizeBytes,
-      mimeType,
+      fileSizeBytes: validated.fileSizeBytes,
+      mimeType: validated.mimeType,
     };
   }
 

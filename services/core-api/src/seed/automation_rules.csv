@@ -1,5 +1,0 @@
-name,triggerType,conditions,actions,isActive,version
-Critical Route Deviation,anomaly_critical,"{""severity"": ""critical""}","[{""type"": ""create_incident"", ""priority"": ""P1""}, {""type"": ""notify_emergency_contacts""}]",true,1
-SOS Triggered,sos_triggered,"{}","[{""type"": ""create_incident"", ""priority"": ""P0""}, {""type"": ""dispatch_local_authorities""}, {""type"": ""notify_emergency_contacts""}]",true,1
-Repeated Failed Logins,failed_login_limit,"{""threshold"": 5, ""windowMinutes"": 15}","[{""type"": ""lock_account"", ""durationHours"": 24}, {""type"": ""send_security_email""}]",true,1
-Prolonged Stop in Unsafe Zone,prolonged_stop,"{""zoneType"": ""unsafe"", ""durationMinutes"": 10}","[{""type"": ""trigger_app_alarm""}, {""type"": ""create_alert"", ""severity"": ""high""}]",true,1

@@ -47,6 +47,7 @@ fun RegisterScreen(
     var phoneError by remember { mutableStateOf<String?>(null) }
     var passwordError by remember { mutableStateOf<String?>(null) }
     var confirmPasswordError by remember { mutableStateOf<String?>(null) }
+    var duressPasswordError by remember { mutableStateOf<String?>(null) }
 
     var passwordVisibility by remember { mutableStateOf(false) }
     var confirmPasswordVisibility by remember { mutableStateOf(false) }
@@ -273,9 +274,13 @@ fun RegisterScreen(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     AppTextField(
                         value = duressPassword,
-                        onValueChange = { duressPassword = it },
+                        onValueChange = {
+                            duressPassword = it
+                            duressPasswordError = null
+                        },
                         label = "Duress password (optional)",
                         placeholder = "Different from primary password",
+                        error = duressPasswordError,
                         visualTransformation = if (duressPasswordVisibility) VisualTransformation.None else PasswordVisualTransformation(),
                         leadingIcon = {
                             Icon(
@@ -423,14 +428,14 @@ fun RegisterScreen(
                     }
                     if (duressPassword.isNotEmpty()) {
                         if (duressPassword.length < 8) {
+                            duressPasswordError = "Duress password must be at least 8 characters"
                             hasError = true
-                            Toast.makeText(context, "Duress password must be at least 8 characters", Toast.LENGTH_SHORT).show()
                         } else if (!duressPassword.any { it.isUpperCase() } || !duressPassword.any { it.isDigit() }) {
+                            duressPasswordError = "Must include an uppercase letter and a number"
                             hasError = true
-                            Toast.makeText(context, "Duress password must contain an uppercase letter and a number", Toast.LENGTH_SHORT).show()
                         } else if (duressPassword == password) {
+                            duressPasswordError = "Must be different from your primary password"
                             hasError = true
-                            Toast.makeText(context, "Duress password must be different from your primary password", Toast.LENGTH_SHORT).show()
                         }
                     }
                     if (!termsAccepted || !privacyAccepted) {

@@ -13,6 +13,7 @@ import { InMemoryJourneyRepository } from './infrastructure/repositories.js';
 export interface JourneyAppOptions {
   readonly port?: number;
   readonly version?: string;
+  readonly internalAuthSecret?: string;
   readonly encryptionKey?: Buffer;
   readonly repository?: JourneyRepository;
   readonly outbox?: OutboxStore;
@@ -38,6 +39,7 @@ export function createJourneyApp(options: JourneyAppOptions = {}) {
       domain: 'safety',
       port,
       version,
+      internalAuthSecret: options.internalAuthSecret,
       readinessCheck: options.db ? () => options.db!.ping() : undefined,
       onShutdown: options.db ? () => options.db!.close() : undefined,
     },

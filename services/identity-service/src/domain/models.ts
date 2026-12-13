@@ -1,14 +1,26 @@
 import crypto from 'node:crypto';
-import { ValidationError } from '@saferoam/contracts';
+import {
+  signSessionToken,
+  ValidationError,
+  verifySignedSessionToken,
+  type SessionClaims,
+} from '@saferoam/contracts';
+
+export { signSessionToken, verifySignedSessionToken, type SessionClaims };
 
 export interface IdentityUser {
   id: string;
   name: string;
   email: string;
   phone: string;
+  role?: 'user' | 'admin';
   salt: string;
   passwordHash: string;
+  duressSalt?: string | null;
   duressHash: string | null;
+  mfaEnabled?: boolean;
+  mfaSecret?: string | null;
+  mfaRecoveryCodeHashes?: string[];
   fcmToken: string | null;
   createdAt: string;
   updatedAt: string;
@@ -32,21 +44,22 @@ export interface PasswordResetRecord {
   usedAt: string | null;
 }
 
-export interface SessionClaims {
-  sub: string;
-  email: string;
-  name: string;
-  isDuress: boolean;
-  jti: string;
-  exp: number;
-}
-
 export interface IdentityRepository {
   findUserByEmail(email: string): Promise<IdentityUser | null>;
   findUserById(userId: string): Promise<IdentityUser | null>;
   createUser(user: IdentityUser): Promise<IdentityUser>;
-  updateUserPasswords(userId: string, salt: string, passwordHash: string, duressHash?: string | null): Promise<void>;
-  updateDuressPassword(userId: string, duressHash: string | null): Promise<void>;
+  updateUserPasswords(
+    userId: string,
+    salt: string,
+    passwordHash: string,
+    duressHash?: string | null,
+    duressSalt?: string | null
+  ): Promise<void>;
+  updateDuressPassword(userId: string, duressHash: string | null, duressSalt?: string | null): Promise<void>;
+  updateMfaConfig(
+    userId: string,
+    config: { mfaEnabled: boolean; mfaSecret: string | null; mfaRecoveryCodeHashes: string[] }
+  ): Promise<void>;
   updateFcmToken(userId: string, fcmToken: string | null): Promise<void>;
   revokeSession(jti: string, expiresAt: string): Promise<void>;
   isSessionRevoked(jti: string): Promise<boolean>;
@@ -88,35 +101,4 @@ export function timingSafePasswordMatch(
 
 export function hashOpaqueToken(raw: string): string {
   return crypto.createHash('sha256').update(raw).digest('hex');
-}
-
-export function signSessionToken(
-  payload: Omit<SessionClaims, 'exp'>,
-  signingSecret: string,
-  ttlSeconds = 900
-): string {
-  const body = Buffer.from(
-    JSON.stringify({ ...payload, exp: Math.floor(Date.now() / 1000) + ttlSeconds })
-  ).toString('base64url');
-  const sig = crypto.createHmac('sha256', signingSecret).update(body).digest('base64url');
-  return `${body}.${sig}`;
-}
-
-export function verifySignedSessionToken(
-  token: string,
-  signingSecret: string
-): SessionClaims | null {
-  const [body, sig] = token.split('.');
-  if (!body || !sig) return null;
-  const expected = crypto.createHmac('sha256', signingSecret).update(body).digest('base64url');
-  if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {
-    return null;
-  }
-  try {
-    const parsed = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as SessionClaims;
-    if (parsed.exp < Math.floor(Date.now() / 1000)) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
 }

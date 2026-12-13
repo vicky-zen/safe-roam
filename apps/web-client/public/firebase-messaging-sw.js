@@ -1,12 +1,22 @@
-const CACHE = 'saferoam-shell-v2';
+const CACHE = 'saferoam-shell-v3';
 const SHELL = ['/', '/manifest.webmanifest', '/icon.svg'];
 self.addEventListener('install', (event) => event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL))));
 self.addEventListener('activate', (event) => event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))));
 self.addEventListener('fetch', (event) => {
   const request = event.request;
-  if (request.method !== 'GET' || new URL(request.url).pathname.startsWith('/api/')) return;
+  const reqUrl = new URL(request.url);
+  if (request.method !== 'GET' || reqUrl.pathname.startsWith('/api/')) return;
   event.respondWith(fetch(request).then((response) => {
-    if (response.ok && new URL(request.url).origin === self.location.origin) caches.open(CACHE).then((cache) => cache.put(request, response.clone()));
+    const cacheControl = (response.headers.get('cache-control') || '').toLowerCase();
+    const isCacheable =
+      response.ok &&
+      response.type === 'basic' &&
+      reqUrl.origin === self.location.origin &&
+      !cacheControl.includes('no-store') &&
+      !cacheControl.includes('private');
+    if (isCacheable) {
+      caches.open(CACHE).then((cache) => cache.put(request, response.clone()));
+    }
     return response;
   }).catch(() => caches.match(request).then((cached) => cached ?? caches.match('/'))));
 });
@@ -24,8 +34,16 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const requested = event.notification.data?.responseUrl;
-  const destination = typeof requested === 'string' && requested.startsWith(self.location.origin)
-    ? requested
-    : '/?view=alerts';
+  let destination = '/?view=alerts';
+  if (typeof requested === 'string' && requested.trim().length > 0) {
+    try {
+      const parsed = new URL(requested, self.location.origin);
+      if (parsed.origin === self.location.origin && (parsed.protocol === 'https:' || parsed.protocol === 'http:')) {
+        destination = parsed.href;
+      }
+    } catch {
+      destination = '/?view=alerts';
+    }
+  }
   event.waitUntil(clients.openWindow(destination));
 });

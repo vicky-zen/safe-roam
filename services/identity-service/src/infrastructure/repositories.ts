@@ -11,9 +11,14 @@ interface UserRow {
   name: string;
   email: string;
   phone: string;
+  role?: 'user' | 'admin';
   salt: string;
   password_hash: string;
+  duress_salt?: string | null;
   duress_hash: string | null;
+  mfa_enabled?: boolean;
+  mfa_secret?: string | null;
+  mfa_recovery_hashes?: string[] | null;
   fcm_token: string | null;
   created_at: string;
   updated_at: string;
@@ -36,9 +41,14 @@ function mapUserRow(r: UserRow): IdentityUser {
     name: r.name,
     email: r.email,
     phone: r.phone,
+    role: r.role ?? 'user',
     salt: r.salt,
     passwordHash: r.password_hash,
+    duressSalt: r.duress_salt ?? r.salt,
     duressHash: r.duress_hash,
+    mfaEnabled: Boolean(r.mfa_enabled),
+    mfaSecret: r.mfa_secret ?? null,
+    mfaRecoveryCodeHashes: Array.isArray(r.mfa_recovery_hashes) ? r.mfa_recovery_hashes : [],
     fcmToken: r.fcm_token,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
@@ -95,7 +105,8 @@ export class PostgresIdentityRepository implements IdentityRepository {
     userId: string,
     salt: string,
     passwordHash: string,
-    duressHash?: string | null
+    duressHash?: string | null,
+    _duressSalt?: string | null
   ): Promise<void> {
     if (duressHash !== undefined) {
       await this.db.query(
@@ -110,11 +121,25 @@ export class PostgresIdentityRepository implements IdentityRepository {
     );
   }
 
-  public async updateDuressPassword(userId: string, duressHash: string | null): Promise<void> {
+  public async updateDuressPassword(
+    userId: string,
+    duressHash: string | null,
+    _duressSalt?: string | null
+  ): Promise<void> {
     await this.db.query(`UPDATE users SET duress_hash = $2, updated_at = NOW() WHERE id = $1`, [
       userId,
       duressHash,
     ]);
+  }
+
+  public async updateMfaConfig(
+    userId: string,
+    config: { mfaEnabled: boolean; mfaSecret: string | null; mfaRecoveryCodeHashes: string[] }
+  ): Promise<void> {
+    await this.db.query(
+      `UPDATE users SET mfa_enabled = $2, mfa_secret = $3, mfa_recovery_hashes = $4, updated_at = NOW() WHERE id = $1`,
+      [userId, config.mfaEnabled, config.mfaSecret, JSON.stringify(config.mfaRecoveryCodeHashes)]
+    );
   }
 
   public async updateFcmToken(userId: string, fcmToken: string | null): Promise<void> {
@@ -271,20 +296,44 @@ export class InMemoryIdentityRepository implements IdentityRepository {
     userId: string,
     salt: string,
     passwordHash: string,
-    duressHash?: string | null
+    duressHash?: string | null,
+    duressSalt?: string | null
   ): Promise<void> {
     const user = this.usersById.get(userId);
     if (!user) return;
+    // Preserve existing duress salt before rotating primary salt so duress credentials remain verifiable
+    if (duressSalt !== undefined) {
+      user.duressSalt = duressSalt;
+    } else if (!user.duressSalt && user.duressHash) {
+      user.duressSalt = user.salt;
+    }
     user.salt = salt;
     user.passwordHash = passwordHash;
     if (duressHash !== undefined) user.duressHash = duressHash;
     user.updatedAt = new Date().toISOString();
   }
 
-  public async updateDuressPassword(userId: string, duressHash: string | null): Promise<void> {
+  public async updateDuressPassword(
+    userId: string,
+    duressHash: string | null,
+    duressSalt?: string | null
+  ): Promise<void> {
     const user = this.usersById.get(userId);
     if (!user) return;
     user.duressHash = duressHash;
+    user.duressSalt = duressHash ? (duressSalt ?? user.salt) : null;
+    user.updatedAt = new Date().toISOString();
+  }
+
+  public async updateMfaConfig(
+    userId: string,
+    config: { mfaEnabled: boolean; mfaSecret: string | null; mfaRecoveryCodeHashes: string[] }
+  ): Promise<void> {
+    const user = this.usersById.get(userId);
+    if (!user) return;
+    user.mfaEnabled = config.mfaEnabled;
+    user.mfaSecret = config.mfaSecret;
+    user.mfaRecoveryCodeHashes = [...config.mfaRecoveryCodeHashes];
     user.updatedAt = new Date().toISOString();
   }
 

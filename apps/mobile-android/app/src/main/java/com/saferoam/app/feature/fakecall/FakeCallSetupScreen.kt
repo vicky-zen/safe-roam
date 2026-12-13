@@ -34,6 +34,7 @@ fun FakeCallSetupScreen(
     val context = LocalContext.current
 
     var callerName by remember { mutableStateOf("Mom") }
+    var callerNameError by remember { mutableStateOf<String?>(null) }
     var selectedDelay by remember { mutableStateOf(10) } // Default 10 seconds
     val delays = listOf(0, 10, 30, 60, 300)
 
@@ -81,7 +82,10 @@ fun FakeCallSetupScreen(
                             color = if (isSelected) SafeRed else Border,
                             shape = RoundedCornerShape(20.dp)
                         )
-                        .clickable { callerName = name },
+                        .clickable {
+                            callerName = name
+                            callerNameError = null
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -99,8 +103,12 @@ fun FakeCallSetupScreen(
 
         CustomTextField(
             value = callerName,
-            onValueChange = { callerName = it },
-            label = "Or enter custom Caller Name / ID"
+            onValueChange = {
+                callerName = it
+                callerNameError = null
+            },
+            label = "Or enter custom Caller Name / ID",
+            error = callerNameError
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -160,8 +168,9 @@ fun FakeCallSetupScreen(
             text = "SET FAKE INCOMING CALL",
             onClick = {
                 if (callerName.isBlank()) {
-                    Toast.makeText(context, "Caller ID is required", Toast.LENGTH_SHORT).show()
+                    callerNameError = "Caller ID is required"
                 } else {
+                    callerNameError = null
                     Toast.makeText(context, "Fake call scheduled in $selectedDelay seconds", Toast.LENGTH_SHORT).show()
                     onTriggerFakeCall(callerName.trim(), selectedDelay)
                 }

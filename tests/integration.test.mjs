@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import test from 'node:test';
 
 process.env.SAFEROAM_LOG_SILENT = 'true';
 
+import { signSessionToken } from '../packages/contracts/dist/index.js';
 import { createApiGatewayApp } from '../services/api-gateway/dist/app.js';
 import { createIdentityApp } from '../services/identity-service/dist/app.js';
 import { createJourneyApp } from '../services/journey-service/dist/app.js';
@@ -24,12 +26,15 @@ async function jsonFetch(url, init = {}) {
 }
 
 test('Integration: Full 7-service distributed SafeRoam mesh via API Gateway', async (t) => {
-  const identity = createIdentityApp({ port: 0, signingSecret: 'test-signing-secret-32-bytes-long!' });
-  const journey = createJourneyApp({ port: 0 });
-  const alerting = createAlertingApp({ port: 0 });
-  const community = createCommunityApp({ port: 0 });
-  const evidence = createEvidenceApp({ port: 0 });
-  const operations = createOperationsApp({ port: 0 });
+  const signingSecret = 'test-signing-secret-32-bytes-long!';
+  const internalAuthSecret = 'test-internal-service-secret-32b!';
+
+  const identity = createIdentityApp({ port: 0, signingSecret, internalAuthSecret });
+  const journey = createJourneyApp({ port: 0, internalAuthSecret });
+  const alerting = createAlertingApp({ port: 0, internalAuthSecret });
+  const community = createCommunityApp({ port: 0, internalAuthSecret });
+  const evidence = createEvidenceApp({ port: 0, internalAuthSecret });
+  const operations = createOperationsApp({ port: 0, internalAuthSecret });
 
   const [idPort, jPort, alPort, comPort, evPort, opPort] = await Promise.all([
     identity.listen(0),
@@ -42,6 +47,8 @@ test('Integration: Full 7-service distributed SafeRoam mesh via API Gateway', as
 
   const gateway = createApiGatewayApp({
     port: 0,
+    signingSecret,
+    internalAuthSecret,
     circuitFailureThreshold: 2,
     circuitResetTimeoutMs: 5_000,
     upstreams: {
@@ -68,7 +75,7 @@ test('Integration: Full 7-service distributed SafeRoam mesh via API Gateway', as
     ]);
   });
 
-  // 1. Client config & CSRF enforcement on API Gateway
+  // 1. Client config & double-submit CSRF enforcement on API Gateway
   const cfg = await jsonFetch(`${gwBase}/config/client`);
   assert.equal(cfg.status, 200);
   assert.equal(cfg.body.data.market.emergencyNumber, '112');
@@ -84,12 +91,32 @@ test('Integration: Full 7-service distributed SafeRoam mesh via API Gateway', as
   assert.equal(csrfRes.status, 200);
   const csrfToken = csrfRes.body.data.csrfToken;
 
-  const gwHeaders = (userId = '', isAdmin = false) => ({
-    'content-type': 'application/json',
-    'x-csrf-token': csrfToken,
-    ...(userId ? { 'x-saferoam-user-id': userId } : {}),
-    ...(isAdmin ? { 'x-saferoam-is-admin': 'true' } : {}),
-  });
+  const mintToken = (userId, isAdmin = false) =>
+    signSessionToken(
+      {
+        sub: userId,
+        email: `${userId}@example.com`,
+        name: userId,
+        role: isAdmin ? 'admin' : 'user',
+        isAdmin,
+        isDuress: false,
+        jti: crypto.randomUUID(),
+      },
+      signingSecret,
+      900
+    );
+
+  const gwHeaders = (userId = '', isAdmin = false, contentType = 'application/json') => {
+    const cookieParts = [`sr_csrf=${csrfToken}`];
+    if (userId) {
+      cookieParts.push(`sr_access=${encodeURIComponent(mintToken(userId, isAdmin))}`);
+    }
+    return {
+      'content-type': contentType,
+      'x-csrf-token': csrfToken,
+      cookie: cookieParts.join('; '),
+    };
+  };
 
   // 2. Identity: Register, Login, Covert Duress, Contacts full CRUD + reorder, Password recovery
   const reg = await jsonFetch(`${gwBase}/auth/register`, {
@@ -126,7 +153,10 @@ test('Integration: Full 7-service distributed SafeRoam mesh via API Gateway', as
   });
   assert.equal(duressLogin.status, 200);
   assert.equal(duressLogin.body.data.user.email, 'asha@example.com');
-  const idOutbox = await jsonFetch(`http://127.0.0.1:${idPort}/internal/v1/outbox/pending`);
+  const idOutbox = await jsonFetch(`http://127.0.0.1:${idPort}/internal/v1/outbox/pending`, {
+    headers: { 'x-saferoam-internal-token': internalAuthSecret },
+  });
+  assert.equal(idOutbox.status, 200);
   assert.equal(idOutbox.body.data.some((e) => e.eventType === 'identity.duress_detected'), true);
 
   // Contacts CRUD & priority reorder
@@ -220,7 +250,10 @@ test('Integration: Full 7-service distributed SafeRoam mesh via API Gateway', as
   // 4. Alerting: Idempotent trigger -> Public Acknowledge -> User Read/Resolve/Delete
   const trig1 = await jsonFetch(`http://127.0.0.1:${alPort}/internal/v1/alerts/trigger`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: {
+      'content-type': 'application/json',
+      'x-saferoam-internal-token': internalAuthSecret,
+    },
     body: JSON.stringify({
       idempotencyKey: 'anom-1',
       userId,
@@ -237,7 +270,10 @@ test('Integration: Full 7-service distributed SafeRoam mesh via API Gateway', as
 
   const trigDup = await jsonFetch(`http://127.0.0.1:${alPort}/internal/v1/alerts/trigger`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: {
+      'content-type': 'application/json',
+      'x-saferoam-internal-token': internalAuthSecret,
+    },
     body: JSON.stringify({ idempotencyKey: 'anom-1', userId, alertType: 'late_arrival' }),
   });
   assert.equal(trigDup.status, 200);
@@ -297,8 +333,9 @@ test('Integration: Full 7-service distributed SafeRoam mesh via API Gateway', as
 
   const grant = await jsonFetch(`${gwBase}/evidence/upload`, {
     method: 'POST',
-    headers: gwHeaders(userId),
+    headers: gwHeaders(userId, false, 'image/jpeg'),
   });
+  assert.equal(grant.status, 201);
   const uploadToken = grant.body.data.uploadToken;
   const mediaOk = await jsonFetch(`${gwBase}/evidence`, {
     method: 'POST',

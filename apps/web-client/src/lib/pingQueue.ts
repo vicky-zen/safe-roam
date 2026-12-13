@@ -35,3 +35,18 @@ export async function removePing(id: string): Promise<void> {
     tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error);
   });
 }
+
+export async function clearQueuedPings(): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  try {
+    const db = await database();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Ignore storage unavailability during logout cleanup
+  }
+}

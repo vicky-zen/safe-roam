@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import {
   createMicroserviceServer,
   InMemoryOutbox,
+  parseCookies,
   UnauthorizedError,
   type OutboxStore,
   type SqlExecutor,
@@ -14,19 +15,19 @@ export interface IdentityAppOptions {
   readonly port?: number;
   readonly version?: string;
   readonly signingSecret?: string;
+  readonly internalAuthSecret?: string;
   readonly repository?: IdentityRepository;
   readonly outbox?: OutboxStore;
   readonly db?: SqlExecutor;
 }
 
-function extractAccessCookie(cookieHeader: string | undefined): string | null {
-  if (!cookieHeader) return null;
-  for (const part of cookieHeader.split(';')) {
-    const idx = part.indexOf('=');
-    if (idx === -1) continue;
-    if (part.slice(0, idx).trim() === 'sr_access') {
-      return decodeURIComponent(part.slice(idx + 1).trim());
-    }
+function extractAccessToken(headers: Record<string, string | string[] | undefined>): string | null {
+  const cookies = parseCookies(typeof headers.cookie === 'string' ? headers.cookie : undefined);
+  if (cookies.sr_access) return cookies.sr_access;
+  const authHeader = typeof headers.authorization === 'string' ? headers.authorization : '';
+  if (authHeader.startsWith('Bearer ')) {
+    const bearer = authHeader.slice('Bearer '.length).trim();
+    return bearer || null;
   }
   return null;
 }
@@ -46,6 +47,7 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
       domain: 'core',
       port,
       version,
+      internalAuthSecret: options.internalAuthSecret,
       readinessCheck: options.db ? () => options.db!.ping() : undefined,
       onShutdown: options.db ? () => options.db!.close() : undefined,
     },
@@ -67,11 +69,21 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
       }
 
       if (ctx.method === 'POST' && ctx.pathname === '/auth/login') {
-        const body = await ctx.readJson<{ email?: string; password?: string }>();
+        const body = await ctx.readJson<{
+          email?: string;
+          password?: string;
+          totpCode?: string;
+          recoveryCode?: string;
+        }>();
+        const clientIp =
+          (ctx.req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ||
+          ctx.req.socket.remoteAddress;
         const result = await useCases.login({
           email: body.email,
           password: body.password,
-          remoteAddress: ctx.req.socket.remoteAddress,
+          totpCode: body.totpCode,
+          recoveryCode: body.recoveryCode,
+          remoteAddress: clientIp,
           traceparent: ctx.traceparent,
         });
         ctx.res.setHeader(
@@ -85,8 +97,19 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
         return true;
       }
 
+      if (ctx.method === 'POST' && ctx.pathname === '/auth/refresh') {
+        const token = extractAccessToken(ctx.req.headers);
+        const refreshed = await useCases.refreshSession(token);
+        ctx.res.setHeader(
+          'Set-Cookie',
+          `sr_access=${encodeURIComponent(refreshed.token)}; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=${refreshed.expiresIn}`
+        );
+        ctx.sendJson(200, { success: true, data: { expiresIn: refreshed.expiresIn } });
+        return true;
+      }
+
       if (ctx.method === 'POST' && ctx.pathname === '/auth/logout') {
-        await useCases.logout(extractAccessCookie(ctx.req.headers.cookie));
+        await useCases.logout(extractAccessToken(ctx.req.headers));
         ctx.res.setHeader('Set-Cookie', 'sr_access=; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=0');
         ctx.sendJson(200, { success: true, data: { ok: true } });
         return true;
@@ -112,7 +135,7 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
         return true;
       }
 
-      // ── Internal mTLS Endpoints ─────────────────────────────────
+      // ── Internal Service Endpoints (token-verified by service-kit) ──
       const internalContactMatch = ctx.pathname.match(/^\/internal\/v1\/contacts\/([^/]+)$/);
       if (ctx.method === 'GET' && internalContactMatch) {
         const activeContacts = await useCases.listContacts(internalContactMatch[1]!);
@@ -125,9 +148,9 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
         return true;
       }
 
-      // ── Authenticated User & Contacts Endpoints ─────────────────
-      const accessCookie = extractAccessCookie(ctx.req.headers.cookie);
-      const claims = accessCookie ? await useCases.verifyAccessToken(accessCookie) : null;
+      // ── Authenticated User, MFA & Contacts Endpoints ────────────
+      const accessToken = extractAccessToken(ctx.req.headers);
+      const claims = accessToken ? await useCases.verifyAccessToken(accessToken) : null;
       const effectiveUserId = claims?.sub ?? ctx.userId;
       if (!effectiveUserId) {
         throw new UnauthorizedError('Authentication required.');
@@ -161,9 +184,35 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
         await useCases.changePassword(
           effectiveUserId,
           String(body.currentPassword ?? ''),
-          String(body.newPassword ?? '')
+          String(body.newPassword ?? ''),
+          accessToken
         );
+        ctx.res.setHeader('Set-Cookie', 'sr_access=; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=0');
         ctx.sendJson(200, { success: true, data: { updated: true } });
+        return true;
+      }
+
+      if (ctx.method === 'POST' && ctx.pathname === '/auth/mfa/enroll') {
+        const enrollment = await useCases.enrollMfa(effectiveUserId);
+        ctx.sendJson(200, { success: true, data: enrollment });
+        return true;
+      }
+
+      if (ctx.method === 'POST' && ctx.pathname === '/auth/mfa/confirm') {
+        const body = await ctx.readJson<{ totpCode?: string }>();
+        const confirmed = await useCases.confirmMfa(effectiveUserId, String(body.totpCode ?? ''));
+        ctx.sendJson(200, { success: true, data: confirmed });
+        return true;
+      }
+
+      if (ctx.method === 'POST' && ctx.pathname === '/auth/mfa/disable') {
+        const body = await ctx.readJson<{ currentPassword?: string; totpCode?: string }>();
+        const disabled = await useCases.disableMfa(
+          effectiveUserId,
+          String(body.currentPassword ?? ''),
+          String(body.totpCode ?? '')
+        );
+        ctx.sendJson(200, { success: true, data: disabled });
         return true;
       }
 

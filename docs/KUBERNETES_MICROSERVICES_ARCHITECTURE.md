@@ -81,5 +81,5 @@ npm run validate:k8s
 npm run typecheck:services
 ```
 
-Legacy `services/core-api` is preserved as a deprecated Strangler Fig reference (see `services/core-api/DEPRECATED.md`).
+All legacy monolith routes have been fully migrated to the domain microservices above and the deprecated monolith has been decommissioned.
 

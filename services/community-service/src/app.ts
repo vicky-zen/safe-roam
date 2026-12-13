@@ -12,6 +12,7 @@ import { InMemoryCommunityRepository } from './infrastructure/repositories.js';
 export interface CommunityAppOptions {
   readonly port?: number;
   readonly version?: string;
+  readonly internalAuthSecret?: string;
   readonly repository?: CommunityRepository;
   readonly outbox?: OutboxStore;
   readonly db?: SqlExecutor;
@@ -30,6 +31,7 @@ export function createCommunityApp(options: CommunityAppOptions = {}) {
       domain: 'core',
       port,
       version,
+      internalAuthSecret: options.internalAuthSecret,
       readinessCheck: options.db ? () => options.db!.ping() : undefined,
       onShutdown: options.db ? () => options.db!.close() : undefined,
     },

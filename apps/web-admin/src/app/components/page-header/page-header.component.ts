@@ -47,6 +47,7 @@ export class PageHeaderComponent implements OnInit {
   notificationsError = signal('');
   activeAlertCount = computed(() => this.notifications().filter(item => item.active).length);
   sectionLabel = signal('Overview');
+  activeCipherMode = signal('ML-KEM-768 + AES-256-GCM');
 
   adminName = computed(() => this.adminService.admin()?.name || 'Signed-in operator');
   adminRole = computed(() => {

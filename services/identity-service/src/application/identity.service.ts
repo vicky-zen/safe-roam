@@ -1,10 +1,15 @@
 import crypto from 'node:crypto';
 import {
+  buildOtpAuthUri,
   ConflictError,
+  generateRecoveryCodes,
+  generateTotpSecret,
   KAFKA_TOPICS,
   NotFoundError,
+  RateLimitError,
   UnauthorizedError,
   ValidationError,
+  verifyTotpCode,
   type DuressDetectedPayload,
   type OutboxStore,
 } from '@saferoam/contracts';
@@ -21,12 +26,90 @@ import {
   type TrustedContact,
 } from '../domain/models.js';
 
+interface FailureTrackerEntry {
+  failures: number[];
+  lockedUntilMs: number;
+}
+
+const MAX_FAILED_LOGIN_PER_ACCOUNT = 5;
+const MAX_FAILED_LOGIN_PER_IP = 20;
+const FAILED_LOGIN_WINDOW_MS = 15 * 60_000;
+const ACCOUNT_LOCKOUT_MS = 15 * 60_000;
+
 export class IdentityApplicationService {
+  private readonly loginFailures = new Map<string, FailureTrackerEntry>();
+
   constructor(
     private readonly repo: IdentityRepository,
     private readonly outbox: OutboxStore,
     private readonly signingSecret: string
   ) {}
+
+  private checkLoginLockout(key: string): void {
+    const now = Date.now();
+    const entry = this.loginFailures.get(key);
+    if (!entry) return;
+    if (entry.lockedUntilMs > now) {
+      const retryAfterSec = Math.max(1, Math.ceil((entry.lockedUntilMs - now) / 1000));
+      throw new RateLimitError(
+        'Too many failed login attempts. Account temporarily locked for security.',
+        retryAfterSec
+      );
+    }
+    entry.failures = entry.failures.filter((ts) => now - ts < FAILED_LOGIN_WINDOW_MS);
+    if (entry.failures.length === 0) {
+      this.loginFailures.delete(key);
+    }
+  }
+
+  private async recordLoginFailure(
+    key: string,
+    maxAttempts: number,
+    email: string,
+    remoteAddress: string | undefined,
+    traceparent: string | undefined,
+    reason: string
+  ): Promise<void> {
+    const now = Date.now();
+    const entry = this.loginFailures.get(key) ?? { failures: [], lockedUntilMs: 0 };
+    entry.failures = entry.failures.filter((ts) => now - ts < FAILED_LOGIN_WINDOW_MS);
+    entry.failures.push(now);
+    let locked = false;
+    if (entry.failures.length >= maxAttempts) {
+      entry.lockedUntilMs = now + ACCOUNT_LOCKOUT_MS;
+      locked = true;
+    }
+    this.loginFailures.set(key, entry);
+
+    const ipHash = remoteAddress
+      ? crypto.createHash('sha256').update(remoteAddress).digest('hex')
+      : null;
+
+    await this.outbox.enqueue(
+      'identity-service',
+      KAFKA_TOPICS.AUDIT_EVENTS,
+      locked ? 'security.account_locked' : 'security.login_failed',
+      'auth',
+      crypto.createHash('sha256').update(email || 'unknown').digest('hex').slice(0, 16),
+      {
+        actorId: null,
+        actorRole: 'anonymous',
+        action: locked ? 'auth.account_locked' : 'auth.login_failed',
+        resourceType: 'session',
+        resourceId: null,
+        outcome: 'failure',
+        ipHash,
+        reason,
+        attemptCount: entry.failures.length,
+      },
+      `auth-fail:${key}:${now}`,
+      traceparent
+    );
+  }
+
+  private clearLoginFailures(key: string): void {
+    this.loginFailures.delete(key);
+  }
 
   public async register(input: {
     name?: string;
@@ -45,6 +128,9 @@ export class IdentityApplicationService {
     if (!name || !email || !phone) {
       throw new ValidationError('Name, email, and phone number are required.');
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new ValidationError('A valid email address is required.');
+    }
     assertStrongPassword(password, 'Password');
     if (!input.termsAccepted || !input.privacyAccepted) {
       throw new ValidationError('You must accept the Terms of Service and Privacy Policy.');
@@ -62,15 +148,24 @@ export class IdentityApplicationService {
     }
 
     const salt = crypto.randomBytes(16).toString('hex');
+    const duressSalt = input.duressPassword ? crypto.randomBytes(16).toString('hex') : null;
     const now = new Date().toISOString();
     const user: IdentityUser = {
       id: crypto.randomUUID(),
       name,
       email,
       phone,
+      role: 'user',
       salt,
       passwordHash: derivePasswordHash(password, salt).toString('hex'),
-      duressHash: input.duressPassword ? derivePasswordHash(input.duressPassword, salt).toString('hex') : null,
+      duressSalt,
+      duressHash:
+        input.duressPassword && duressSalt
+          ? derivePasswordHash(input.duressPassword, duressSalt).toString('hex')
+          : null,
+      mfaEnabled: false,
+      mfaSecret: null,
+      mfaRecoveryCodeHashes: [],
       fcmToken: null,
       createdAt: now,
       updatedAt: now,
@@ -83,34 +178,134 @@ export class IdentityApplicationService {
   public async login(input: {
     email?: string;
     password?: string;
+    totpCode?: string;
+    recoveryCode?: string;
     remoteAddress?: string;
     traceparent?: string;
   }): Promise<{
     token: string;
     expiresIn: number;
-    user: { id: string; email: string; name: string; phone: string; hasDuressPassword: boolean };
+    user: {
+      id: string;
+      email: string;
+      name: string;
+      phone: string;
+      role: 'user' | 'admin';
+      hasDuressPassword: boolean;
+      mfaEnabled: boolean;
+    };
   }> {
     const email = String(input.email ?? '').trim().toLowerCase();
     const password = String(input.password ?? '');
+    const emailKey = `email:${email}`;
+    const ipKey = input.remoteAddress ? `ip:${input.remoteAddress}` : null;
+
+    this.checkLoginLockout(emailKey);
+    if (ipKey) this.checkLoginLockout(ipKey);
+
     const user = await this.repo.findUserByEmail(email);
     if (!user) {
       // Constant-work decoy scrypt to resist account enumeration via timing
       derivePasswordHash(password, '0000000000000000');
+      await this.recordLoginFailure(
+        emailKey,
+        MAX_FAILED_LOGIN_PER_ACCOUNT,
+        email,
+        input.remoteAddress,
+        input.traceparent,
+        'invalid_credentials'
+      );
+      if (ipKey) {
+        await this.recordLoginFailure(
+          ipKey,
+          MAX_FAILED_LOGIN_PER_IP,
+          email,
+          input.remoteAddress,
+          input.traceparent,
+          'invalid_credentials'
+        );
+      }
       throw new UnauthorizedError('Invalid email or password.');
     }
 
     const normalMatch = timingSafePasswordMatch(password, user.salt, user.passwordHash);
-    const duressMatch = timingSafePasswordMatch(password, user.salt, user.duressHash);
+    const effectiveDuressSalt = user.duressSalt ?? user.salt;
+    const duressMatch = timingSafePasswordMatch(password, effectiveDuressSalt, user.duressHash);
     if (!normalMatch && !duressMatch) {
+      await this.recordLoginFailure(
+        emailKey,
+        MAX_FAILED_LOGIN_PER_ACCOUNT,
+        email,
+        input.remoteAddress,
+        input.traceparent,
+        'invalid_credentials'
+      );
+      if (ipKey) {
+        await this.recordLoginFailure(
+          ipKey,
+          MAX_FAILED_LOGIN_PER_IP,
+          email,
+          input.remoteAddress,
+          input.traceparent,
+          'invalid_credentials'
+        );
+      }
       throw new UnauthorizedError('Invalid email or password.');
     }
 
     const isDuress = !normalMatch && duressMatch;
+
+    // Enforce RFC 6238 TOTP MFA on standard logins when enrolled.
+    // Covert duress logins bypass MFA prompt intentionally so a coerced user triggers silent SOS without alerting the coercer.
+    if (!isDuress && user.mfaEnabled && user.mfaSecret) {
+      const providedTotp = String(input.totpCode ?? '').trim();
+      const providedRecovery = String(input.recoveryCode ?? '').trim().toUpperCase();
+      if (!providedTotp && !providedRecovery) {
+        throw new UnauthorizedError('Multi-factor authentication code required.');
+      }
+
+      let mfaVerified = false;
+      if (providedTotp && verifyTotpCode(user.mfaSecret, providedTotp)) {
+        mfaVerified = true;
+      } else if (providedRecovery) {
+        const recoveryHash = hashOpaqueToken(providedRecovery);
+        const hashes = user.mfaRecoveryCodeHashes ?? [];
+        const matchIdx = hashes.indexOf(recoveryHash);
+        if (matchIdx !== -1) {
+          mfaVerified = true;
+          const remaining = hashes.filter((_, idx) => idx !== matchIdx);
+          await this.repo.updateMfaConfig(user.id, {
+            mfaEnabled: true,
+            mfaSecret: user.mfaSecret,
+            mfaRecoveryCodeHashes: remaining,
+          });
+        }
+      }
+
+      if (!mfaVerified) {
+        await this.recordLoginFailure(
+          emailKey,
+          MAX_FAILED_LOGIN_PER_ACCOUNT,
+          email,
+          input.remoteAddress,
+          input.traceparent,
+          'invalid_mfa_code'
+        );
+        throw new UnauthorizedError('Invalid multi-factor authentication code.');
+      }
+    }
+
+    this.clearLoginFailures(emailKey);
+    if (ipKey) this.clearLoginFailures(ipKey);
+
+    const role: 'user' | 'admin' = user.role === 'admin' ? 'admin' : 'user';
     const token = signSessionToken(
       {
         sub: user.id,
         email: user.email,
         name: user.name,
+        role,
+        isAdmin: role === 'admin',
         isDuress,
         jti: crypto.randomUUID(),
       },
@@ -149,9 +344,107 @@ export class IdentityApplicationService {
         email: user.email,
         name: user.name,
         phone: user.phone,
+        role,
         hasDuressPassword: Boolean(user.duressHash),
+        mfaEnabled: Boolean(user.mfaEnabled),
       },
     };
+  }
+
+  public async refreshSession(currentToken: string | null): Promise<{ token: string; expiresIn: number }> {
+    if (!currentToken) {
+      throw new UnauthorizedError('Authentication required.');
+    }
+    const claims = await this.verifyAccessToken(currentToken);
+    if (!claims) {
+      throw new UnauthorizedError('Session expired or revoked.');
+    }
+    const user = await this.repo.findUserById(claims.sub);
+    if (!user) {
+      throw new UnauthorizedError('Account not found.');
+    }
+
+    // Rotate session token: revoke the old jti and mint a fresh short-lived token
+    await this.repo.revokeSession(claims.jti, new Date(claims.exp * 1000).toISOString());
+
+    const role: 'user' | 'admin' = user.role === 'admin' ? 'admin' : 'user';
+    const nextToken = signSessionToken(
+      {
+        sub: user.id,
+        email: user.email,
+        name: user.name,
+        role,
+        isAdmin: role === 'admin',
+        isDuress: claims.isDuress,
+        jti: crypto.randomUUID(),
+      },
+      this.signingSecret,
+      900
+    );
+
+    return { token: nextToken, expiresIn: 900 };
+  }
+
+  public async enrollMfa(userId: string): Promise<{
+    secret: string;
+    otpauthUri: string;
+    recoveryCodes: string[];
+  }> {
+    const user = await this.repo.findUserById(userId);
+    if (!user) throw new NotFoundError('User not found.');
+    const secret = generateTotpSecret();
+    const recoveryCodes = generateRecoveryCodes(8);
+    const recoveryHashes = recoveryCodes.map((code) => hashOpaqueToken(code));
+
+    await this.repo.updateMfaConfig(userId, {
+      mfaEnabled: false,
+      mfaSecret: secret,
+      mfaRecoveryCodeHashes: recoveryHashes,
+    });
+
+    return {
+      secret,
+      otpauthUri: buildOtpAuthUri('SafeRoam', user.email, secret),
+      recoveryCodes,
+    };
+  }
+
+  public async confirmMfa(userId: string, totpCode: string): Promise<{ mfaEnabled: true }> {
+    const user = await this.repo.findUserById(userId);
+    if (!user) throw new NotFoundError('User not found.');
+    if (!user.mfaSecret) {
+      throw new ValidationError('MFA enrollment has not been initiated.');
+    }
+    if (!verifyTotpCode(user.mfaSecret, totpCode)) {
+      throw new ValidationError('Invalid authenticator verification code.');
+    }
+    await this.repo.updateMfaConfig(userId, {
+      mfaEnabled: true,
+      mfaSecret: user.mfaSecret,
+      mfaRecoveryCodeHashes: user.mfaRecoveryCodeHashes ?? [],
+    });
+    return { mfaEnabled: true };
+  }
+
+  public async disableMfa(
+    userId: string,
+    currentPassword: string,
+    totpCode: string
+  ): Promise<{ mfaEnabled: false }> {
+    const user = await this.repo.findUserById(userId);
+    if (!user) throw new NotFoundError('User not found.');
+    if (!timingSafePasswordMatch(currentPassword, user.salt, user.passwordHash)) {
+      throw new UnauthorizedError('Current password is incorrect.');
+    }
+    if (user.mfaEnabled && user.mfaSecret && !verifyTotpCode(user.mfaSecret, totpCode)) {
+      throw new ValidationError('Invalid authenticator verification code.');
+    }
+    await this.repo.updateMfaConfig(userId, {
+      mfaEnabled: false,
+      mfaSecret: null,
+      mfaRecoveryCodeHashes: [],
+    });
+    return { mfaEnabled: false };
   }
 
   public async verifyAccessToken(token: string): Promise<SessionClaims | null> {
@@ -177,7 +470,9 @@ export class IdentityApplicationService {
       name: user.name,
       email: user.email,
       phone: user.phone,
+      role: user.role ?? 'user',
       hasDuressPassword: Boolean(user.duressHash),
+      mfaEnabled: Boolean(user.mfaEnabled),
     };
   }
 
@@ -194,7 +489,7 @@ export class IdentityApplicationService {
     }
 
     if (!duressPassword) {
-      await this.repo.updateDuressPassword(userId, null);
+      await this.repo.updateDuressPassword(userId, null, null);
       return { hasDuressPassword: false };
     }
 
@@ -203,15 +498,17 @@ export class IdentityApplicationService {
       throw new ValidationError('Duress password must be different from your primary password.');
     }
 
-    const duressHash = derivePasswordHash(duressPassword, user.salt).toString('hex');
-    await this.repo.updateDuressPassword(userId, duressHash);
+    const duressSalt = crypto.randomBytes(16).toString('hex');
+    const duressHash = derivePasswordHash(duressPassword, duressSalt).toString('hex');
+    await this.repo.updateDuressPassword(userId, duressHash, duressSalt);
     return { hasDuressPassword: true };
   }
 
   public async changePassword(
     userId: string,
     currentPassword: string,
-    newPassword: string
+    newPassword: string,
+    currentToken?: string | null
   ): Promise<void> {
     const user = await this.repo.findUserById(userId);
     if (!user) throw new NotFoundError('User not found.');
@@ -220,12 +517,20 @@ export class IdentityApplicationService {
       throw new UnauthorizedError('Current password is incorrect.');
     }
     assertStrongPassword(newPassword, 'New password');
-    if (timingSafePasswordMatch(newPassword, user.salt, user.duressHash)) {
+    const effectiveDuressSalt = user.duressSalt ?? user.salt;
+    if (timingSafePasswordMatch(newPassword, effectiveDuressSalt, user.duressHash)) {
       throw new ValidationError('Primary password cannot match your duress password.');
     }
 
-    const nextHash = derivePasswordHash(newPassword, user.salt).toString('hex');
-    await this.repo.updateUserPasswords(userId, user.salt, nextHash);
+    // Rotate primary password salt on every password change
+    const nextSalt = crypto.randomBytes(16).toString('hex');
+    const nextHash = derivePasswordHash(newPassword, nextSalt).toString('hex');
+    await this.repo.updateUserPasswords(userId, nextSalt, nextHash, undefined, effectiveDuressSalt);
+
+    // Revoke current session token so callers must re-authenticate with fresh credentials
+    if (currentToken) {
+      await this.logout(currentToken);
+    }
   }
 
   public async requestPasswordReset(emailRaw: string): Promise<{ resetTokenPreview?: string }> {
@@ -258,7 +563,8 @@ export class IdentityApplicationService {
 
     const nextSalt = crypto.randomBytes(16).toString('hex');
     const nextHash = derivePasswordHash(newPassword, nextSalt).toString('hex');
-    await this.repo.updateUserPasswords(user.id, nextSalt, nextHash, null);
+    await this.repo.updateUserPasswords(user.id, nextSalt, nextHash, null, null);
+    this.clearLoginFailures(`email:${user.email}`);
   }
 
   public async updateFcmToken(userId: string, fcmToken: string | null): Promise<void> {

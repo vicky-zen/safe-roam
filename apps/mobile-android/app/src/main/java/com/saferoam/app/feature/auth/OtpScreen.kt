@@ -35,6 +35,7 @@ fun OtpScreen(
     onNavigateToLogin: () -> Unit
 ) {
     var otpText by remember { mutableStateOf("") }
+    var otpError by remember { mutableStateOf<String?>(null) }
     var countdownSeconds by remember { mutableStateOf(60) }
     var isTimerRunning by remember { mutableStateOf(true) }
 
@@ -108,19 +109,31 @@ fun OtpScreen(
         Spacer(modifier = Modifier.height(48.dp))
 
         // OTP inputs (6 digits)
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp),
-            contentAlignment = Alignment.Center
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             OTPInput(
                 otpText = otpText,
-                onOtpTextChange = { otpText = it },
+                onOtpTextChange = {
+                    otpText = it
+                    otpError = null
+                },
                 onCompleted = { code ->
+                    otpError = null
                     viewModel.verifyOtp(phone, code, onNavigateToLogin)
                 }
             )
+            if (otpError != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = otpError!!,
+                    style = MaterialTheme.typography.bodySmall.copy(color = SafeRed, fontWeight = FontWeight.Medium),
+                    textAlign = TextAlign.Center
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(40.dp))
@@ -135,9 +148,10 @@ fun OtpScreen(
                 text = "Verify Code",
                 onClick = {
                     if (otpText.length == 6) {
+                        otpError = null
                         viewModel.verifyOtp(phone, otpText, onNavigateToLogin)
                     } else {
-                        Toast.makeText(context, "Please enter all 6 digits", Toast.LENGTH_SHORT).show()
+                        otpError = "Please enter all 6 digits of your verification code"
                     }
                 },
                 loading = uiState is AuthUiState.Loading,

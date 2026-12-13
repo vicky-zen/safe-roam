@@ -1,14 +1,23 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
 import {
+  applyApiSecurityHeaders,
   CircuitBreaker,
   CircuitOpenError,
   createMicroserviceServer,
+  DEFAULT_INTERNAL_SECRET,
   ForbiddenError,
+  GATEWAY_IDENTITY_HEADERS,
+  MAX_EVIDENCE_UPLOAD_BYTES,
+  parseCookies,
+  PayloadTooLargeError,
   RateLimitError,
   ServiceUnavailableError,
+  signGatewayIdentityHeaders,
   SlidingWindowRateLimiter,
+  timingSafeEqualString,
   UpstreamTimeoutError,
+  verifySignedSessionToken,
   withRetry,
   type RateLimiter,
 } from '@saferoam/contracts';
@@ -23,12 +32,15 @@ import {
 export interface ApiGatewayOptions {
   readonly port?: number;
   readonly version?: string;
+  readonly signingSecret?: string;
+  readonly internalAuthSecret?: string;
   readonly allowedOrigins?: readonly string[];
   readonly upstreams?: Partial<UpstreamRegistry>;
   readonly rateLimiter?: RateLimiter;
   readonly upstreamTimeoutMs?: number;
   readonly circuitFailureThreshold?: number;
   readonly circuitResetTimeoutMs?: number;
+  readonly maxBodyBytes?: number;
 }
 
 interface BufferedResponse {
@@ -37,12 +49,39 @@ interface BufferedResponse {
   body: Buffer;
 }
 
-async function readIncomingBody(req: http.IncomingMessage): Promise<Buffer> {
+const DEFAULT_MAX_BODY_BYTES = 262_144; // 256 KiB
+
+async function readIncomingBody(req: http.IncomingMessage, maxBytes: number): Promise<Buffer> {
+  const declaredLen = Number(req.headers['content-length'] ?? 0);
+  if (Number.isFinite(declaredLen) && declaredLen > maxBytes) {
+    req.resume();
+    throw new PayloadTooLargeError(`Request body exceeds limit of ${maxBytes} bytes.`);
+  }
   const chunks: Buffer[] = [];
+  let total = 0;
   for await (const chunk of req) {
-    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+    const buf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
+    total += buf.length;
+    if (total > maxBytes) {
+      req.resume();
+      throw new PayloadTooLargeError(`Request body exceeds limit of ${maxBytes} bytes.`);
+    }
+    chunks.push(buf);
   }
   return Buffer.concat(chunks);
+}
+
+function extractClientToken(
+  headers: http.IncomingHttpHeaders,
+  cookies: Record<string, string>
+): string | null {
+  if (cookies.sr_access) return cookies.sr_access;
+  const auth = typeof headers.authorization === 'string' ? headers.authorization : '';
+  if (auth.startsWith('Bearer ')) {
+    const token = auth.slice('Bearer '.length).trim();
+    return token || null;
+  }
+  return null;
 }
 
 function forwardHttpCall(
@@ -111,6 +150,10 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
   const port = options.port ?? parseInt(process.env.PORT ?? '4000', 10);
   const version = options.version ?? process.env.APP_VERSION ?? '2.0.0';
   const upstreamTimeoutMs = options.upstreamTimeoutMs ?? parseInt(process.env.UPSTREAM_TIMEOUT_MS ?? '10000', 10);
+  const signingSecret =
+    options.signingSecret ?? process.env.JWT_SIGNING_SECRET ?? crypto.randomBytes(32).toString('hex');
+  const internalAuthSecret = options.internalAuthSecret ?? DEFAULT_INTERNAL_SECRET;
+  const defaultMaxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
 
   const allowedOrigins = new Set(
     options.allowedOrigins ??
@@ -171,6 +214,7 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
       domain: 'edge',
       port,
       version,
+      internalAuthSecret,
       customMetrics: () => {
         const lines = [
           `# HELP saferoam_circuit_breaker_open 1 if upstream circuit breaker is OPEN, 0 otherwise`,
@@ -185,17 +229,19 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
     },
     async (ctx) => {
       const origin = ctx.req.headers.origin;
+      ctx.res.setHeader('Vary', 'Origin');
       if (origin && allowedOrigins.has(origin)) {
         ctx.res.setHeader('Access-Control-Allow-Origin', origin);
         ctx.res.setHeader('Access-Control-Allow-Credentials', 'true');
         ctx.res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
         ctx.res.setHeader(
           'Access-Control-Allow-Headers',
-          'Content-Type,X-CSRF-Token,X-Request-ID,X-Idempotency-Key,Authorization'
+          'Content-Type,X-CSRF-Token,X-Request-ID,X-Idempotency-Key,Authorization,X-SafeRoam-Client,X-SafeRoam-PQC-Key-Id,X-SafeRoam-Cipher'
         );
       }
 
       if (ctx.method === 'OPTIONS') {
+        applyApiSecurityHeaders(ctx.res);
         ctx.res.statusCode = 204;
         ctx.res.end();
         return true;
@@ -237,6 +283,11 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
 
       if (!apiPath) return false;
 
+      // Never expose internal microservice routes externally through the gateway
+      if (apiPath.startsWith('/internal/') || apiPath === '/internal') {
+        throw new ForbiddenError('Internal service endpoints are not publicly accessible.');
+      }
+
       if (ctx.method === 'GET' && apiPath === '/config/client') {
         ctx.sendJson(200, { success: true, status: 200, data: CLIENT_CONFIG });
         return true;
@@ -249,12 +300,28 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
         return true;
       }
 
-      // Double-submit CSRF enforcement on browser mutations
+      const cookies = parseCookies(ctx.req.headers.cookie);
       const isMutation = !['GET', 'HEAD', 'OPTIONS'].includes(ctx.method);
-      const isNativeClient = ctx.req.headers['x-saferoam-client'] === 'android';
-      if (isMutation && !isNativeClient && !apiPath.startsWith('/auth/csrf')) {
+
+      // Strict Origin allowlist verification on cross-origin mutations
+      if (isMutation && origin && !allowedOrigins.has(origin)) {
+        throw new ForbiddenError('Untrusted request origin.');
+      }
+
+      // True double-submit CSRF enforcement on browser mutations.
+      // Native Android clients only skip cookie CSRF when no browser cookies are attached.
+      const hasCookieHeader = Boolean(ctx.req.headers.cookie && ctx.req.headers.cookie.trim().length > 0);
+      const isNativeTokenClient = ctx.req.headers['x-saferoam-client'] === 'android' && !hasCookieHeader;
+      if (isMutation && !isNativeTokenClient && !apiPath.startsWith('/auth/csrf')) {
         const headerCsrf = ctx.req.headers['x-csrf-token'];
-        if (typeof headerCsrf !== 'string' || headerCsrf.length < 16) {
+        const cookieCsrf = cookies.sr_csrf;
+        if (
+          typeof headerCsrf !== 'string' ||
+          typeof cookieCsrf !== 'string' ||
+          headerCsrf.length < 16 ||
+          cookieCsrf.length < 16 ||
+          !timingSafeEqualString(headerCsrf, cookieCsrf)
+        ) {
           throw new ForbiddenError('Missing or invalid CSRF token.');
         }
       }
@@ -262,16 +329,39 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
       const route = resolveUpstreamRoute(apiPath, upstreams);
       if (!route) return false;
 
-      const body = isMutation ? await readIncomingBody(ctx.req) : Buffer.alloc(0);
+      const maxBytes =
+        apiPath === '/evidence/upload' ? MAX_EVIDENCE_UPLOAD_BYTES : defaultMaxBodyBytes;
+      const body = isMutation ? await readIncomingBody(ctx.req, maxBytes) : Buffer.alloc(0);
       const search = ctx.query.toString() ? `?${ctx.query.toString()}` : '';
       const breaker = breakers[route.upstream];
 
-      const upstreamHeaders: Record<string, string | string[] | undefined> = {
-        ...ctx.req.headers,
-        'x-request-id': ctx.requestId,
-        traceparent: ctx.traceparent,
-        'x-forwarded-for': clientIp,
-      };
+      // Strip ALL untrusted client-supplied identity and internal headers before proxying
+      const upstreamHeaders: Record<string, string | string[] | undefined> = {};
+      const strippedSet = new Set<string>(GATEWAY_IDENTITY_HEADERS);
+      for (const [k, v] of Object.entries(ctx.req.headers)) {
+        if (!strippedSet.has(k.toLowerCase())) {
+          upstreamHeaders[k] = v;
+        }
+      }
+
+      // Cryptographically verify client session token and mint HMAC-signed gateway identity headers
+      const clientToken = extractClientToken(ctx.req.headers, cookies);
+      const verifiedClaims = clientToken ? verifySignedSessionToken(clientToken, signingSecret) : null;
+      if (verifiedClaims) {
+        const signedIdentity = signGatewayIdentityHeaders(
+          {
+            userId: verifiedClaims.sub,
+            isAdmin: Boolean(verifiedClaims.isAdmin || verifiedClaims.role === 'admin'),
+            isDuress: Boolean(verifiedClaims.isDuress),
+          },
+          internalAuthSecret
+        );
+        Object.assign(upstreamHeaders, signedIdentity);
+      }
+
+      upstreamHeaders['x-request-id'] = ctx.requestId;
+      upstreamHeaders.traceparent = ctx.traceparent;
+      upstreamHeaders['x-forwarded-for'] = clientIp;
 
       const isIdempotentRead = ctx.method === 'GET' || ctx.method === 'HEAD';
 
@@ -300,6 +390,7 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
           ctx.res.setHeader(k, v);
         }
       }
+      applyApiSecurityHeaders(ctx.res);
       ctx.res.setHeader('X-Request-ID', ctx.requestId);
       ctx.res.setHeader('traceparent', ctx.traceparent);
       ctx.res.statusCode = upstreamRes.statusCode;

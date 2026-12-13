@@ -1,4 +1,0 @@
-key,description,isEnabled,percentageRollout,targetedUserIds,targetedCountries,version
-new_dashboard_ui,Enable the new React dashboard UI,true,100,[],[],1
-beta_ai_anomaly_detection,Use AI models for route deviation detection instead of static geofencing,false,10,[],"[""US"",""UK""]",1
-sms_fallback_alerts,Send SMS alerts if push notifications fail,true,100,[],[],1

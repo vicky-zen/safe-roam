@@ -1,3 +1,6 @@
+import { getPqcState } from './quantumCrypto';
+import { clearQueuedPings } from './pingQueue';
+
 const rawApiBase = import.meta.env.VITE_API_URL;
 const configuredApiBase =
   !rawApiBase || rawApiBase.includes('api.saferoam.app') ? '/api' : rawApiBase;
@@ -35,6 +38,11 @@ export async function api<T>(path: string, init: RequestInit = {}, retry = true)
   const headers = new Headers(init.headers);
   if (init.body && !(init.body instanceof FormData)) headers.set('content-type', 'application/json');
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) headers.set('x-csrf-token', await ensureCsrf());
+  const pqc = getPqcState();
+  if (pqc.status === 'active' && pqc.keyId) {
+    headers.set('x-saferoam-pqc-key-id', pqc.keyId);
+    headers.set('x-saferoam-cipher', pqc.mode);
+  }
   const response = await fetch(`${API_BASE}${path}`, { ...init, headers, credentials: 'include' });
   if (response.status === 401 && retry && !path.startsWith('/auth/')) {
     if (await refreshSession()) return api<T>(path, init, false);
@@ -51,5 +59,6 @@ export async function login(email: string, password: string): Promise<void> {
 
 export async function logout(): Promise<void> {
   await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
+  await clearQueuedPings();
   csrfToken = null;
 }

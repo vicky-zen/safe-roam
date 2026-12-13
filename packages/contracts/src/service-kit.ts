@@ -2,14 +2,27 @@ import crypto from 'node:crypto';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { OutboxStore } from './database.js';
-import { PayloadTooLargeError, toErrorResponse, ValidationError } from './errors.js';
+import {
+  ForbiddenError,
+  PayloadTooLargeError,
+  RateLimitError,
+  toErrorResponse,
+  ValidationError,
+} from './errors.js';
 import type { EventEnvelope, KafkaTopic, OutboxRecord } from './events.js';
+import {
+  applyApiSecurityHeaders,
+  DEFAULT_INTERNAL_SECRET,
+  verifyGatewayIdentityHeaders,
+  verifyInternalServiceToken,
+} from './security.js';
 
 export interface ServiceConfig {
   readonly serviceName: string;
   readonly domain: 'edge' | 'core' | 'safety' | 'ops';
   readonly port: number;
   readonly version: string;
+  readonly internalAuthSecret?: string;
   readonly readinessCheck?: () => Promise<boolean>;
   readonly onShutdown?: () => Promise<void>;
   readonly customMetrics?: () => string[];
@@ -36,19 +49,43 @@ const REDACTED_KEYS = new Set([
   'password',
   'newpassword',
   'currentpassword',
+  'duresspassword',
   'token',
+  'accesstoken',
+  'refreshtoken',
+  'resettoken',
+  'csrftoken',
   'secret',
+  'mfasecret',
+  'totpcode',
+  'recoverycode',
+  'recoverycodes',
   'authorization',
   'cookie',
-  'duresspassword',
+  'set-cookie',
+  'x-saferoam-internal-token',
+  'x-saferoam-gateway-sig',
+  'privatekey',
+  'sharedsecret',
 ]);
 
-function sanitizeLogObject(obj: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(obj)) {
-    out[k] = REDACTED_KEYS.has(k.toLowerCase()) ? '[REDACTED]' : v;
+export function sanitizeLogValue(value: unknown, depth = 0): unknown {
+  if (depth > 6 || value === null || value === undefined) return value;
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeLogValue(item, depth + 1));
   }
-  return out;
+  if (typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = REDACTED_KEYS.has(k.toLowerCase()) ? '[REDACTED]' : sanitizeLogValue(v, depth + 1);
+    }
+    return out;
+  }
+  return value;
+}
+
+export function sanitizeLogObject(obj: Record<string, unknown>): Record<string, unknown> {
+  return sanitizeLogValue(obj, 0) as Record<string, unknown>;
 }
 
 export function createStructuredLogger(serviceName: string, domain: string) {
@@ -160,12 +197,15 @@ export function createMicroserviceServer(config: ServiceConfig, handleRoute: Rou
   let durationMsSum = 0;
   let shuttingDown = false;
 
+  const internalAuthSecret = config.internalAuthSecret ?? DEFAULT_INTERNAL_SECRET;
+
   const sendJson = (res: ServerResponse, status: number, body: unknown, requestId: string, traceparent: string) => {
     res.statusCode = status;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('X-Request-ID', requestId);
     res.setHeader('traceparent', traceparent);
     res.setHeader('X-Service-Name', config.serviceName);
+    applyApiSecurityHeaders(res);
     res.end(JSON.stringify(body));
   };
 
@@ -247,6 +287,19 @@ export function createMicroserviceServer(config: ServiceConfig, handleRoute: Rou
       }
     };
 
+    if (pathname.startsWith('/internal/')) {
+      if (!verifyInternalServiceToken(req.headers, internalAuthSecret)) {
+        const mapped = toErrorResponse(
+          new ForbiddenError('Valid internal service authentication is required.'),
+          requestId
+        );
+        sendJson(res, mapped.statusCode, mapped.body, requestId, traceparent);
+        return;
+      }
+    }
+
+    const verifiedIdentity = verifyGatewayIdentityHeaders(req.headers, internalAuthSecret);
+
     const ctx: RouteContext = {
       req,
       res,
@@ -255,9 +308,9 @@ export function createMicroserviceServer(config: ServiceConfig, handleRoute: Rou
       query: parsedUrl.searchParams,
       requestId,
       traceparent,
-      userId: (req.headers['x-saferoam-user-id'] as string | undefined) ?? null,
-      isAdmin: req.headers['x-saferoam-is-admin'] === 'true',
-      isDuress: req.headers['x-saferoam-is-duress'] === 'true',
+      userId: verifiedIdentity?.userId ?? null,
+      isAdmin: verifiedIdentity?.isAdmin ?? false,
+      isDuress: verifiedIdentity?.isDuress ?? false,
       readJson,
       sendJson: (status, body) => sendJson(res, status, body, requestId, traceparent),
     };
@@ -276,6 +329,9 @@ export function createMicroserviceServer(config: ServiceConfig, handleRoute: Rou
       })
       .catch((err) => {
         const mapped = toErrorResponse(err, requestId);
+        if (err instanceof RateLimitError && !res.headersSent) {
+          res.setHeader('Retry-After', String(err.retryAfterSeconds));
+        }
         if (mapped.statusCode >= 500) {
           errorsTotal += 1;
           logger.error('Unhandled microservice request error', {

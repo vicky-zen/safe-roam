@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Connect } from 'vite';
+import { ml_kem1024, ml_kem768 } from '@noble/post-quantum/ml-kem.js';
 
 // MOCKED — in-memory API layer for AI Studio runtime when PostgreSQL/Redis backend is not connected
 type StoredUser = {
@@ -10,6 +11,7 @@ type StoredUser = {
   phone: string;
   passwordSalt: string;
   passwordHash: string;
+  duressSalt?: string | null;
   duressHash: string | null;
 };
 
@@ -84,7 +86,28 @@ type StoredEvidence = {
   type: string;
   title: string | null;
   content: string | null;
+  cipherMode?: string;
+  pqcKeyId?: string | null;
   createdAt: string;
+};
+
+type PqcCipherMode = 'ML-KEM-768+AES-256-GCM' | 'ML-KEM-1024+AES-256-GCM';
+
+type PendingPqcKey = {
+  keyId: string;
+  mode: PqcCipherMode;
+  secretKey: Uint8Array;
+  fingerprint: string;
+  expiresAt: number;
+};
+
+type ActivePqcKey = {
+  keyId: string;
+  mode: PqcCipherMode;
+  aesKey: Buffer;
+  fingerprint: string;
+  establishedAt: string;
+  expiresAt: number;
 };
 
 const clientConfig = Object.freeze({
@@ -138,6 +161,58 @@ const alerts: StoredAlert[] = [];
 const evidenceEntries: StoredEvidence[] = [];
 const uploads = new Map<string, { fileSizeBytes: number; mimeType: string; expiresAt: string }>();
 const resetTokens = new Map<string, { userId: string; expiresAt: number }>();
+const pendingPqcKeys = new Map<string, PendingPqcKey>();
+const activePqcKeys = new Map<string, ActivePqcKey>();
+
+function prunePqcMaps(): void {
+  const now = Date.now();
+  for (const [id, entry] of pendingPqcKeys) {
+    if (entry.expiresAt < now || pendingPqcKeys.size > 500) {
+      entry.secretKey.fill(0);
+      pendingPqcKeys.delete(id);
+    }
+  }
+  for (const [id, entry] of activePqcKeys) {
+    if (entry.expiresAt < now || activePqcKeys.size > 500) {
+      entry.aesKey.fill(0);
+      activePqcKeys.delete(id);
+    }
+  }
+}
+
+function pqcFingerprint(publicKey: Uint8Array, keyId: string): string {
+  const digest = crypto
+    .createHash('sha256')
+    .update(Buffer.from(publicKey))
+    .update(keyId, 'utf8')
+    .digest();
+  return Array.from(digest.subarray(0, 6))
+    .map((b) => b.toString(16).padStart(2, '0').toUpperCase())
+    .join(':');
+}
+
+function decryptPqcEnvelope(
+  envelope: { alg?: string; keyId?: string; iv?: string; ct?: string },
+  aad = 'saferoam:evidence:v1'
+): { plaintext: string; mode: string; keyId: string } | null {
+  try {
+    if (!envelope.keyId || !envelope.iv || !envelope.ct) return null;
+    const active = activePqcKeys.get(envelope.keyId);
+    if (!active || active.expiresAt < Date.now()) return null;
+    const iv = Buffer.from(envelope.iv, 'base64');
+    const raw = Buffer.from(envelope.ct, 'base64');
+    if (iv.length !== 12 || raw.length < 16) return null;
+    const ciphertext = raw.subarray(0, raw.length - 16);
+    const authTag = raw.subarray(raw.length - 16);
+    const decipher = crypto.createDecipheriv('aes-256-gcm', active.aesKey, iv);
+    decipher.setAAD(Buffer.from(aad, 'utf8'));
+    decipher.setAuthTag(authTag);
+    const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
+    return { plaintext: decrypted, mode: active.mode, keyId: active.keyId };
+  } catch {
+    return null;
+  }
+}
 
 function hashPassword(password: string, salt: string): string {
   return crypto.scryptSync(password, salt, 32).toString('hex');
@@ -265,6 +340,89 @@ function setSessionCookie(req: IncomingMessage, res: ServerResponse, token: stri
   res.setHeader('Set-Cookie', `sr_session=${encodeURIComponent(token)}; Path=/; HttpOnly; Max-Age=604800; ${sameSite}`);
 }
 
+function setCsrfCookie(req: IncomingMessage, res: ServerResponse, token: string): void {
+  const https = isHttpsRequest(req);
+  const sameSite = https ? 'SameSite=None; Secure' : 'SameSite=Lax';
+  res.setHeader('Set-Cookie', `sr_csrf=${encodeURIComponent(token)}; Path=/; Max-Age=86400; ${sameSite}`);
+}
+
+function timingSafeStrEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) {
+    crypto.timingSafeEqual(bufA, bufA);
+    return false;
+  }
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function timingSafeVerifyPassword(password: string, salt: string, expectedHex: string | null): boolean {
+  const derivedHex = hashPassword(password, salt);
+  if (!expectedHex) {
+    // Keep constant work even when duress hash is absent
+    return false;
+  }
+  return timingSafeStrEqual(derivedHex, expectedHex);
+}
+
+const MAX_JSON_BODY_BYTES = 262_144; // 256 KiB
+const MAX_UPLOAD_BODY_BYTES = 10 * 1024 * 1024; // 10 MiB
+const ALLOWED_UPLOAD_MIMES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'audio/mpeg',
+  'audio/mp4',
+  'audio/webm',
+  'audio/ogg',
+  'audio/wav',
+  'video/mp4',
+  'video/webm',
+  'application/pdf',
+  'application/octet-stream',
+]);
+
+class MockPayloadTooLargeError extends Error {
+  public readonly statusCode = 413;
+  constructor(message = 'Request payload exceeds maximum allowed size.') {
+    super(message);
+  }
+}
+
+const loginFailureTracker = new Map<string, { attempts: number[]; lockedUntil: number }>();
+const MAX_LOGIN_FAILURES = 5;
+const LOGIN_WINDOW_MS = 15 * 60_000;
+const LOGIN_LOCKOUT_MS = 15 * 60_000;
+
+function getLockoutRetryAfter(email: string): number | null {
+  const entry = loginFailureTracker.get(email);
+  if (!entry) return null;
+  const now = Date.now();
+  if (entry.lockedUntil > now) {
+    return Math.max(1, Math.ceil((entry.lockedUntil - now) / 1000));
+  }
+  entry.attempts = entry.attempts.filter((t) => now - t < LOGIN_WINDOW_MS);
+  if (entry.attempts.length === 0) loginFailureTracker.delete(email);
+  return null;
+}
+
+function recordFailedLoginAttempt(email: string): void {
+  const now = Date.now();
+  const entry = loginFailureTracker.get(email) ?? { attempts: [], lockedUntil: 0 };
+  entry.attempts = entry.attempts.filter((t) => now - t < LOGIN_WINDOW_MS);
+  entry.attempts.push(now);
+  if (entry.attempts.length >= MAX_LOGIN_FAILURES) {
+    entry.lockedUntil = now + LOGIN_LOCKOUT_MS;
+  }
+  loginFailureTracker.set(email, entry);
+}
+
+function revokeAllUserSessions(userId: string): void {
+  for (const [token, uid] of authSessions.entries()) {
+    if (uid === userId) authSessions.delete(token);
+  }
+}
+
 function getAuthenticatedUser(req: IncomingMessage): StoredUser | null {
   const cookies = parseCookies(req);
   const token = cookies['sr_session'];
@@ -277,19 +435,37 @@ function getAuthenticatedUser(req: IncomingMessage): StoredUser | null {
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Cache-Control', 'no-store, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
   res.end(JSON.stringify(payload));
 }
 
-async function readBody(req: IncomingMessage): Promise<Buffer> {
+async function readBody(req: IncomingMessage, maxBytes = MAX_JSON_BODY_BYTES): Promise<Buffer> {
+  const declaredLen = Number(req.headers['content-length'] ?? 0);
+  if (Number.isFinite(declaredLen) && declaredLen > maxBytes) {
+    req.resume();
+    throw new MockPayloadTooLargeError();
+  }
   const chunks: Buffer[] = [];
+  let total = 0;
   for await (const chunk of req) {
-    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+    const buf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
+    total += buf.length;
+    if (total > maxBytes) {
+      req.resume();
+      throw new MockPayloadTooLargeError();
+    }
+    chunks.push(buf);
   }
   return Buffer.concat(chunks);
 }
 
 async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
-  const raw = await readBody(req);
+  const raw = await readBody(req, MAX_JSON_BODY_BYTES);
   if (!raw.length) return {};
   try {
     return JSON.parse(raw.toString('utf8')) as Record<string, unknown>;
@@ -307,8 +483,11 @@ export function createMockApiMiddleware(): Connect.NextHandleFunction {
     }
 
     void handleApiRequest(req, res).catch((err) => {
-      const msg = err instanceof Error ? err.message : 'Internal server error';
-      sendJson(res, 500, { success: false, status: 500, message: msg });
+      if (err instanceof MockPayloadTooLargeError) {
+        sendJson(res, 413, { success: false, status: 413, message: err.message });
+        return;
+      }
+      sendJson(res, 500, { success: false, status: 500, message: 'Internal server error' });
     });
   };
 }
@@ -326,11 +505,148 @@ async function handleApiRequest(req: IncomingMessage, res: ServerResponse): Prom
     return;
   }
 
+  // ── Post-Quantum Key Encapsulation (NIST FIPS 203 ML-KEM) ──
+  if (method === 'GET' && pathname === '/crypto/pqc-key') {
+    prunePqcMaps();
+    const requestedMode = parsedUrl.searchParams.get('mode');
+    const mode: PqcCipherMode =
+      requestedMode === 'ML-KEM-1024+AES-256-GCM' ? 'ML-KEM-1024+AES-256-GCM' : 'ML-KEM-768+AES-256-GCM';
+    const kem = mode === 'ML-KEM-1024+AES-256-GCM' ? ml_kem1024 : ml_kem768;
+    const { publicKey, secretKey } = kem.keygen();
+    const keyId = `pqc_${crypto.randomBytes(8).toString('hex')}`;
+    const fingerprint = pqcFingerprint(publicKey, keyId);
+    pendingPqcKeys.set(keyId, {
+      keyId,
+      mode,
+      secretKey,
+      fingerprint,
+      expiresAt: Date.now() + 5 * 60_000,
+    });
+    res.setHeader('X-SafeRoam-Cipher', mode);
+    sendJson(res, 200, {
+      success: true,
+      status: 200,
+      data: {
+        keyId,
+        mode,
+        algorithm: mode === 'ML-KEM-1024+AES-256-GCM' ? 'ML-KEM-1024' : 'ML-KEM-768',
+        nistStandard: mode === 'ML-KEM-1024+AES-256-GCM' ? 'NIST FIPS 203 (Level 5)' : 'NIST FIPS 203 (Level 3)',
+        publicKeyBase64: Buffer.from(publicKey).toString('base64'),
+        fingerprint,
+      },
+    });
+    return;
+  }
+
+  if (method === 'POST' && pathname === '/crypto/pqc-handshake') {
+    prunePqcMaps();
+    const body = await readJsonBody(req);
+    const keyId = String(body.keyId ?? '');
+    const cipherTextBase64 = String(body.cipherTextBase64 ?? '');
+    const confirmationMac = String(body.confirmationMac ?? '');
+    const pending = pendingPqcKeys.get(keyId);
+    if (!pending || pending.expiresAt < Date.now()) {
+      sendJson(res, 400, { success: false, message: 'Post-quantum key exchange session expired. Retry handshake.' });
+      return;
+    }
+    try {
+      const kem = pending.mode === 'ML-KEM-1024+AES-256-GCM' ? ml_kem1024 : ml_kem768;
+      const cipherText = new Uint8Array(Buffer.from(cipherTextBase64, 'base64'));
+      const sharedSecret = kem.decapsulate(cipherText, pending.secretKey);
+      // Forward secrecy: immediately destroy ephemeral secret key after decapsulation
+      pending.secretKey.fill(0);
+      pendingPqcKeys.delete(keyId);
+
+      const aesKey = Buffer.from(
+        crypto.hkdfSync('sha256', Buffer.from(sharedSecret), Buffer.from(keyId, 'utf8'), Buffer.from('saferoam-pqc-aes-256-gcm-v1', 'utf8'), 32)
+      );
+      const expectedConfirm = Buffer.from(
+        crypto.hkdfSync('sha256', Buffer.from(sharedSecret), Buffer.from(keyId, 'utf8'), Buffer.from('saferoam-pqc-key-confirm-v1', 'utf8'), 32)
+      );
+      sharedSecret.fill(0);
+
+      const receivedConfirm = Buffer.from(confirmationMac, 'base64');
+      if (receivedConfirm.length !== expectedConfirm.length || !crypto.timingSafeEqual(receivedConfirm, expectedConfirm)) {
+        aesKey.fill(0);
+        sendJson(res, 403, { success: false, message: 'Post-quantum key confirmation MAC mismatch.' });
+        return;
+      }
+
+      const establishedAt = new Date().toISOString();
+      activePqcKeys.set(keyId, {
+        keyId,
+        mode: pending.mode,
+        aesKey,
+        fingerprint: pending.fingerprint,
+        establishedAt,
+        expiresAt: Date.now() + 60 * 60_000,
+      });
+
+      res.setHeader('X-SafeRoam-Cipher', pending.mode);
+      sendJson(res, 200, {
+        success: true,
+        status: 200,
+        data: {
+          verified: true,
+          keyId,
+          mode: pending.mode,
+          fingerprint: pending.fingerprint,
+          establishedAt,
+        },
+      });
+      return;
+    } catch {
+      pending.secretKey.fill(0);
+      pendingPqcKeys.delete(keyId);
+      sendJson(res, 400, { success: false, message: 'Invalid post-quantum encapsulation payload.' });
+      return;
+    }
+  }
+
+  const reqPqcKeyId = req.headers['x-saferoam-pqc-key-id'];
+  if (typeof reqPqcKeyId === 'string' && activePqcKeys.has(reqPqcKeyId)) {
+    const activePqc = activePqcKeys.get(reqPqcKeyId)!;
+    res.setHeader('X-SafeRoam-Cipher', activePqc.mode);
+  }
+
   // ── Auth & CSRF ─────────────────────────────────────────────
   if (method === 'GET' && pathname === '/auth/csrf') {
     const csrfToken = crypto.randomBytes(24).toString('hex');
+    setCsrfCookie(req, res, csrfToken);
     sendJson(res, 200, { success: true, status: 200, data: { csrfToken } });
     return;
+  }
+
+  // Enforce Origin match & double-submit CSRF on state-changing routes
+  const isMutation = !['GET', 'HEAD', 'OPTIONS'].includes(method);
+  if (isMutation) {
+    const originHeader = req.headers.origin;
+    const hostHeader = req.headers.host;
+    if (originHeader && hostHeader) {
+      try {
+        const originHost = new URL(originHeader).host;
+        if (originHost !== hostHeader) {
+          sendJson(res, 403, { success: false, message: 'Untrusted cross-origin request.' });
+          return;
+        }
+      } catch {
+        sendJson(res, 403, { success: false, message: 'Invalid Origin header.' });
+        return;
+      }
+    }
+
+    const cookies = parseCookies(req);
+    const headerCsrf = req.headers['x-csrf-token'];
+    const cookieCsrf = cookies['sr_csrf'];
+    if (
+      typeof headerCsrf !== 'string' ||
+      typeof cookieCsrf !== 'string' ||
+      headerCsrf.length < 16 ||
+      !timingSafeStrEqual(headerCsrf, cookieCsrf)
+    ) {
+      sendJson(res, 403, { success: false, message: 'Missing or invalid CSRF token.' });
+      return;
+    }
   }
 
   if (method === 'POST' && pathname === '/auth/register') {
@@ -341,6 +657,10 @@ async function handleApiRequest(req: IncomingMessage, res: ServerResponse): Prom
     const password = String(body.password ?? '');
     if (!name || !email || !phone || !password) {
       sendJson(res, 400, { success: false, message: 'All registration fields are required.' });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      sendJson(res, 400, { success: false, message: 'A valid email address is required.' });
       return;
     }
     if (password.length < 8 || !/[A-Z]/.test(password) || !/[0-9]/.test(password)) {
@@ -366,6 +686,7 @@ async function handleApiRequest(req: IncomingMessage, res: ServerResponse): Prom
       phone,
       passwordSalt: salt,
       passwordHash: hashPassword(password, salt),
+      duressSalt: null,
       duressHash: null,
     };
     usersByEmail.set(email, user);
@@ -381,13 +702,36 @@ async function handleApiRequest(req: IncomingMessage, res: ServerResponse): Prom
     const body = await readJsonBody(req);
     const email = String(body.email ?? '').trim().toLowerCase();
     const password = String(body.password ?? '');
-    const user = usersByEmail.get(email);
-    const normalMatch = Boolean(user && hashPassword(password, user.passwordSalt) === user.passwordHash);
-    const duressMatch = Boolean(user && user.duressHash && hashPassword(password, user.passwordSalt) === user.duressHash);
-    if (!user || (!normalMatch && !duressMatch)) {
-      sendJson(res, 401, { success: false, message: 'Invalid email or password. Create an account if you are new.' });
+
+    const retryAfter = getLockoutRetryAfter(email);
+    if (retryAfter !== null) {
+      res.setHeader('Retry-After', String(retryAfter));
+      sendJson(res, 429, {
+        success: false,
+        message: 'Too many failed login attempts. Account temporarily locked for security.',
+      });
       return;
     }
+
+    const user = usersByEmail.get(email);
+    if (!user) {
+      // Constant-work decoy scrypt to resist email enumeration via response timing
+      hashPassword(password, '0000000000000000');
+      recordFailedLoginAttempt(email);
+      sendJson(res, 401, { success: false, message: 'Invalid email or password.' });
+      return;
+    }
+
+    const normalMatch = timingSafeVerifyPassword(password, user.passwordSalt, user.passwordHash);
+    const duressSalt = user.duressSalt ?? user.passwordSalt;
+    const duressMatch = timingSafeVerifyPassword(password, duressSalt, user.duressHash);
+    if (!normalMatch && !duressMatch) {
+      recordFailedLoginAttempt(email);
+      sendJson(res, 401, { success: false, message: 'Invalid email or password.' });
+      return;
+    }
+
+    loginFailureTracker.delete(email);
     if (!normalMatch && duressMatch) {
       alerts.unshift({
         id: crypto.randomUUID(),
@@ -428,9 +772,11 @@ async function handleApiRequest(req: IncomingMessage, res: ServerResponse): Prom
     const user = usersByEmail.get(email);
     let resetTokenPreview: string | undefined;
     if (user) {
-      const token = crypto.randomBytes(12).toString('hex');
+      const token = crypto.randomBytes(24).toString('hex');
       resetTokens.set(token, { userId: user.id, expiresAt: Date.now() + 30 * 60_000 });
-      resetTokenPreview = token;
+      if (process.env.NODE_ENV !== 'production') {
+        resetTokenPreview = token;
+      }
     }
     sendJson(res, 200, {
       success: true,
@@ -457,8 +803,13 @@ async function handleApiRequest(req: IncomingMessage, res: ServerResponse): Prom
     }
     const user = usersById.get(record.userId);
     if (user) {
-      user.passwordHash = hashPassword(newPassword, user.passwordSalt);
+      const nextSalt = crypto.randomBytes(16).toString('hex');
+      user.passwordSalt = nextSalt;
+      user.passwordHash = hashPassword(newPassword, nextSalt);
+      user.duressSalt = null;
       user.duressHash = null;
+      revokeAllUserSessions(user.id);
+      loginFailureTracker.delete(user.email);
     }
     resetTokens.delete(token);
     sendJson(res, 200, { success: true, data: { reset: true } });
@@ -471,6 +822,11 @@ async function handleApiRequest(req: IncomingMessage, res: ServerResponse): Prom
       sendJson(res, 401, { success: false, message: 'Session expired.' });
       return;
     }
+    const cookies = parseCookies(req);
+    if (cookies['sr_session']) authSessions.delete(cookies['sr_session']);
+    const rotated = crypto.randomBytes(32).toString('hex');
+    authSessions.set(rotated, user.id);
+    setSessionCookie(req, res, rotated);
     sendJson(res, 200, { success: true, data: { refreshed: true } });
     return;
   }
@@ -570,11 +926,12 @@ async function handleApiRequest(req: IncomingMessage, res: ServerResponse): Prom
     const body = await readJsonBody(req);
     const currentPassword = String(body.currentPassword ?? '');
     const duressPassword = body.duressPassword ? String(body.duressPassword) : null;
-    if (hashPassword(currentPassword, user.passwordSalt) !== user.passwordHash) {
+    if (!timingSafeVerifyPassword(currentPassword, user.passwordSalt, user.passwordHash)) {
       sendJson(res, 401, { success: false, message: 'Current password is incorrect.' });
       return;
     }
     if (!duressPassword) {
+      user.duressSalt = null;
       user.duressHash = null;
       sendJson(res, 200, { success: true, data: { hasDuressPassword: false } });
       return;
@@ -587,7 +944,9 @@ async function handleApiRequest(req: IncomingMessage, res: ServerResponse): Prom
       sendJson(res, 400, { success: false, message: 'Duress password must be different from your primary password.' });
       return;
     }
-    user.duressHash = hashPassword(duressPassword, user.passwordSalt);
+    const duressSalt = crypto.randomBytes(16).toString('hex');
+    user.duressSalt = duressSalt;
+    user.duressHash = hashPassword(duressPassword, duressSalt);
     sendJson(res, 200, { success: true, data: { hasDuressPassword: true } });
     return;
   }
@@ -596,7 +955,7 @@ async function handleApiRequest(req: IncomingMessage, res: ServerResponse): Prom
     const body = await readJsonBody(req);
     const currentPassword = String(body.currentPassword ?? '');
     const newPassword = String(body.newPassword ?? '');
-    if (hashPassword(currentPassword, user.passwordSalt) !== user.passwordHash) {
+    if (!timingSafeVerifyPassword(currentPassword, user.passwordSalt, user.passwordHash)) {
       sendJson(res, 401, { success: false, message: 'Current password is incorrect.' });
       return;
     }
@@ -604,7 +963,23 @@ async function handleApiRequest(req: IncomingMessage, res: ServerResponse): Prom
       sendJson(res, 400, { success: false, message: 'New password must be at least 8 characters with an uppercase letter and number.' });
       return;
     }
-    user.passwordHash = hashPassword(newPassword, user.passwordSalt);
+    const duressSalt = user.duressSalt ?? user.passwordSalt;
+    if (user.duressHash && timingSafeVerifyPassword(newPassword, duressSalt, user.duressHash)) {
+      sendJson(res, 400, { success: false, message: 'Primary password cannot match your duress password.' });
+      return;
+    }
+    // Preserve duress salt before rotating primary password salt
+    if (user.duressHash && !user.duressSalt) {
+      user.duressSalt = user.passwordSalt;
+    }
+    const nextSalt = crypto.randomBytes(16).toString('hex');
+    user.passwordSalt = nextSalt;
+    user.passwordHash = hashPassword(newPassword, nextSalt);
+    // Revoke all previous sessions and issue a freshly rotated session cookie
+    revokeAllUserSessions(user.id);
+    const freshToken = crypto.randomBytes(32).toString('hex');
+    authSessions.set(freshToken, user.id);
+    setSessionCookie(req, res, freshToken);
     sendJson(res, 200, { success: true, data: { updated: true } });
     return;
   }
@@ -954,13 +1329,24 @@ async function handleApiRequest(req: IncomingMessage, res: ServerResponse): Prom
   }
 
   if (method === 'POST' && pathname === '/evidence/upload') {
-    const raw = await readBody(req);
-    const uploadToken = crypto.randomBytes(16).toString('hex');
+    const rawMime = String(req.headers['content-type'] ?? 'application/octet-stream')
+      .split(';')[0]!
+      .trim()
+      .toLowerCase();
+    if (!ALLOWED_UPLOAD_MIMES.has(rawMime)) {
+      sendJson(res, 400, {
+        success: false,
+        message: `Unsupported upload media type '${rawMime || 'unknown'}'.`,
+      });
+      return;
+    }
+    const raw = await readBody(req, MAX_UPLOAD_BODY_BYTES);
+    const uploadToken = crypto.randomBytes(24).toString('hex');
     const meta = {
       uploadToken,
       expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
       fileSizeBytes: raw.length,
-      mimeType: String(req.headers['content-type'] ?? 'application/octet-stream'),
+      mimeType: rawMime,
     };
     uploads.set(uploadToken, meta);
     sendJson(res, 201, { success: true, data: meta });
@@ -969,13 +1355,35 @@ async function handleApiRequest(req: IncomingMessage, res: ServerResponse): Prom
 
   if (method === 'POST' && pathname === '/evidence') {
     const body = await readJsonBody(req);
+    let content = typeof body.content === 'string' ? body.content : null;
+    let cipherMode = 'AES-256-GCM';
+    let pqcKeyId: string | null = null;
+
+    if (body.pqcEnvelope && typeof body.pqcEnvelope === 'object') {
+      const verified = decryptPqcEnvelope(
+        body.pqcEnvelope as { alg?: string; keyId?: string; iv?: string; ct?: string }
+      );
+      if (!verified) {
+        sendJson(res, 400, {
+          success: false,
+          message: 'Post-quantum encrypted evidence envelope could not be verified. Rotate session key and retry.',
+        });
+        return;
+      }
+      content = verified.plaintext;
+      cipherMode = verified.mode;
+      pqcKeyId = verified.keyId;
+    }
+
     const entry: StoredEvidence = {
       id: crypto.randomUUID(),
       userId: user.id,
       sessionId: typeof body.sessionId === 'string' ? body.sessionId : null,
       type: String(body.type ?? 'text'),
       title: typeof body.title === 'string' ? body.title : null,
-      content: typeof body.content === 'string' ? body.content : null,
+      content,
+      cipherMode,
+      pqcKeyId,
       createdAt: new Date().toISOString(),
     };
     evidenceEntries.unshift(entry);

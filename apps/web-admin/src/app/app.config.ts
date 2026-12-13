@@ -20,7 +20,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const url = canonicalUrl.startsWith('/') ? apiUrl(canonicalUrl) : canonicalUrl;
   const mutation = !['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase());
   const send = (csrf?: string) => next(req.clone({ url, withCredentials: true, setHeaders: csrf ? { 'X-CSRF-Token': csrf } : {} }));
-  const request$ = mutation && adminService.isAuthenticated()
+  const request$ = mutation
     ? from(fetch(apiUrl('/api/v1/auth/csrf'), { credentials: 'include' }).then(async response => {
         if (!response.ok) throw new Error('Unable to establish CSRF protection.');
         return (await response.json()).data.csrfToken as string;

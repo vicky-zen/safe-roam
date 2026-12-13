@@ -1,25 +1,30 @@
 <main class="login-wrapper">
   <div class="login-shell">
     <section class="login-story" aria-label="SafeRoam operations console">
-      <img
-        src="/twilight-sanctuary.jpg"
-        alt="SafeRoam twilight city corridor"
-        class="story-photo"
-        referrerpolicy="no-referrer"
-      />
+      @if (!heroImageError()) {
+        <img
+          src="/images/admin_login_command_1797170291819.jpg"
+          alt="Glass-walled SafeRoam metropolitan safety operations center overlooking a twilight city skyline"
+          class="story-photo"
+          referrerpolicy="no-referrer"
+          loading="eager"
+          decoding="async"
+          (error)="heroImageError.set(true)"
+        />
+      }
       <div class="story-scrim" aria-hidden="true"></div>
 
       <div class="story-inner">
         <div class="story-top">
           <div class="story-brand">
-            <span class="brand-mark"><img src="/saferoam-logo.svg" alt="" /></span>
+            <span class="brand-mark"><img src="/saferoam-logo.svg" alt="SafeRoam logo" /></span>
             <span>SafeRoam</span>
           </div>
           <span class="region-meta">India Operations · 112 Handoff</span>
         </div>
 
         <div class="story-content">
-          <p class="story-kicker">Operations command</p>
+          <p class="story-kicker">Operations command · Post-quantum encrypted</p>
           <h1>Coordinate every safety response with calm clarity.</h1>
           <p class="story-lead">
             Monitor active journeys, triage distress signals, and keep every administrative action auditable from one unified workspace.
@@ -35,23 +40,40 @@
               <span>Trusted contacts &amp; explicit 112 dispatch</span>
             </div>
             <div class="story-metric">
-              <strong>Audited</strong>
-              <span>Traceable operator governance logs</span>
+              <strong>Post-quantum</strong>
+              <span>ML-KEM-768 + AES-256-GCM sessions</span>
             </div>
           </div>
         </div>
 
         <div class="story-footnote">
           <sr-icon name="lock" [size]="15" />
-          <span>Restricted operations environment</span>
+          <span>Restricted operations environment · NIST FIPS 203</span>
         </div>
       </div>
     </section>
 
     <section class="login-panel">
-      <div class="mobile-brand">
-        <span class="brand-mark"><img src="/saferoam-logo.svg" alt="" /></span>
-        <div><strong>SafeRoam</strong><small>Operations Console</small></div>
+      <div class="mobile-hero" aria-label="SafeRoam Operations Console">
+        @if (!heroImageError()) {
+          <img
+            src="/images/admin_login_command_1797170291819.jpg"
+            alt="Glass-walled SafeRoam metropolitan safety operations center overlooking a twilight city skyline"
+            class="mobile-hero-photo"
+            referrerpolicy="no-referrer"
+            loading="eager"
+            decoding="async"
+            (error)="heroImageError.set(true)"
+          />
+        }
+        <div class="mobile-hero-scrim" aria-hidden="true"></div>
+        <div class="mobile-hero-inner">
+          <div class="mobile-brand">
+            <span class="brand-mark"><img src="/saferoam-logo.svg" alt="SafeRoam logo" /></span>
+            <div><strong>SafeRoam</strong><small>Operations Console</small></div>
+          </div>
+          <p class="mobile-hero-caption">Coordinate every safety response with calm clarity.</p>
+        </div>
       </div>
 
       <div class="login-card">
@@ -70,10 +92,11 @@
                 <input id="loginEmailInput" type="email" formControlName="email"
                        placeholder="admin@saferoam.com" autocomplete="username"
                        class="sr-input login-input"
+                       [attr.aria-invalid]="loginForm.get('email')?.invalid && loginForm.get('email')?.touched ? 'true' : null"
                        [class.sr-input-invalid]="loginForm.get('email')?.invalid && loginForm.get('email')?.touched" />
               </div>
               @if (loginForm.get('email')?.invalid && loginForm.get('email')?.touched) {
-                <small class="validation-error">
+                <small class="validation-error" role="alert">
                   <sr-icon name="exclamation-circle" [size]="15" />
                   @if (loginForm.get('email')?.errors?.['required']) { Work email is required. }
                   @else if (loginForm.get('email')?.errors?.['email']) { Enter a valid email address. }
@@ -91,14 +114,16 @@
                 <input id="loginPasswordInput" [type]="showPassword() ? 'text' : 'password'"
                        formControlName="password" placeholder="Enter your password"
                        autocomplete="current-password" class="sr-input login-input password-input"
+                       [attr.aria-invalid]="loginForm.get('password')?.invalid && loginForm.get('password')?.touched ? 'true' : null"
                        [class.sr-input-invalid]="loginForm.get('password')?.invalid && loginForm.get('password')?.touched" />
                 <button type="button" class="password-toggle" (click)="showPassword.update(value => !value)"
-                        [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'">
+                        [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
+                        [attr.aria-pressed]="showPassword()">
                   <sr-icon [name]="showPassword() ? 'eye-slash' : 'eye'" [size]="17" />
                 </button>
               </div>
               @if (loginForm.get('password')?.invalid && loginForm.get('password')?.touched) {
-                <small class="validation-error"><sr-icon name="exclamation-circle" [size]="15" /> Password is required.</small>
+                <small class="validation-error" role="alert"><sr-icon name="exclamation-circle" [size]="15" /> Password is required.</small>
               }
             </div>
 
@@ -125,10 +150,11 @@
                 <input id="recoveryEmailInput" type="email" formControlName="email"
                        placeholder="admin@saferoam.com" autocomplete="email"
                        class="sr-input login-input"
+                       [attr.aria-invalid]="forgotPasswordForm.get('email')?.invalid && forgotPasswordForm.get('email')?.touched ? 'true' : null"
                        [class.sr-input-invalid]="forgotPasswordForm.get('email')?.invalid && forgotPasswordForm.get('email')?.touched" />
               </div>
               @if (forgotPasswordForm.get('email')?.invalid && forgotPasswordForm.get('email')?.touched) {
-                <small class="validation-error"><sr-icon name="exclamation-circle" [size]="15" /> Enter a valid registered email.</small>
+                <small class="validation-error" role="alert"><sr-icon name="exclamation-circle" [size]="15" /> Enter a valid registered email.</small>
               }
             </div>
 

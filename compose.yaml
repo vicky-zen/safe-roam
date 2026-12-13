@@ -1,26 +1,13 @@
 name: saferoam
 
-x-api-environment: &api-environment
+x-service-environment: &service-environment
   NODE_ENV: development
-  PORT: 4000
   DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
   DB_SSL: "false"
-  DB_SYNCHRONIZE: "false"
   DATA_ENCRYPTION_KEY_BASE64: ${DATA_ENCRYPTION_KEY_BASE64}
-  DATA_ENCRYPTION_KEY_ID: local-v1
-  JWT_PRIVATE_KEY_BASE64: ${JWT_PRIVATE_KEY_BASE64}
-  JWT_PUBLIC_KEY_BASE64: ${JWT_PUBLIC_KEY_BASE64}
-  JWT_ACCESS_EXPIRY: 15m
-  JWT_REFRESH_EXPIRY: 7d
-  INTERNAL_HMAC_SECRET: ${INTERNAL_HMAC_SECRET}
-  ANOMALY_SERVICE_URL: http://anomaly-service:8081
+  JWT_SIGNING_SECRET: ${JWT_SIGNING_SECRET}
+  INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
   REDIS_URL: redis://redis:6379
-  REDIS_HOST: redis
-  REDIS_PORT: 6379
-  DISABLE_REDIS: "false"
-  ALLOWED_ORIGINS: http://localhost:5173,http://localhost:4200
-  FRONTEND_URL: http://localhost:5173
-  ADMIN_FRONTEND_URL: http://localhost:4200
   APP_VERSION: docker-local
 
 services:
@@ -56,6 +43,114 @@ services:
       timeout: 3s
       retries: 10
 
+  identity-service:
+    image: saferoam-identity-service:local
+    build:
+      context: .
+      dockerfile: services/identity-service/Dockerfile
+    restart: unless-stopped
+    environment:
+      <<: *service-environment
+      PORT: 4001
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4001/health/ready >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+  journey-service:
+    image: saferoam-journey-service:local
+    build:
+      context: .
+      dockerfile: services/journey-service/Dockerfile
+    restart: unless-stopped
+    environment:
+      <<: *service-environment
+      PORT: 4002
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4002/health/ready >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+  alerting-service:
+    image: saferoam-alerting-service:local
+    build:
+      context: .
+      dockerfile: services/alerting-service/Dockerfile
+    restart: unless-stopped
+    environment:
+      <<: *service-environment
+      PORT: 4003
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4003/health/ready >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+  community-service:
+    image: saferoam-community-service:local
+    build:
+      context: .
+      dockerfile: services/community-service/Dockerfile
+    restart: unless-stopped
+    environment:
+      <<: *service-environment
+      PORT: 4004
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4004/health/ready >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+  evidence-service:
+    image: saferoam-evidence-service:local
+    build:
+      context: .
+      dockerfile: services/evidence-service/Dockerfile
+    restart: unless-stopped
+    environment:
+      <<: *service-environment
+      PORT: 4005
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4005/health/ready >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+  operations-service:
+    image: saferoam-operations-service:local
+    build:
+      context: .
+      dockerfile: services/operations-service/Dockerfile
+    restart: unless-stopped
+    environment:
+      <<: *service-environment
+      PORT: 4006
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4006/health/ready >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
   anomaly-service:
     image: saferoam-anomaly-service:local
     build:
@@ -70,12 +165,9 @@ services:
       REDIS_PORT: 6379
       REDIS_PASSWORD: ""
       INTERNAL_HMAC_SECRET: ${INTERNAL_HMAC_SECRET}
-      NODE_API_URL: http://api:4000
+      NODE_API_URL: http://api-gateway:4000
       KAFKA_ENABLED: "false"
       ML_SCORING_ENABLED: "false"
-      # The private service owns only its Flyway tables in this database.
-      # Legacy read-only Node projections are not present and are not used by
-      # the production HMAC evaluation path.
       ANOMALY_JPA_DDL_AUTO: none
       ANOMALY_SERVICE_PORT: 8081
     ports:
@@ -92,50 +184,44 @@ services:
       start_period: 45s
       retries: 8
 
-  api:
-    image: saferoam-core-api:local
+  api-gateway:
+    image: saferoam-api-gateway:local
     build:
       context: .
-      dockerfile: services/core-api/Dockerfile
+      dockerfile: services/api-gateway/Dockerfile
     restart: unless-stopped
     environment:
-      <<: *api-environment
-      DB_RUN_MIGRATIONS: "true"
+      <<: *service-environment
+      PORT: 4000
+      ALLOWED_ORIGINS: http://localhost:3000,http://localhost:5173,http://localhost:4200
+      IDENTITY_SERVICE_URL: http://identity-service:4001
+      JOURNEY_SERVICE_URL: http://journey-service:4002
+      ALERTING_SERVICE_URL: http://alerting-service:4003
+      COMMUNITY_SERVICE_URL: http://community-service:4004
+      EVIDENCE_SERVICE_URL: http://evidence-service:4005
+      OPERATIONS_SERVICE_URL: http://operations-service:4006
     ports:
       - "4000:4000"
     depends_on:
-      postgres:
-        condition: service_healthy
       redis:
         condition: service_healthy
-      anomaly-service:
+      identity-service:
+        condition: service_healthy
+      journey-service:
+        condition: service_healthy
+      alerting-service:
+        condition: service_healthy
+      community-service:
+        condition: service_healthy
+      evidence-service:
+        condition: service_healthy
+      operations-service:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/api/v1/health/ready >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/health/ready >/dev/null || exit 1"]
       interval: 10s
       timeout: 5s
-      start_period: 30s
       retries: 8
-
-  worker:
-    image: saferoam-core-api:local
-    build:
-      context: .
-      dockerfile: services/core-api/Dockerfile
-    restart: unless-stopped
-    command: ["node", "dist/worker.js"]
-    environment:
-      <<: *api-environment
-      DB_RUN_MIGRATIONS: "false"
-    depends_on:
-      api:
-        condition: service_healthy
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    healthcheck:
-      disable: true
 
 volumes:
   postgres-data:
