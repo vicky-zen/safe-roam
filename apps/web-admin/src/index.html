@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <title>SafeRoam Enterprise Console</title>
   <base href="/">
-  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="SafeRoam Enterprise Operations Command Center - Safety tracking, active distress alerts triage, and zone moderation dashboard.">
   <meta name="theme-color" content="#FAF9F7" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0F1117" media="(prefers-color-scheme: dark)">
@@ -17,15 +17,17 @@
   <!-- Synchronous theme setup to prevent FOUC / visual theme flickering -->
   <script>
     (function() {
-      const savedTheme = sessionStorage.getItem('sr_theme');
-      const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const dark = savedTheme === 'dark' || (!savedTheme && systemPrefersDark);
-      if (dark) {
-        document.documentElement.classList.add('dark-theme');
-        document.documentElement.setAttribute('data-theme', 'dark');
-        document.body.classList.add('dark-theme');
-        document.body.setAttribute('data-theme', 'dark');
-      }
+      try {
+        var savedTheme = sessionStorage.getItem('sr_theme');
+        var systemPrefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var dark = savedTheme === 'dark' || (!savedTheme && systemPrefersDark);
+        if (dark) {
+          document.documentElement.classList.add('dark-theme');
+          document.documentElement.setAttribute('data-theme', 'dark');
+          document.body.classList.add('dark-theme');
+          document.body.setAttribute('data-theme', 'dark');
+        }
+      } catch (e) {}
     })();
   </script>
   <app-root></app-root>

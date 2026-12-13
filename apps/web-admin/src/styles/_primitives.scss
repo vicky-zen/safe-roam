@@ -112,6 +112,10 @@
   transition: var(--transition-fast);
   min-height: 44px;
 
+  @media (max-width: 640px) {
+    font-size: 16px;
+  }
+
   &:focus {
     border-color: var(--primary-color);
     background-color: var(--surface-ground);
@@ -398,16 +402,12 @@
 
   &.sr-status-dot--live {
     background: var(--color-success);
-    box-shadow: 0 0 0 0 var(--color-success);
-    animation: statusPulse 2s infinite;
   }
   &.sr-status-dot--idle {
     background: var(--color-warning);
   }
   &.sr-status-dot--danger {
     background: var(--color-danger);
-    box-shadow: 0 0 0 0 var(--color-danger);
-    animation: statusPulseDanger 1.6s infinite;
   }
   &.sr-status-dot--offline {
     background: var(--text-color-muted);
@@ -602,6 +602,10 @@
 
   &.sr-skeleton-circle { border-radius: 50%; }
   &.sr-skeleton-pill { border-radius: var(--border-radius-pill); }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
 
 /* ─────────────────────────────────────────────────────────────

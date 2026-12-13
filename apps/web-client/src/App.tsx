@@ -65,6 +65,10 @@ import {
   type FieldErrors,
 } from './lib/validation';
 import { QuantumCipherBadge, usePqcSession } from './components/QuantumCipherBadge';
+import { PWAInstallButton } from './components/pwa/PWAInstallButton';
+import { PWABanners } from './components/pwa/PWABanners';
+import { ThemeToggle } from './components/ui/ThemeToggle';
+import { PasswordStrength } from './components/ui/PasswordStrength';
 import saferoamLogo from './assets/safe-roam.svg';
 import pwaLoginHero from './assets/images/pwa_login_twilight_1797170292608.jpg';
 
@@ -219,10 +223,10 @@ const TRANSPORT_ICONS: Record<string, LucideIcon> = {
 };
 
 const INPUT_CLASS =
-  'w-full rounded-xl border border-[#E4DFD7] bg-white px-3.5 py-2.5 text-sm text-[#111318] placeholder:text-[#8E94A0] transition-colors focus:border-[#111318] focus:outline-none focus:ring-2 focus:ring-[#111318]/10';
+  'w-full rounded-xl border border-[#E4DFD7] bg-white px-3.5 py-2.5 text-base text-[#111318] placeholder:text-[#8E94A0] transition-colors focus:border-[#111318] focus:outline-none focus:ring-2 focus:ring-[#111318]/10 sm:text-sm dark:border-[#252A36] dark:bg-[#14171F] dark:text-[#F5F3EF] dark:placeholder:text-[#7E8594] dark:focus:border-[#F5F3EF] dark:focus:ring-white/10';
 const INPUT_ERROR_CLASS =
-  'w-full rounded-xl border border-[#D92D4B] bg-[#FFF9FA] px-3.5 py-2.5 text-sm text-[#111318] placeholder:text-[#8E94A0] transition-colors focus:border-[#D92D4B] focus:outline-none focus:ring-2 focus:ring-[#D92D4B]/15';
-const LABEL_CLASS = 'block space-y-1.5 text-xs font-semibold tracking-wide text-[#4C5260]';
+  'w-full rounded-xl border border-[#D92D4B] bg-[#FFF9FA] px-3.5 py-2.5 text-base text-[#111318] placeholder:text-[#8E94A0] transition-colors focus:border-[#D92D4B] focus:outline-none focus:ring-2 focus:ring-[#D92D4B]/15 sm:text-sm dark:border-[#F04462] dark:bg-[#23141A] dark:text-[#F5F3EF] dark:placeholder:text-[#7E8594] dark:focus:border-[#F04462] dark:focus:ring-[#F04462]/20';
+const LABEL_CLASS = 'block space-y-1.5 text-xs font-semibold tracking-wide text-[#4C5260] dark:text-[#C6C1B8]';
 
 function inputClass(hasError?: string, extra = ''): string {
   return `${hasError ? INPUT_ERROR_CLASS : INPUT_CLASS}${extra ? ` ${extra}` : ''}`;
@@ -231,19 +235,19 @@ function inputClass(hasError?: string, extra = ''): string {
 function FieldError({ message: errorMessage }: { message?: string }) {
   if (!errorMessage) return null;
   return (
-    <p role="alert" className="mt-1 flex items-center gap-1.5 text-[11px] font-medium text-[#BE123C]">
-      <CircleAlert className="h-3.5 w-3.5 shrink-0 text-[#D92D4B]" />
+    <p role="alert" className="mt-1 flex items-center gap-1.5 text-[11px] font-medium text-[#BE123C] dark:text-[#FDA4AF]">
+      <CircleAlert className="h-3.5 w-3.5 shrink-0 text-[#D92D4B] dark:text-[#F04462]" />
       <span>{errorMessage}</span>
     </p>
   );
 }
 
 const BTN_PRIMARY =
-  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#111318] px-4 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#232733] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#111318] px-4 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#232733] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#F5F3EF] dark:text-[#111318] dark:hover:bg-[#E5E2DC]';
 const BTN_BRAND =
-  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#D92D4B] px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-[#D92D4B]/20 transition-all hover:bg-[#B8203B] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#D92D4B] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-all hover:bg-[#B8203B] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#F04462] dark:hover:bg-[#D92D4B]';
 const BTN_SECONDARY =
-  'inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#E4DFD7] bg-white px-3.5 py-2 text-xs font-semibold text-[#111318] transition-colors hover:bg-[#F5F2EE] disabled:cursor-not-allowed disabled:opacity-40';
+  'inline-flex min-h-[42px] sm:min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#E4DFD7] bg-white px-3.5 py-2 text-xs font-semibold text-[#111318] transition-colors hover:bg-[#F5F2EE] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#252A36] dark:bg-[#14171F] dark:text-[#F5F3EF] dark:hover:bg-[#1C202B]';
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong.';
@@ -252,7 +256,7 @@ function message(error: unknown): string {
 function BrandMark({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
   const dims = size === 'sm' ? 'h-9 w-9 rounded-xl p-1.5' : size === 'lg' ? 'h-12 w-12 rounded-2xl p-2' : 'h-10 w-10 rounded-xl p-1.5';
   return (
-    <span className={`inline-flex shrink-0 items-center justify-center border border-[#EAE4DC] bg-[#FFFAF8] shadow-xs ${dims}`}>
+    <span className={`inline-flex shrink-0 items-center justify-center border border-[#EAE4DC] bg-[#FFFAF8] shadow-xs dark:border-[#252A36] dark:bg-[#1C202B] ${dims}`}>
       <img src={saferoamLogo} alt="SafeRoam" className="h-full w-full object-contain" />
     </span>
   );
@@ -260,24 +264,13 @@ function BrandMark({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
 
 function StatusTag({ tone, label }: { tone: 'emerald' | 'crimson' | 'amber' | 'neutral'; label: string }) {
   const styles = {
-    emerald: 'bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]',
-    crimson: 'bg-[#FFF1F2] text-[#BE123C] border-[#FECDD3]',
-    amber: 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]',
-    neutral: 'bg-[#F3F0EC] text-[#4C5260] border-[#E4DFD7]',
+    emerald: 'bg-[#ECFDF5] text-[#047857] border-[#A7F3D0] dark:bg-[#22C58B]/12 dark:text-[#6EE7B7] dark:border-[#22C58B]/30',
+    crimson: 'bg-[#FFF1F2] text-[#BE123C] border-[#FECDD3] dark:bg-[#F04462]/15 dark:text-[#FDA4AF] dark:border-[#F04462]/30',
+    amber: 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A] dark:bg-[#FBBF24]/12 dark:text-[#FDE68A] dark:border-[#FBBF24]/30',
+    neutral: 'bg-[#F3F0EC] text-[#4C5260] border-[#E4DFD7] dark:bg-[#1C202B] dark:text-[#C6C1B8] dark:border-[#252A36]',
   }[tone];
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold capitalize ${styles}`}>
-      <span
-        className={`h-1.5 w-1.5 rounded-full ${
-          tone === 'emerald'
-            ? 'bg-[#0F9D68]'
-            : tone === 'crimson'
-            ? 'bg-[#D92D4B]'
-            : tone === 'amber'
-            ? 'bg-[#D97706]'
-            : 'bg-[#7A818F]'
-        }`}
-      />
+    <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold capitalize ${styles}`}>
       {label}
     </span>
   );
@@ -296,17 +289,17 @@ function ResourceState({
 }) {
   return (
     <div
-      className="flex flex-col items-center justify-center rounded-2xl border border-[#E8E3DC] bg-white px-6 py-12 text-center"
+      className="flex flex-col items-center justify-center rounded-2xl border border-[#E8E3DC] bg-white px-6 py-12 text-center dark:border-[#252A36] dark:bg-[#14171F]"
       role={kind === 'error' ? 'alert' : 'status'}
       aria-live="polite"
     >
       <div
         className={`mb-4 flex h-12 w-12 items-center justify-center rounded-2xl ${
           kind === 'error'
-            ? 'bg-[#FFF1F2] text-[#D92D4B]'
+            ? 'bg-[#FFF1F2] text-[#D92D4B] dark:bg-[#F04462]/15 dark:text-[#F04462]'
             : kind === 'loading'
-            ? 'bg-[#F3F0EC] text-[#111318]'
-            : 'bg-[#F3F0EC] text-[#5C6270]'
+            ? 'bg-[#F3F0EC] text-[#111318] dark:bg-[#1C202B] dark:text-[#F5F3EF]'
+            : 'bg-[#F3F0EC] text-[#5C6270] dark:bg-[#1C202B] dark:text-[#949BA8]'
         }`}
       >
         {kind === 'loading' ? (
@@ -317,12 +310,12 @@ function ResourceState({
           <Inbox className="h-5 w-5" />
         )}
       </div>
-      <h3 className="text-base font-bold text-[#111318]">{title}</h3>
-      <p className="mt-1 max-w-sm text-sm text-[#5C6270]">{detail}</p>
+      <h3 className="text-base font-bold text-[#111318] dark:text-[#F5F3EF]">{title}</h3>
+      <p className="mt-1 max-w-sm text-sm text-[#5C6270] dark:text-[#949BA8]">{detail}</p>
       {kind === 'loading' && (
-        <div className="mt-5 flex w-full max-w-xs flex-col gap-2" aria-hidden="true">
-          <div className="h-2.5 w-3/4 animate-pulse rounded-full bg-[#EFECE7] mx-auto" />
-          <div className="h-2.5 w-1/2 animate-pulse rounded-full bg-[#EFECE7] mx-auto" />
+        <div className="mt-5 flex w-full max-w-xs flex-col gap-2.5" aria-hidden="true">
+          <div className="mx-auto h-2.5 w-3/4 animate-pulse rounded-full bg-[#EFECE7] dark:bg-[#252A36]" />
+          <div className="mx-auto h-2.5 w-1/2 animate-pulse rounded-full bg-[#EFECE7] dark:bg-[#252A36]" />
         </div>
       )}
       {kind === 'error' && onRetry && (
@@ -356,7 +349,15 @@ function useResource<T>(path: string, initial: T) {
 }
 
 /* ─────────────────────────── AUTH EXPERIENCE ─────────────────────────── */
-function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }) {
+function Auth({
+  onReady,
+  config,
+  sessionExpired = false,
+}: {
+  onReady: () => void;
+  config: ClientConfig;
+  sessionExpired?: boolean;
+}) {
   const pqc = usePqcSession();
   const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
   const [email, setEmail] = useState('');
@@ -371,12 +372,17 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
+  const [capsLockOn, setCapsLockOn] = useState(false);
   const [heroFailed, setHeroFailed] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [fieldErrors, setFieldErrors] = useState<
     FieldErrors<'name' | 'phone' | 'email' | 'password' | 'resetToken' | 'newPassword' | 'terms' | 'privacy'>
   >({});
+
+  function handlePasswordKeyEvent(event: React.KeyboardEvent<HTMLInputElement>) {
+    setCapsLockOn(event.getModifierState('CapsLock'));
+  }
 
   function clearFieldError(key: keyof typeof fieldErrors) {
     setFieldErrors((cur) => {
@@ -490,7 +496,7 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
   }
 
   return (
-    <main className="min-h-screen bg-[#FAF9F7] lg:grid lg:grid-cols-12">
+    <main className="min-h-dvh bg-[#FAF9F7] text-[#111318] transition-colors dark:bg-[#0D0F14] dark:text-[#F5F3EF] lg:grid lg:grid-cols-12">
       {/* Editorial Twilight Promenade Panel */}
       <section className="relative hidden overflow-hidden bg-gradient-to-br from-[#141A2B] via-[#101420] to-[#1D131A] lg:col-span-6 lg:flex lg:flex-col lg:justify-between lg:p-12 xl:col-span-7 xl:p-16">
         {!heroFailed && (
@@ -506,7 +512,7 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
         )}
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-t from-[#0B0E16]/95 via-[#0B0E16]/30 to-[#0B0E16]/44"
+          className="absolute inset-0 bg-gradient-to-t from-[#0B0E16]/95 via-[#0B0E16]/34 to-[#0B0E16]/44"
         />
 
         <div className="relative z-10 flex items-center justify-between gap-4">
@@ -554,23 +560,24 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
       </section>
 
       {/* Clean Authentication Column */}
-      <section className="flex min-h-screen flex-col justify-between px-5 py-6 sm:px-8 lg:col-span-6 lg:px-14 xl:col-span-5">
-        <div className="mx-auto flex w-full max-w-md items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 lg:hidden">
+      <section className="flex min-h-dvh flex-col justify-between px-4 py-5 sm:px-8 sm:py-6 lg:col-span-6 lg:px-14 xl:col-span-5">
+        <div className="mx-auto flex w-full max-w-md items-center justify-between gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5 lg:hidden">
             <BrandMark size="sm" />
-            <div>
-              <p className="text-base font-extrabold tracking-tight text-[#111318]">SafeRoam</p>
-              <p className="text-[11px] text-[#5C6270]">Personal safety</p>
+            <div className="min-w-0">
+              <p className="truncate text-base font-extrabold tracking-tight text-[#111318] dark:text-[#F5F3EF]">SafeRoam</p>
+              <p className="truncate text-[11px] text-[#5C6270] dark:text-[#949BA8]">Personal safety</p>
             </div>
           </div>
-          <div className="ml-auto">
-            <QuantumCipherBadge />
+          <div className="ml-auto flex items-center gap-2">
+            <QuantumCipherBadge compact />
+            <ThemeToggle compact />
           </div>
         </div>
 
-        <div className="mx-auto my-6 w-full max-w-md space-y-5 animate-fade-up lg:my-8">
+        <div className="mx-auto my-5 w-full max-w-md space-y-5 animate-fade-up sm:my-6 lg:my-8">
           {/* Mobile & Tablet Editorial Welcome Banner */}
-          <div className="relative h-48 overflow-hidden rounded-3xl bg-gradient-to-br from-[#141A2B] via-[#101420] to-[#1D131A] sm:h-56 lg:hidden">
+          <div className="relative h-44 overflow-hidden rounded-3xl bg-gradient-to-br from-[#141A2B] via-[#101420] to-[#1D131A] sm:h-52 lg:hidden">
             {!heroFailed && (
               <img
                 src={pwaLoginHero}
@@ -594,10 +601,20 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
             </div>
           </div>
 
-          <div className="rounded-3xl border border-[#E8E3DC] bg-white p-7 shadow-[0_24px_60px_-28px_rgba(17,19,24,0.16)] sm:p-9">
+          <div className="rounded-3xl border border-[#E8E3DC] bg-white p-6 shadow-[0_24px_60px_-28px_rgba(17,19,24,0.16)] sm:p-8 dark:border-[#252A36] dark:bg-[#14171F] dark:shadow-[0_24px_60px_-28px_rgba(0,0,0,0.6)]">
+            {sessionExpired && (
+              <div
+                role="status"
+                className="mb-5 flex items-start gap-2.5 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-2.5 text-xs font-medium text-[#92400E] dark:border-[#FBBF24]/30 dark:bg-[#FBBF24]/10 dark:text-[#FDE68A]"
+              >
+                <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>Your session expired for your security. Sign in again to continue.</span>
+              </div>
+            )}
+
             {/* Segmented Switcher */}
             {mode !== 'forgot' && (
-              <div className="mb-7 grid grid-cols-2 rounded-xl bg-[#F3F0EC] p-1">
+              <div className="mb-6 grid grid-cols-2 rounded-xl bg-[#F3F0EC] p-1 dark:bg-[#1C202B]">
                 <button
                   type="button"
                   onClick={() => {
@@ -607,8 +624,10 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
                     setInfo('');
                     setFieldErrors({});
                   }}
-                  className={`min-h-[40px] rounded-lg py-2 text-xs font-bold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D92D4B] ${
-                    mode === 'login' ? 'bg-white text-[#111318] shadow-xs' : 'text-[#5C6270] hover:text-[#111318]'
+                  className={`min-h-[42px] rounded-lg py-2 text-xs font-bold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D92D4B] ${
+                    mode === 'login'
+                      ? 'bg-white text-[#111318] shadow-xs dark:bg-[#14171F] dark:text-[#F5F3EF]'
+                      : 'text-[#5C6270] hover:text-[#111318] dark:text-[#949BA8] dark:hover:text-[#F5F3EF]'
                   }`}
                 >
                   Sign in
@@ -622,8 +641,10 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
                     setInfo('');
                     setFieldErrors({});
                   }}
-                  className={`min-h-[40px] rounded-lg py-2 text-xs font-bold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D92D4B] ${
-                    mode === 'register' ? 'bg-white text-[#111318] shadow-xs' : 'text-[#5C6270] hover:text-[#111318]'
+                  className={`min-h-[42px] rounded-lg py-2 text-xs font-bold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D92D4B] ${
+                    mode === 'register'
+                      ? 'bg-white text-[#111318] shadow-xs dark:bg-[#14171F] dark:text-[#F5F3EF]'
+                      : 'text-[#5C6270] hover:text-[#111318] dark:text-[#949BA8] dark:hover:text-[#F5F3EF]'
                   }`}
                 >
                   Create account
@@ -632,14 +653,14 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
             )}
 
             <div className="mb-6">
-              <h2 className="text-2xl font-extrabold tracking-tight text-[#111318]">
+              <h2 className="text-2xl font-extrabold tracking-tight text-[#111318] dark:text-[#F5F3EF]">
                 {mode === 'register'
                   ? 'Create your private space'
                   : mode === 'forgot'
                   ? 'Recover your account'
                   : 'Welcome back'}
               </h2>
-              <p className="mt-1.5 text-sm text-[#5C6270]">
+              <p className="mt-1.5 text-sm text-[#5C6270] dark:text-[#949BA8]">
                 {mode === 'register'
                   ? 'Set up your trusted circle and start protected journeys.'
                   : mode === 'forgot'
@@ -703,7 +724,7 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
 
               {mode !== 'forgot' && (
                 <div className={LABEL_CLASS}>
-                  <span className="flex items-center justify-between">
+                  <span className="flex items-center justify-between gap-2">
                     <label htmlFor="auth-password">Password</label>
                     {mode === 'login' && (
                       <button
@@ -717,7 +738,7 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
                           setFieldErrors({});
                           setResetStep('request');
                         }}
-                        className="rounded text-xs font-semibold text-[#D92D4B] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D92D4B]"
+                        className="rounded text-xs font-semibold text-[#D92D4B] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D92D4B] dark:text-[#F04462]"
                       >
                         Forgot password?
                       </button>
@@ -732,6 +753,8 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
                       aria-invalid={Boolean(fieldErrors.password)}
                       placeholder="••••••••"
                       value={password}
+                      onKeyUp={handlePasswordKeyEvent}
+                      onKeyDown={handlePasswordKeyEvent}
                       onChange={(e) => {
                         setPassword(e.target.value);
                         clearFieldError('password');
@@ -742,11 +765,17 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
                       onClick={() => setShowPassword((v) => !v)}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
                       aria-pressed={showPassword}
-                      className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#5C6270] transition-colors hover:bg-[#F3F0EC] hover:text-[#111318] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#D92D4B]"
+                      className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#5C6270] transition-colors hover:bg-[#F3F0EC] hover:text-[#111318] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#D92D4B] dark:text-[#949BA8] dark:hover:bg-[#1C202B] dark:hover:text-[#F5F3EF]"
                     >
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
+                  {capsLockOn && (
+                    <p className="text-[11px] font-medium text-[#B45309] dark:text-[#FDE68A]">
+                      Caps Lock is on.
+                    </p>
+                  )}
+                  {mode === 'register' && <PasswordStrength value={password} />}
                   <FieldError message={fieldErrors.password} />
                 </div>
               )}
@@ -778,6 +807,8 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
                         aria-invalid={Boolean(fieldErrors.newPassword)}
                         placeholder="8+ chars, uppercase & number"
                         value={newPassword}
+                        onKeyUp={handlePasswordKeyEvent}
+                        onKeyDown={handlePasswordKeyEvent}
                         onChange={(e) => {
                           setNewPassword(e.target.value);
                           clearFieldError('newPassword');
@@ -788,18 +819,19 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
                         onClick={() => setShowNewPassword((v) => !v)}
                         aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
                         aria-pressed={showNewPassword}
-                        className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#5C6270] transition-colors hover:bg-[#F3F0EC] hover:text-[#111318] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#D92D4B]"
+                        className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#5C6270] transition-colors hover:bg-[#F3F0EC] hover:text-[#111318] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#D92D4B] dark:text-[#949BA8] dark:hover:bg-[#1C202B] dark:hover:text-[#F5F3EF]"
                       >
                         {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                       </button>
                     </div>
+                    <PasswordStrength value={newPassword} />
                     <FieldError message={fieldErrors.newPassword} />
                   </div>
                 </>
               )}
 
               {mode === 'register' && (
-                <div className="space-y-2.5 pt-1 text-xs text-[#5C6270]">
+                <div className="space-y-2.5 pt-1 text-xs text-[#5C6270] dark:text-[#949BA8]">
                   <div>
                     <label className="flex cursor-pointer items-start gap-2.5">
                       <input
@@ -810,7 +842,7 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
                           setTermsAccepted(e.target.checked);
                           clearFieldError('terms');
                         }}
-                        className="mt-0.5 h-4 w-4 rounded border-[#D4CEC6] accent-[#111318]"
+                        className="mt-0.5 h-4 w-4 rounded border-[#D4CEC6] accent-[#111318] dark:border-[#32394A] dark:accent-[#F04462]"
                       />
                       <span>I accept the SafeRoam Terms of Service.</span>
                     </label>
@@ -826,25 +858,33 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
                           setPrivacyAccepted(e.target.checked);
                           clearFieldError('privacy');
                         }}
-                        className="mt-0.5 h-4 w-4 rounded border-[#D4CEC6] accent-[#111318]"
+                        className="mt-0.5 h-4 w-4 rounded border-[#D4CEC6] accent-[#111318] dark:border-[#32394A] dark:accent-[#F04462]"
                       />
-                      <span>I accept the Privacy Policy & zero-tracking pledge.</span>
+                      <span>I accept the Privacy Policy &amp; zero-tracking pledge.</span>
                     </label>
                     <FieldError message={fieldErrors.privacy} />
                   </div>
-                  <p className="text-[11px] text-[#7A818F]">
-                    Use at least 8 characters, one uppercase letter, and one number.
-                  </p>
+                  {!password && (
+                    <p className="text-[11px] text-[#7A818F] dark:text-[#949BA8]">
+                      Use at least 8 characters, one uppercase letter, and one number.
+                    </p>
+                  )}
                 </div>
               )}
 
               {info && (
-                <div className="rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3.5 py-2.5 text-xs font-medium text-[#065F46]" role="status">
+                <div
+                  className="rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3.5 py-2.5 text-xs font-medium text-[#065F46] dark:border-[#22C58B]/30 dark:bg-[#22C58B]/12 dark:text-[#6EE7B7]"
+                  role="status"
+                >
                   {info}
                 </div>
               )}
               {error && (
-                <div className="rounded-xl border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-xs font-medium text-[#9F1239]" role="alert">
+                <div
+                  className="rounded-xl border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-xs font-medium text-[#9F1239] dark:border-[#F04462]/30 dark:bg-[#F04462]/15 dark:text-[#FDA4AF]"
+                  role="alert"
+                >
                   {error}
                 </div>
               )}
@@ -888,28 +928,33 @@ function Auth({ onReady, config }: { onReady: () => void; config: ClientConfig }
             </form>
 
             {mode === 'login' && (
-              <div className="mt-6 border-t border-[#EFECE7] pt-5">
+              <div className="mt-6 border-t border-[#EFECE7] pt-5 dark:border-[#252A36]">
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => void enterDemo()}
-                  className="flex w-full min-h-[44px] items-center justify-between rounded-xl border border-[#E8E3DC] bg-[#FAF9F7] px-4 py-2.5 text-left transition-colors hover:border-[#D4CEC6] hover:bg-[#F3F0EC]"
+                  className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border border-[#E8E3DC] bg-[#FAF9F7] px-4 py-2.5 text-left transition-colors hover:border-[#D4CEC6] hover:bg-[#F3F0EC] dark:border-[#252A36] dark:bg-[#1C202B] dark:hover:border-[#32394A] dark:hover:bg-[#252A36]"
                 >
-                  <span className="flex items-center gap-2.5">
-                    <Sparkles className="h-4 w-4 text-[#D92D4B]" />
-                    <span>
-                      <strong className="block text-xs font-bold text-[#111318]">Explore Demo Workspace</strong>
-                      <span className="block text-[11px] text-[#5C6270]">Instant access with sample contacts & routes</span>
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <Sparkles className="h-4 w-4 shrink-0 text-[#D92D4B] dark:text-[#F04462]" />
+                    <span className="min-w-0">
+                      <strong className="block truncate text-xs font-bold text-[#111318] dark:text-[#F5F3EF]">
+                        Explore Demo Workspace
+                      </strong>
+                      <span className="block truncate text-[11px] text-[#5C6270] dark:text-[#949BA8]">
+                        Instant access with sample contacts &amp; routes
+                      </span>
                     </span>
                   </span>
-                  <ChevronRight className="h-4 w-4 text-[#5C6270]" />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[#5C6270] dark:text-[#949BA8]" />
                 </button>
               </div>
             )}
           </div>
 
-          <p className="mt-5 flex items-center justify-center gap-1.5 text-center text-[11px] text-[#7A818F]">
-            <Lock className="h-3.5 w-3.5" /> HTTP-only secure cookies · {pqc.cipherLabel} session protection
+          <p className="mt-5 flex flex-wrap items-center justify-center gap-1.5 text-center text-[11px] text-[#7A818F] dark:text-[#949BA8]">
+            <Lock className="h-3.5 w-3.5 shrink-0" />
+            <span>HTTP-only secure cookies · {pqc.cipherLabel} session protection</span>
           </p>
         </div>
         <div className="h-1" />
@@ -923,15 +968,15 @@ export default function App() {
   const config = useResource<ClientConfig | null>('/config/client', null);
   if (config.loading) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#FAF9F7]">
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-[#FAF9F7] dark:bg-[#0D0F14]">
         <BrandMark size="lg" />
-        <p className="text-sm font-medium text-[#5C6270]">Preparing your SafeRoam workspace…</p>
+        <p className="text-sm font-medium text-[#5C6270] dark:text-[#949BA8]">Preparing your SafeRoam workspace…</p>
       </div>
     );
   }
   if (config.error || !config.data) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#FAF9F7] p-6">
+      <main className="flex min-h-dvh items-center justify-center bg-[#FAF9F7] p-6 dark:bg-[#0D0F14]">
         <div className="w-full max-w-md">
           <ResourceState
             kind="error"
@@ -951,6 +996,7 @@ export default function App() {
 
 function AuthenticatedApp({ config }: { config: ClientConfig }) {
   const [user, setUser] = useState<User | null>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [booting, setBooting] = useState(true);
   const [view, setView] = useState<View>((new URLSearchParams(location.search).get('view') as View) || 'home');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -958,29 +1004,41 @@ function AuthenticatedApp({ config }: { config: ClientConfig }) {
   const [online, setOnline] = useState(navigator.onLine);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  const [installEvent, setInstallEvent] = useState<any>(null);
   const [pendingSos, setPendingSos] = useState<number | null>(null);
   const [fakeCall, setFakeCall] = useState(false);
   const [shareToken, setShareToken] = useState<string | null>(null);
   const worker = useRef<Worker | null>(null);
   const spikes = useRef<number[]>([]);
   const shakeListener = useRef<((event: DeviceMotionEvent) => void) | null>(null);
+  const hadSessionRef = useRef(false);
 
   const loadSession = useCallback(async () => {
     try {
       setActive(await api<Session | null>('/sessions/active'));
     } catch (reason) {
-      if (!(reason instanceof ApiError && reason.status === 401)) setError(message(reason));
+      if (reason instanceof ApiError && reason.status === 401) {
+        if (hadSessionRef.current) setSessionExpired(true);
+        setUser(null);
+        return;
+      }
+      setError(message(reason));
     }
   }, []);
 
   const bootstrap = useCallback(async () => {
     setBooting(true);
     try {
-      setUser(await api<User>('/users/me'));
+      const me = await api<User>('/users/me');
+      setUser(me);
+      hadSessionRef.current = true;
+      setSessionExpired(false);
       await loadSession();
     } catch (reason) {
-      if (!(reason instanceof ApiError && reason.status === 401)) setError(message(reason));
+      if (reason instanceof ApiError && reason.status === 401) {
+        if (hadSessionRef.current) setSessionExpired(true);
+      } else {
+        setError(message(reason));
+      }
       setUser(null);
     } finally {
       setBooting(false);
@@ -1009,17 +1067,11 @@ function AuthenticatedApp({ config }: { config: ClientConfig }) {
       void flushPings();
     };
     const onOffline = () => setOnline(false);
-    const beforeInstall = (event: Event) => {
-      event.preventDefault();
-      setInstallEvent(event);
-    };
     addEventListener('online', onOnline);
     addEventListener('offline', onOffline);
-    addEventListener('beforeinstallprompt', beforeInstall);
     return () => {
       removeEventListener('online', onOnline);
       removeEventListener('offline', onOffline);
-      removeEventListener('beforeinstallprompt', beforeInstall);
     };
   }, []);
 
@@ -1159,14 +1211,14 @@ function AuthenticatedApp({ config }: { config: ClientConfig }) {
 
   if (booting) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#FAF9F7]">
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-[#FAF9F7] dark:bg-[#0D0F14]">
         <BrandMark size="lg" />
-        <p className="text-sm font-medium text-[#5C6270]">Opening your private safety space…</p>
+        <p className="text-sm font-medium text-[#5C6270] dark:text-[#949BA8]">Opening your private safety space…</p>
       </div>
     );
   }
 
-  if (!user) return <Auth config={config} onReady={() => void bootstrap()} />;
+  if (!user) return <Auth config={config} sessionExpired={sessionExpired} onReady={() => void bootstrap()} />;
 
   const meta = VIEW_META[view];
   const navigate = (nextView: View) => {
@@ -1179,20 +1231,22 @@ function AuthenticatedApp({ config }: { config: ClientConfig }) {
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
   return (
-    <div className="min-h-screen bg-[#FAF9F7] text-[#111318] lg:flex">
+    <div className="min-h-dvh bg-[#FAF9F7] text-[#111318] transition-colors dark:bg-[#0D0F14] dark:text-[#F5F3EF] lg:flex">
       {/* Desktop Navigation Rail */}
-      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:justify-between lg:border-r lg:border-[#E8E3DC] lg:bg-white lg:px-4 lg:py-6">
+      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-64 lg:shrink-0 lg:flex-col lg:justify-between lg:border-r lg:border-[#E8E3DC] lg:bg-white lg:px-4 lg:py-6 dark:lg:border-[#252A36] dark:lg:bg-[#14171F]">
         <div className="space-y-6">
           <div className="flex items-center gap-3 px-2">
             <BrandMark size="sm" />
-            <div>
-              <p className="text-sm font-extrabold tracking-tight text-[#111318]">SafeRoam</p>
-              <p className="text-[11px] font-medium text-[#7A818F]">Personal Safety</p>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-extrabold tracking-tight text-[#111318] dark:text-[#F5F3EF]">SafeRoam</p>
+              <p className="truncate text-[11px] font-medium text-[#7A818F] dark:text-[#949BA8]">Personal Safety</p>
             </div>
           </div>
 
           <nav className="space-y-1" aria-label="Workspace navigation">
-            <p className="px-3 pb-1.5 text-[10px] font-bold tracking-[0.14em] uppercase text-[#8E94A0]">Workspace</p>
+            <p className="px-3 pb-1.5 text-[10px] font-bold tracking-[0.14em] uppercase text-[#8E94A0] dark:text-[#7E8594]">
+              Workspace
+            </p>
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = view === item.id;
@@ -1202,43 +1256,46 @@ function AuthenticatedApp({ config }: { config: ClientConfig }) {
                   type="button"
                   aria-current={isActive ? 'page' : undefined}
                   onClick={() => navigate(item.id)}
-                  className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all ${
+                  className={`flex min-h-[42px] w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition-all ${
                     isActive
-                      ? 'bg-[#111318] text-white shadow-xs'
-                      : 'text-[#4C5260] hover:bg-[#F5F2EE] hover:text-[#111318]'
+                      ? 'bg-[#111318] text-white shadow-xs dark:bg-[#F5F3EF] dark:text-[#111318]'
+                      : 'text-[#4C5260] hover:bg-[#F5F2EE] hover:text-[#111318] dark:text-[#C6C1B8] dark:hover:bg-[#1C202B] dark:hover:text-[#F5F3EF]'
                   }`}
                 >
                   <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={isActive ? 2.2 : 1.8} />
-                  <span>{item.label}</span>
+                  <span className="truncate">{item.label}</span>
                 </button>
               );
             })}
           </nav>
         </div>
 
-        <div className="space-y-2 border-t border-[#EFECE7] pt-4">
+        <div className="space-y-2 border-t border-[#EFECE7] pt-4 dark:border-[#252A36]">
+          <PWAInstallButton variant="sidebar" />
+          <ThemeToggle />
           <button
             type="button"
             onClick={() => navigate('settings')}
-            className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all ${
+            className={`flex min-h-[42px] w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition-all ${
               view === 'settings'
-                ? 'bg-[#111318] text-white'
-                : 'text-[#4C5260] hover:bg-[#F5F2EE] hover:text-[#111318]'
+                ? 'bg-[#111318] text-white dark:bg-[#F5F3EF] dark:text-[#111318]'
+                : 'text-[#4C5260] hover:bg-[#F5F2EE] hover:text-[#111318] dark:text-[#C6C1B8] dark:hover:bg-[#1C202B] dark:hover:text-[#F5F3EF]'
             }`}
           >
             <SettingsIcon className="h-[18px] w-[18px]" strokeWidth={1.8} />
             <span>Settings</span>
           </button>
 
-          <div className="flex items-center gap-3 rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] px-3 py-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#111318] text-xs font-bold text-white">
+          <div className="flex items-center gap-3 rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] px-3 py-2.5 dark:border-[#252A36] dark:bg-[#1C202B]">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#111318] text-xs font-bold text-white dark:bg-[#F5F3EF] dark:text-[#111318]">
               {user.name?.[0]?.toUpperCase() ?? 'S'}
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-bold text-[#111318]">{user.name}</p>
-              <p className="truncate text-[11px] text-[#7A818F]">{user.email}</p>
+              <p className="truncate text-xs font-bold text-[#111318] dark:text-[#F5F3EF]">{user.name}</p>
+              <p className="truncate text-[11px] text-[#7A818F] dark:text-[#949BA8]">
+                {online ? user.email : 'Offline · Queuing'}
+              </p>
             </div>
-            <span className={`h-2 w-2 rounded-full ${online ? 'bg-[#0F9D68]' : 'bg-[#D97706]'}`} title={online ? 'Online' : 'Offline'} />
           </div>
         </div>
       </aside>
@@ -1246,75 +1303,61 @@ function AuthenticatedApp({ config }: { config: ClientConfig }) {
       {/* Main Content Stage */}
       <div className="flex min-w-0 flex-1 flex-col pb-24 lg:pb-10">
         {/* Clean Single-Row Top Bar */}
-        <header className="sticky top-0 z-30 border-b border-[#E8E3DC] bg-[#FAF9F7]/90 backdrop-blur-md">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-10">
-            <div className="flex min-w-0 items-center gap-3">
+        <header className="sticky top-0 z-30 border-b border-[#E8E3DC] bg-[#FAF9F7]/90 pt-safe backdrop-blur-md dark:border-[#252A36] dark:bg-[#0D0F14]/90">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-2.5 px-4 py-3 sm:gap-4 sm:px-6 sm:py-3.5 lg:px-10">
+            <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
               <span className="lg:hidden">
                 <BrandMark size="sm" />
               </span>
               <div className="min-w-0">
-                <p className="hidden text-[11px] font-semibold tracking-wide text-[#7A818F] sm:block">
-                  SafeRoam <span className="mx-1 text-[#C6BEB4]">/</span> {meta.eyebrow}
+                <p className="hidden text-[11px] font-semibold tracking-wide text-[#7A818F] sm:block dark:text-[#949BA8]">
+                  SafeRoam <span className="mx-1 text-[#C6BEB4] dark:text-[#3A4152]">/</span> {meta.eyebrow}
                 </p>
-                <h1 className="truncate text-lg font-extrabold tracking-tight text-[#111318] sm:text-xl">
+                <h1 className="truncate text-base font-extrabold tracking-tight text-[#111318] sm:text-xl dark:text-[#F5F3EF]">
                   {view === 'home' ? `${greeting}, ${user.name?.split(' ')[0]}` : meta.title}
                 </h1>
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2.5">
-              <QuantumCipherBadge />
-
-              <div
-                className={`hidden items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold xl:flex ${
-                  active
-                    ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#047857]'
-                    : 'border-[#E8E3DC] bg-white text-[#4C5260]'
-                }`}
-              >
-                <span className={`h-2 w-2 rounded-full ${active ? 'bg-[#0F9D68] animate-pulse' : 'bg-[#8E94A0]'}`} />
-                <span>{active ? 'Journey Live' : online ? 'Protection Ready' : 'Offline · Queuing'}</span>
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+              <QuantumCipherBadge compact />
+              <PWAInstallButton variant="compact" />
+              <div className="lg:hidden">
+                <ThemeToggle compact />
               </div>
-
-              {installEvent && (
-                <button
-                  type="button"
-                  onClick={() => void installEvent.prompt()}
-                  className="hidden min-h-[38px] items-center rounded-xl border border-[#E4DFD7] bg-white px-3 text-xs font-semibold text-[#111318] hover:bg-[#F3F0EC] md:inline-flex"
-                >
-                  Install app
-                </button>
-              )}
 
               <a
                 href={`tel:${config.market.emergencyNumber}`}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#D92D4B] px-3.5 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-[#B8203B]"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#D92D4B] px-3 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-[#B8203B] sm:px-3.5 dark:bg-[#F04462] dark:hover:bg-[#D92D4B]"
               >
-                <Phone className="h-3.5 w-3.5" />
+                <Phone className="h-3.5 w-3.5 shrink-0" />
                 <span className="whitespace-nowrap">Call {config.market.emergencyNumber}</span>
               </a>
             </div>
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 sm:px-6 lg:px-10">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 sm:px-6 sm:pt-6 lg:px-10">
+          {/* PWA Offline / Reconnected / Update Banners */}
+          <PWABanners emergencyNumber={config.market.emergencyNumber} />
+
           {/* Inline Feedback Banners */}
           {(notice || error) && (
             <div
               role="status"
               className={`mb-5 flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm font-medium animate-fade-up ${
                 error
-                  ? 'border-[#FECDD3] bg-[#FFF1F2] text-[#9F1239]'
-                  : 'border-[#E4DFD7] bg-white text-[#111318] shadow-xs'
+                  ? 'border-[#FECDD3] bg-[#FFF1F2] text-[#9F1239] dark:border-[#F04462]/30 dark:bg-[#F04462]/15 dark:text-[#FDA4AF]'
+                  : 'border-[#E4DFD7] bg-white text-[#111318] shadow-xs dark:border-[#252A36] dark:bg-[#14171F] dark:text-[#F5F3EF]'
               }`}
             >
-              <span className="flex items-center gap-2.5">
+              <span className="flex min-w-0 items-center gap-2.5">
                 {error ? (
-                  <CircleAlert className="h-4 w-4 shrink-0 text-[#D92D4B]" />
+                  <CircleAlert className="h-4 w-4 shrink-0 text-[#D92D4B] dark:text-[#F04462]" />
                 ) : (
-                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#0F9D68]" />
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#0F9D68] dark:text-[#22C58B]" />
                 )}
-                <span>{error || notice}</span>
+                <span className="min-w-0 break-words">{error || notice}</span>
               </span>
               <button
                 type="button"
@@ -1323,7 +1366,7 @@ function AuthenticatedApp({ config }: { config: ClientConfig }) {
                   setError('');
                   setNotice('');
                 }}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#5C6270] hover:bg-black/5"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#5C6270] hover:bg-black/5 dark:text-[#949BA8] dark:hover:bg-white/10"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1331,7 +1374,7 @@ function AuthenticatedApp({ config }: { config: ClientConfig }) {
           )}
 
           {pendingSos && (
-            <div className="mb-5 flex items-center justify-between gap-4 rounded-2xl border border-[#D92D4B] bg-[#D92D4B] px-5 py-4 text-white shadow-lg">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#D92D4B] bg-[#D92D4B] px-5 py-4 text-white shadow-lg">
               <div>
                 <p className="text-sm font-extrabold">Shake SOS Detected</p>
                 <p className="text-xs text-white/85">Alerting your trusted circle in 2 seconds…</p>
@@ -1342,7 +1385,7 @@ function AuthenticatedApp({ config }: { config: ClientConfig }) {
                   clearTimeout(pendingSos);
                   setPendingSos(null);
                 }}
-                className="rounded-xl bg-white px-4 py-2 text-xs font-bold text-[#D92D4B]"
+                className="min-h-[40px] rounded-xl bg-white px-4 py-2 text-xs font-bold text-[#D92D4B]"
               >
                 Cancel SOS
               </button>
@@ -1387,6 +1430,8 @@ function AuthenticatedApp({ config }: { config: ClientConfig }) {
                   const { disablePushNotifications } = await import('./lib/push');
                   await disablePushNotifications().catch(() => undefined);
                   await logout();
+                  hadSessionRef.current = false;
+                  setSessionExpired(false);
                   setUser(null);
                 }}
               />
@@ -1398,7 +1443,7 @@ function AuthenticatedApp({ config }: { config: ClientConfig }) {
       {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Primary navigation"
-        className="fixed right-0 bottom-0 left-0 z-40 grid h-16 grid-cols-5 items-center border-t border-[#E8E3DC] bg-white/95 backdrop-blur-md lg:hidden"
+        className="fixed right-0 bottom-0 left-0 z-40 grid min-h-16 grid-cols-5 items-center border-t border-[#E8E3DC] bg-white/95 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] backdrop-blur-md dark:border-[#252A36] dark:bg-[#14171F]/95 lg:hidden"
       >
         {mobileNav.map((item) => {
           const Icon = item.icon;
@@ -1410,7 +1455,9 @@ function AuthenticatedApp({ config }: { config: ClientConfig }) {
               aria-current={isActive ? 'page' : undefined}
               onClick={() => navigate(item.id)}
               className={`flex min-h-[48px] flex-col items-center justify-center gap-1 transition-colors ${
-                isActive ? 'text-[#D92D4B]' : 'text-[#6B7280]'
+                isActive
+                  ? 'text-[#D92D4B] dark:text-[#F04462]'
+                  : 'text-[#6B7280] dark:text-[#949BA8]'
               }`}
             >
               <Icon className="h-5 w-5" strokeWidth={isActive ? 2.2 : 1.8} />
@@ -1424,8 +1471,8 @@ function AuthenticatedApp({ config }: { config: ClientConfig }) {
           onClick={() => setMobileMenuOpen((open) => !open)}
           className={`flex min-h-[48px] flex-col items-center justify-center gap-1 ${
             mobileMenuOpen || ['checkins', 'zones', 'tools', 'settings'].includes(view)
-              ? 'text-[#D92D4B]'
-              : 'text-[#6B7280]'
+              ? 'text-[#D92D4B] dark:text-[#F04462]'
+              : 'text-[#6B7280] dark:text-[#949BA8]'
           }`}
         >
           <Ellipsis className="h-5 w-5" />
@@ -1440,22 +1487,22 @@ function AuthenticatedApp({ config }: { config: ClientConfig }) {
             type="button"
             aria-label="Close navigation menu"
             onClick={() => setMobileMenuOpen(false)}
-            className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs lg:hidden"
+            className="fixed inset-0 z-40 bg-black/50 backdrop-blur-xs lg:hidden"
           />
           <section
             role="dialog"
             aria-modal="true"
             aria-label="More SafeRoam features"
-            className="fixed right-0 bottom-0 left-0 z-50 rounded-t-3xl border-t border-[#E8E3DC] bg-white px-5 pt-3 pb-8 shadow-2xl lg:hidden"
+            className="fixed right-0 bottom-0 left-0 z-50 rounded-t-3xl border-t border-[#E8E3DC] bg-white px-5 pt-3 pb-[max(2rem,env(safe-area-inset-bottom))] shadow-2xl dark:border-[#252A36] dark:bg-[#14171F] lg:hidden"
           >
-            <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-[#DDD7CE]" />
+            <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-[#DDD7CE] dark:bg-[#32394A]" />
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-base font-extrabold text-[#111318]">Safety Workspace</h2>
+              <h2 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">Safety Workspace</h2>
               <button
                 type="button"
                 aria-label="Close"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F3F0EC] text-[#111318]"
+                className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F3F0EC] text-[#111318] dark:bg-[#1C202B] dark:text-[#F5F3EF]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1471,20 +1518,24 @@ function AuthenticatedApp({ config }: { config: ClientConfig }) {
                     key={item.id}
                     type="button"
                     onClick={() => navigate(item.id)}
-                    className="flex items-start gap-3 rounded-2xl border border-[#E8E3DC] bg-[#FAF9F7] p-4 text-left transition-colors hover:bg-[#F3F0EC]"
+                    className="flex items-start gap-3 rounded-2xl border border-[#E8E3DC] bg-[#FAF9F7] p-3.5 text-left transition-colors hover:bg-[#F3F0EC] dark:border-[#252A36] dark:bg-[#1C202B] dark:hover:bg-[#252A36]"
                   >
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[#111318] shadow-xs">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[#111318] shadow-xs dark:bg-[#14171F] dark:text-[#F5F3EF]">
                       <Icon className="h-4 w-4" />
                     </span>
                     <span className="min-w-0">
-                      <strong className="block text-sm font-bold text-[#111318]">{item.label}</strong>
-                      <span className="mt-0.5 block text-[11px] leading-snug text-[#5C6270]">
+                      <strong className="block truncate text-sm font-bold text-[#111318] dark:text-[#F5F3EF]">{item.label}</strong>
+                      <span className="mt-0.5 block truncate text-[11px] leading-snug text-[#5C6270] dark:text-[#949BA8]">
                         {VIEW_META[item.id].eyebrow}
                       </span>
                     </span>
                   </button>
                 );
               })}
+            </div>
+            <div className="mt-4 space-y-2 border-t border-[#EFECE7] pt-4 dark:border-[#252A36]">
+              <PWAInstallButton variant="sidebar" />
+              <ThemeToggle />
             </div>
           </section>
         </>
@@ -1646,18 +1697,18 @@ function Home({
     <div className="space-y-6">
       {/* Hero Status Banner */}
       <section
-        className={`relative overflow-hidden rounded-3xl border p-6 sm:p-8 ${
+        className={`relative overflow-hidden rounded-3xl border p-5 sm:p-8 ${
           active
             ? 'border-[#0F9D68]/30 bg-gradient-to-br from-[#0F241E] to-[#0B1714] text-white'
-            : 'border-[#E8E3DC] bg-white text-[#111318]'
+            : 'border-[#E8E3DC] bg-white text-[#111318] dark:border-[#252A36] dark:bg-[#14171F] dark:text-[#F5F3EF]'
         }`}
       >
         <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
-          <div className="max-w-xl space-y-2.5">
+          <div className="min-w-0 max-w-xl space-y-2.5">
             <div className="flex items-center gap-2">
               <span
                 className={`inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.16em] uppercase ${
-                  active ? 'text-[#6EE7B7]' : 'text-[#D92D4B]'
+                  active ? 'text-[#6EE7B7]' : 'text-[#D92D4B] dark:text-[#F04462]'
                 }`}
               >
                 <Radio className="h-3.5 w-3.5" />
@@ -1667,7 +1718,11 @@ function Home({
             <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
               {active ? 'You are being looked after.' : 'Where are you headed next?'}
             </h2>
-            <p className={`text-sm leading-relaxed ${active ? 'text-white/75' : 'text-[#5C6270]'}`}>
+            <p
+              className={`text-sm leading-relaxed ${
+                active ? 'text-white/80' : 'text-[#5C6270] dark:text-[#949BA8]'
+              }`}
+            >
               {active
                 ? `Monitoring started at ${new Date(active.startedAt).toLocaleTimeString([], {
                     hour: '2-digit',
@@ -1677,18 +1732,18 @@ function Home({
             </p>
           </div>
 
-          {/* Pulsing Shield Ring */}
+          {/* Crisp Shield Emblem */}
           <div className="relative flex h-24 w-24 shrink-0 items-center justify-center self-start sm:self-center">
             <span
               className={`absolute inset-0 rounded-full ${
-                active ? 'bg-[#10B981]/25 animate-pulse-ring' : 'bg-[#D92D4B]/10'
+                active ? 'bg-[#10B981]/20 ring-1 ring-[#34D399]/30' : 'bg-[#D92D4B]/8 dark:bg-[#F04462]/12'
               }`}
             />
             <div
               className={`relative flex h-20 w-20 flex-col items-center justify-center rounded-full border ${
                 active
-                  ? 'border-[#34D399]/50 bg-[#0F9D68] text-white shadow-lg shadow-[#0F9D68]/30'
-                  : 'border-[#E8E3DC] bg-[#FAF9F7] text-[#111318]'
+                  ? 'border-[#34D399]/50 bg-[#0F9D68] text-white shadow-lg shadow-[#0F9D68]/25'
+                  : 'border-[#E8E3DC] bg-[#FAF9F7] text-[#111318] dark:border-[#252A36] dark:bg-[#1C202B] dark:text-[#F5F3EF]'
               }`}
             >
               <ShieldCheck className="h-6 w-6" />
@@ -1706,11 +1761,13 @@ function Home({
           <form
             onSubmit={start}
             noValidate
-            className="space-y-6 rounded-3xl border border-[#E8E3DC] bg-white p-6 sm:p-7 lg:col-span-7"
+            className="space-y-6 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-7 dark:border-[#252A36] dark:bg-[#14171F] lg:col-span-7"
           >
             <div>
-              <h3 className="text-lg font-extrabold tracking-tight text-[#111318]">Launch a protected journey</h3>
-              <p className="mt-1 text-xs text-[#5C6270]">
+              <h3 className="text-lg font-extrabold tracking-tight text-[#111318] dark:text-[#F5F3EF]">
+                Launch a protected journey
+              </h3>
+              <p className="mt-1 text-xs text-[#5C6270] dark:text-[#949BA8]">
                 Choose your destination, expected travel window, and mode of transit.
               </p>
             </div>
@@ -1718,7 +1775,7 @@ function Home({
             <label className={LABEL_CLASS}>
               Destination
               <div className="relative">
-                <MapPin className="pointer-events-none absolute top-3 left-3.5 h-4 w-4 text-[#8E94A0]" />
+                <MapPin className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-[#8E94A0] dark:text-[#7E8594]" />
                 <input
                   value={destination}
                   aria-invalid={Boolean(destinationError)}
@@ -1735,7 +1792,9 @@ function Home({
 
             {/* Segmented Duration Selector */}
             <div className="space-y-2">
-              <span className="block text-xs font-semibold tracking-wide text-[#4C5260]">Expected duration</span>
+              <span className="block text-xs font-semibold tracking-wide text-[#4C5260] dark:text-[#C6C1B8]">
+                Expected duration
+              </span>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {config.journeyDurations.map((opt) => {
                   const selected = duration === opt.value;
@@ -1744,10 +1803,10 @@ function Home({
                       key={opt.value}
                       type="button"
                       onClick={() => setDuration(opt.value)}
-                      className={`min-h-[42px] rounded-xl border px-3 py-2 text-xs font-bold transition-all ${
+                      className={`min-h-[44px] rounded-xl border px-3 py-2 text-xs font-bold transition-all ${
                         selected
-                          ? 'border-[#111318] bg-[#111318] text-white'
-                          : 'border-[#E4DFD7] bg-[#FAF9F7] text-[#4C5260] hover:border-[#C6BEB4]'
+                          ? 'border-[#111318] bg-[#111318] text-white dark:border-[#F5F3EF] dark:bg-[#F5F3EF] dark:text-[#111318]'
+                          : 'border-[#E4DFD7] bg-[#FAF9F7] text-[#4C5260] hover:border-[#C6BEB4] dark:border-[#252A36] dark:bg-[#1C202B] dark:text-[#C6C1B8] dark:hover:border-[#3A4152]'
                       }`}
                     >
                       {opt.label}
@@ -1759,7 +1818,9 @@ function Home({
 
             {/* Transport Mode Cards */}
             <div className="space-y-2">
-              <span className="block text-xs font-semibold tracking-wide text-[#4C5260]">Travel mode</span>
+              <span className="block text-xs font-semibold tracking-wide text-[#4C5260] dark:text-[#C6C1B8]">
+                Travel mode
+              </span>
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 {config.transportModes.map((opt) => {
                   const Icon = TRANSPORT_ICONS[opt.value] ?? Compass;
@@ -1771,8 +1832,8 @@ function Home({
                       onClick={() => setTransportMode(opt.value)}
                       className={`flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl border p-3 text-xs font-bold transition-all ${
                         selected
-                          ? 'border-[#D92D4B] bg-[#FFF5F6] text-[#B41F3A]'
-                          : 'border-[#E4DFD7] bg-[#FAF9F7] text-[#4C5260] hover:border-[#C6BEB4]'
+                          ? 'border-[#D92D4B] bg-[#FFF5F6] text-[#B41F3A] dark:border-[#F04462] dark:bg-[#F04462]/15 dark:text-[#FDA4AF]'
+                          : 'border-[#E4DFD7] bg-[#FAF9F7] text-[#4C5260] hover:border-[#C6BEB4] dark:border-[#252A36] dark:bg-[#1C202B] dark:text-[#C6C1B8] dark:hover:border-[#3A4152]'
                       }`}
                     >
                       <Icon className="h-4 w-4" />
@@ -1798,41 +1859,47 @@ function Home({
 
           {/* Right Summary Column */}
           <div className="space-y-4 lg:col-span-5">
-            <div className="rounded-3xl border border-[#E8E3DC] bg-white p-6">
-              <p className="text-[11px] font-bold tracking-[0.14em] uppercase text-[#8E94A0]">Safety Readiness</p>
-              <div className="mt-4 divide-y divide-[#EFECE7]">
+            <div className="rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F]">
+              <p className="text-[11px] font-bold tracking-[0.14em] uppercase text-[#8E94A0] dark:text-[#7E8594]">
+                Safety Readiness
+              </p>
+              <div className="mt-4 divide-y divide-[#EFECE7] dark:divide-[#252A36]">
                 <button
                   type="button"
                   onClick={() => onNavigate('contacts')}
-                  className="flex w-full items-center justify-between py-3.5 text-left transition-colors hover:text-[#D92D4B]"
+                  className="flex min-h-[56px] w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:text-[#D92D4B] dark:hover:text-[#F04462]"
                 >
-                  <span className="flex items-center gap-3">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F3F0EC] text-[#111318]">
+                  <span className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F0EC] text-[#111318] dark:bg-[#1C202B] dark:text-[#F5F3EF]">
                       <Users className="h-4 w-4" />
                     </span>
-                    <span>
-                      <strong className="block text-sm font-bold">Trusted Circle</strong>
-                      <span className="block text-xs text-[#5C6270]">Escalation contacts configured</span>
+                    <span className="min-w-0">
+                      <strong className="block truncate text-sm font-bold">Trusted Circle</strong>
+                      <span className="block truncate text-xs text-[#5C6270] dark:text-[#949BA8]">
+                        Escalation contacts configured
+                      </span>
                     </span>
                   </span>
-                  <span className="font-mono text-lg font-extrabold tabular">{contactsSummary.data.length}</span>
+                  <span className="shrink-0 font-mono text-lg font-extrabold tabular">{contactsSummary.data.length}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => onNavigate('checkins')}
-                  className="flex w-full items-center justify-between py-3.5 text-left transition-colors hover:text-[#D92D4B]"
+                  className="flex min-h-[56px] w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:text-[#D92D4B] dark:hover:text-[#F04462]"
                 >
-                  <span className="flex items-center gap-3">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F3F0EC] text-[#111318]">
+                  <span className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F0EC] text-[#111318] dark:bg-[#1C202B] dark:text-[#F5F3EF]">
                       <Clock className="h-4 w-4" />
                     </span>
-                    <span>
-                      <strong className="block text-sm font-bold">Pending Check-ins</strong>
-                      <span className="block text-xs text-[#5C6270]">Active arrival deadlines</span>
+                    <span className="min-w-0">
+                      <strong className="block truncate text-sm font-bold">Pending Check-ins</strong>
+                      <span className="block truncate text-xs text-[#5C6270] dark:text-[#949BA8]">
+                        Active arrival deadlines
+                      </span>
                     </span>
                   </span>
-                  <span className="font-mono text-lg font-extrabold tabular">
+                  <span className="shrink-0 font-mono text-lg font-extrabold tabular">
                     {checkinsSummary.data.filter((c) => c.status === 'pending').length}
                   </span>
                 </button>
@@ -1840,24 +1907,26 @@ function Home({
                 <button
                   type="button"
                   onClick={() => onNavigate('alerts')}
-                  className="flex w-full items-center justify-between py-3.5 text-left transition-colors hover:text-[#D92D4B]"
+                  className="flex min-h-[56px] w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:text-[#D92D4B] dark:hover:text-[#F04462]"
                 >
-                  <span className="flex items-center gap-3">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F3F0EC] text-[#111318]">
+                  <span className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F0EC] text-[#111318] dark:bg-[#1C202B] dark:text-[#F5F3EF]">
                       <BellRing className="h-4 w-4" />
                     </span>
-                    <span>
-                      <strong className="block text-sm font-bold">Safety Alerts</strong>
-                      <span className="block text-xs text-[#5C6270]">Recorded activity & status</span>
+                    <span className="min-w-0">
+                      <strong className="block truncate text-sm font-bold">Safety Alerts</strong>
+                      <span className="block truncate text-xs text-[#5C6270] dark:text-[#949BA8]">
+                        Recorded activity &amp; status
+                      </span>
                     </span>
                   </span>
-                  <span className="font-mono text-lg font-extrabold tabular">{alertsSummary.data.length}</span>
+                  <span className="shrink-0 font-mono text-lg font-extrabold tabular">{alertsSummary.data.length}</span>
                 </button>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-[#E8E3DC] bg-[#F5F2EE] p-5 text-xs leading-relaxed text-[#5C6270]">
-              <strong className="block font-bold text-[#111318]">Transparent browser tracking</strong>
+            <div className="rounded-2xl border border-[#E8E3DC] bg-[#F5F2EE] p-5 text-xs leading-relaxed text-[#5C6270] dark:border-[#252A36] dark:bg-[#14171F] dark:text-[#949BA8]">
+              <strong className="block font-bold text-[#111318] dark:text-[#F5F3EF]">Transparent browser tracking</strong>
               <p className="mt-1">
                 SafeRoam transmits an encrypted location ping every 30 seconds while active. Mobile browsers can pause
                 background tabs; pair with the Android app for continuous background tracking.
@@ -1868,23 +1937,27 @@ function Home({
       ) : (
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Active Journey Telemetry Card */}
-          <article className="flex flex-col justify-between gap-6 rounded-3xl border border-[#E8E3DC] bg-white p-6 sm:p-7 lg:col-span-7">
+          <article className="flex flex-col justify-between gap-6 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-7 dark:border-[#252A36] dark:bg-[#14171F] lg:col-span-7">
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <StatusTag tone="emerald" label="Monitoring Active" />
-                <span className="font-mono text-xs text-[#5C6270] tabular">
+                <span className="font-mono text-xs text-[#5C6270] dark:text-[#949BA8] tabular">
                   Last ping: {active.lastPingAt ? new Date(active.lastPingAt).toLocaleTimeString() : 'Acquiring…'}
                 </span>
               </div>
               <div>
-                <p className="text-[11px] font-bold tracking-[0.14em] uppercase text-[#8E94A0]">Destination</p>
-                <h3 className="mt-1 text-xl font-extrabold text-[#111318]">
+                <p className="text-[11px] font-bold tracking-[0.14em] uppercase text-[#8E94A0] dark:text-[#7E8594]">
+                  Destination
+                </p>
+                <h3 className="mt-1 text-xl font-extrabold text-[#111318] dark:text-[#F5F3EF]">
                   {active.destAddress ?? 'Monitored route'}
                 </h3>
               </div>
 
               <div className="space-y-2 pt-2">
-                <p className="text-xs font-semibold text-[#4C5260]">Pause anomaly reminders temporarily</p>
+                <p className="text-xs font-semibold text-[#4C5260] dark:text-[#C6C1B8]">
+                  Pause anomaly reminders temporarily
+                </p>
                 <div className="flex flex-wrap gap-2">
                   {config.snoozeDurations.map((opt) => (
                     <button
@@ -1900,7 +1973,7 @@ function Home({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 border-t border-[#EFECE7] pt-5">
+            <div className="flex flex-wrap items-center gap-3 border-t border-[#EFECE7] pt-5 dark:border-[#252A36]">
               <button type="button" className={`${BTN_PRIMARY} flex-1`} disabled={busy} onClick={() => void end()}>
                 <Check className="h-4 w-4" /> I arrived safely · End journey
               </button>
@@ -1954,16 +2027,22 @@ function Journeys() {
       {resource.data.map((item) => (
         <article
           key={item.id ?? item.sessionId}
-          className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E8E3DC] bg-white p-5 transition-colors hover:border-[#D4CEC6]"
+          className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E8E3DC] bg-white p-5 transition-colors hover:border-[#D4CEC6] dark:border-[#252A36] dark:bg-[#14171F] dark:hover:border-[#32394A]"
         >
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <StatusTag tone="emerald" label={item.status} />
-              <span className="font-mono text-xs text-[#7A818F] tabular">{item.pingCount ?? 0} pings</span>
+              <span className="font-mono text-xs text-[#7A818F] dark:text-[#949BA8] tabular">
+                {item.pingCount ?? 0} pings
+              </span>
             </div>
-            <h3 className="text-base font-bold text-[#111318]">{item.destAddress ?? 'Private monitored trip'}</h3>
+            <h3 className="text-base font-bold text-[#111318] dark:text-[#F5F3EF]">
+              {item.destAddress ?? 'Private monitored trip'}
+            </h3>
           </div>
-          <p className="font-mono text-xs text-[#5C6270] tabular">{new Date(item.startedAt).toLocaleString()}</p>
+          <p className="font-mono text-xs text-[#5C6270] dark:text-[#949BA8] tabular">
+            {new Date(item.startedAt).toLocaleString()}
+          </p>
         </article>
       ))}
     </section>
@@ -2103,7 +2182,7 @@ function Contacts({ setNotice }: { setNotice: (value: string) => void }) {
           />
         ) : resource.data.length ? (
           resource.data.map((contact, idx) => (
-            <article key={contact.id} className="rounded-2xl border border-[#E8E3DC] bg-white p-5">
+            <article key={contact.id} className="rounded-2xl border border-[#E8E3DC] bg-white p-5 dark:border-[#252A36] dark:bg-[#14171F]">
               {editingId === contact.id ? (
                 <form className="space-y-3" onSubmit={(e) => void saveEdit(e, contact.id)} noValidate>
                   <label className={LABEL_CLASS}>
@@ -2148,7 +2227,7 @@ function Contacts({ setNotice }: { setNotice: (value: string) => void }) {
                       <FieldError message={editErrors.email} />
                     </label>
                   </div>
-                  <div className="flex gap-2 pt-1">
+                  <div className="flex flex-wrap gap-2 pt-1">
                     <button className={BTN_PRIMARY} type="submit" disabled={busy}>
                       Save changes
                     </button>
@@ -2166,18 +2245,18 @@ function Contacts({ setNotice }: { setNotice: (value: string) => void }) {
                 </form>
               ) : (
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-center gap-3.5">
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#111318] text-sm font-bold text-white">
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#111318] text-sm font-bold text-white dark:bg-[#F5F3EF] dark:text-[#111318]">
                       {contact.contactName[0]?.toUpperCase()}
                     </span>
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <h3 className="text-sm font-bold text-[#111318]">{contact.contactName}</h3>
-                        <span className="font-mono text-[11px] font-semibold text-[#D92D4B] tabular">
+                        <h3 className="truncate text-sm font-bold text-[#111318] dark:text-[#F5F3EF]">{contact.contactName}</h3>
+                        <span className="shrink-0 font-mono text-[11px] font-semibold text-[#D92D4B] dark:text-[#F04462] tabular">
                           P{contact.priorityLevel}
                         </span>
                       </div>
-                      <p className="mt-0.5 font-mono text-xs text-[#5C6270] tabular">
+                      <p className="mt-0.5 truncate font-mono text-xs text-[#5C6270] dark:text-[#949BA8] tabular">
                         {contact.contactPhone ?? contact.contactEmail ?? 'No route'}
                       </p>
                     </div>
@@ -2222,7 +2301,7 @@ function Contacts({ setNotice }: { setNotice: (value: string) => void }) {
                         onClick={() => setConfirmDeleteId(contact.id)}
                         className={BTN_SECONDARY}
                       >
-                        <Trash2 className="h-3.5 w-3.5 text-[#D92D4B]" />
+                        <Trash2 className="h-3.5 w-3.5 text-[#D92D4B] dark:text-[#F04462]" />
                       </button>
                     )}
                   </div>
@@ -2239,10 +2318,16 @@ function Contacts({ setNotice }: { setNotice: (value: string) => void }) {
         )}
       </section>
 
-      <form className="h-fit space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-6 lg:col-span-5" onSubmit={add} noValidate>
+      <form
+        className="h-fit space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F] lg:col-span-5"
+        onSubmit={add}
+        noValidate
+      >
         <div>
-          <h2 className="text-base font-extrabold text-[#111318]">Add a trusted person</h2>
-          <p className="mt-0.5 text-xs text-[#5C6270]">Contacts are notified in order of escalation priority.</p>
+          <h2 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">Add a trusted person</h2>
+          <p className="mt-0.5 text-xs text-[#5C6270] dark:text-[#949BA8]">
+            Contacts are notified in order of escalation priority.
+          </p>
         </div>
         <label className={LABEL_CLASS}>
           Full name
@@ -2366,19 +2451,21 @@ function Checkins({ setNotice }: { setNotice: (value: string) => void }) {
           />
         ) : checkins.data.length ? (
           checkins.data.map((item) => (
-            <article key={item.id} className="space-y-3 rounded-2xl border border-[#E8E3DC] bg-white p-5">
-              <div className="flex items-center justify-between gap-2">
+            <article key={item.id} className="space-y-3 rounded-2xl border border-[#E8E3DC] bg-white p-5 dark:border-[#252A36] dark:bg-[#14171F]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <StatusTag
                   tone={item.status === 'confirmed' ? 'emerald' : item.status === 'pending' ? 'amber' : 'neutral'}
                   label={item.status}
                 />
-                <span className="font-mono text-xs text-[#5C6270] tabular">
+                <span className="font-mono text-xs text-[#5C6270] dark:text-[#949BA8] tabular">
                   Due {new Date(item.deadline).toLocaleString()}
                 </span>
               </div>
-              <h3 className="text-base font-bold text-[#111318]">{item.message || 'Scheduled safety check-in'}</h3>
+              <h3 className="text-base font-bold text-[#111318] dark:text-[#F5F3EF]">
+                {item.message || 'Scheduled safety check-in'}
+              </h3>
               {(item.status === 'pending' || item.status === 'reminded') && (
-                <div className="flex gap-2 pt-1">
+                <div className="flex flex-wrap gap-2 pt-1">
                   <button type="button" className={BTN_PRIMARY} onClick={() => void act(item.id, 'confirm')}>
                     <Check className="h-4 w-4" /> I’m safe
                   </button>
@@ -2398,10 +2485,16 @@ function Checkins({ setNotice }: { setNotice: (value: string) => void }) {
         )}
       </section>
 
-      <form className="h-fit space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-6 lg:col-span-5" onSubmit={create} noValidate>
+      <form
+        className="h-fit space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F] lg:col-span-5"
+        onSubmit={create}
+        noValidate
+      >
         <div>
-          <h2 className="text-base font-extrabold text-[#111318]">Schedule a check-in</h2>
-          <p className="mt-0.5 text-xs text-[#5C6270]">If you miss the deadline, selected contacts are alerted.</p>
+          <h2 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">Schedule a check-in</h2>
+          <p className="mt-0.5 text-xs text-[#5C6270] dark:text-[#949BA8]">
+            If you miss the deadline, selected contacts are alerted.
+          </p>
         </div>
         <label className={LABEL_CLASS}>
           Arrival deadline
@@ -2436,13 +2529,15 @@ function Checkins({ setNotice }: { setNotice: (value: string) => void }) {
         <div>
           <fieldset
             className={`space-y-2 rounded-2xl border p-3.5 ${
-              fieldErrors.contacts ? 'border-[#D92D4B] bg-[#FFF9FA]' : 'border-[#EFECE7] bg-[#FAF9F7]'
+              fieldErrors.contacts
+                ? 'border-[#D92D4B] bg-[#FFF9FA] dark:border-[#F04462] dark:bg-[#23141A]'
+                : 'border-[#EFECE7] bg-[#FAF9F7] dark:border-[#252A36] dark:bg-[#1C202B]'
             }`}
           >
-            <legend className="px-1 text-xs font-semibold text-[#4C5260]">Notify if missed</legend>
+            <legend className="px-1 text-xs font-semibold text-[#4C5260] dark:text-[#C6C1B8]">Notify if missed</legend>
             {contacts.data.length ? (
               contacts.data.map((contact) => (
-                <label key={contact.id} className="flex cursor-pointer items-center gap-2.5 text-sm text-[#111318]">
+                <label key={contact.id} className="flex cursor-pointer items-center gap-2.5 text-sm text-[#111318] dark:text-[#F5F3EF]">
                   <input
                     type="checkbox"
                     checked={contactIds.includes(contact.id)}
@@ -2452,19 +2547,22 @@ function Checkins({ setNotice }: { setNotice: (value: string) => void }) {
                       );
                       setFieldErrors((cur) => ({ ...cur, contacts: undefined }));
                     }}
-                    className="h-4 w-4 accent-[#111318]"
+                    className="h-4 w-4 accent-[#111318] dark:accent-[#F04462]"
                   />
                   <span>{contact.contactName}</span>
                 </label>
               ))
             ) : (
-              <p className="text-xs text-[#5C6270]">Add a trusted contact first.</p>
+              <p className="text-xs text-[#5C6270] dark:text-[#949BA8]">Add a trusted contact first.</p>
             )}
           </fieldset>
           <FieldError message={fieldErrors.contacts} />
         </div>
         {actionError && (
-          <div className="rounded-xl border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-xs font-medium text-[#9F1239]" role="alert">
+          <div
+            className="rounded-xl border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-xs font-medium text-[#9F1239] dark:border-[#F04462]/30 dark:bg-[#F04462]/15 dark:text-[#FDA4AF]"
+            role="alert"
+          >
             {actionError}
           </div>
         )}
@@ -2552,19 +2650,21 @@ function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNotice: (
           zones.data.map((zone) => {
             const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${zone.lat},${zone.lng}`)}`;
             return (
-              <article key={zone.id} className="space-y-3 rounded-2xl border border-[#E8E3DC] bg-white p-5">
+              <article key={zone.id} className="space-y-3 rounded-2xl border border-[#E8E3DC] bg-white p-5 dark:border-[#252A36] dark:bg-[#14171F]">
                 <div className="flex items-center justify-between gap-2">
                   <StatusTag
                     tone={zone.verificationStatus === 'verified' ? 'emerald' : 'amber'}
                     label={zone.verificationStatus}
                   />
-                  <span className="font-mono text-[11px] text-[#7A818F] tabular">{zone.radiusMeters}m radius</span>
+                  <span className="font-mono text-[11px] text-[#7A818F] dark:text-[#949BA8] tabular">
+                    {zone.radiusMeters}m radius
+                  </span>
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-[#111318]">
+                  <h3 className="text-base font-bold text-[#111318] dark:text-[#F5F3EF]">
                     {zone.title || zone.category.replace(/_/g, ' ')}
                   </h3>
-                  <p className="mt-1 text-sm leading-relaxed text-[#5C6270]">
+                  <p className="mt-1 text-sm leading-relaxed text-[#5C6270] dark:text-[#949BA8]">
                     {zone.description || 'Community safety observation'}
                   </p>
                 </div>
@@ -2584,10 +2684,16 @@ function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNotice: (
         )}
       </section>
 
-      <form className="h-fit space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-6 lg:col-span-5" onSubmit={report} noValidate>
+      <form
+        className="h-fit space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F] lg:col-span-5"
+        onSubmit={report}
+        noValidate
+      >
         <div>
-          <h2 className="text-base font-extrabold text-[#111318]">Report a safety notice</h2>
-          <p className="mt-0.5 text-xs text-[#5C6270]">Published anonymously—reporter identity stays in private audit storage.</p>
+          <h2 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">Report a safety notice</h2>
+          <p className="mt-0.5 text-xs text-[#5C6270] dark:text-[#949BA8]">
+            Published anonymously—reporter identity stays in private audit storage.
+          </p>
         </div>
         <label className={LABEL_CLASS}>
           Title
@@ -2711,7 +2817,7 @@ function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
             ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${alert.lastLat},${alert.lastLng}`)}`
             : null;
         return (
-          <article key={alert.id} className="rounded-2xl border border-[#E8E3DC] bg-white p-5">
+          <article key={alert.id} className="rounded-2xl border border-[#E8E3DC] bg-white p-5 dark:border-[#252A36] dark:bg-[#14171F]">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <StatusTag
@@ -2723,12 +2829,12 @@ function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
                   label={alert.status}
                 />
               </div>
-              <span className="font-mono text-xs text-[#7A818F] tabular">
+              <span className="font-mono text-xs text-[#7A818F] dark:text-[#949BA8] tabular">
                 {alert.isRead ? 'Read' : 'Unread'} · {new Date(alert.createdAt).toLocaleString()}
               </span>
             </div>
 
-            <h3 className="mt-3 text-base font-bold capitalize text-[#111318]">
+            <h3 className="mt-3 text-base font-bold capitalize text-[#111318] dark:text-[#F5F3EF]">
               {alert.alertType.replace(/_/g, ' ')}
             </h3>
 
@@ -2766,13 +2872,13 @@ function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
                 disabled={busyId === alert.id}
                 onClick={() => void remove(alert.id)}
               >
-                <Trash2 className="h-3.5 w-3.5 text-[#D92D4B]" /> Delete
+                <Trash2 className="h-3.5 w-3.5 text-[#D92D4B] dark:text-[#F04462]" /> Delete
               </button>
             </div>
 
             {expanded && (
-              <div className="mt-4 space-y-2 rounded-xl border border-[#EFECE7] bg-[#FAF9F7] p-4 font-mono text-xs text-[#5C6270] tabular">
-                <p>Alert ID: {alert.id}</p>
+              <div className="mt-4 space-y-2 rounded-xl border border-[#EFECE7] bg-[#FAF9F7] p-4 font-mono text-xs text-[#5C6270] dark:border-[#252A36] dark:bg-[#1C202B] dark:text-[#949BA8] tabular">
+                <p className="break-all">Alert ID: {alert.id}</p>
                 <p>
                   Coordinates:{' '}
                   {alert.lastLat && alert.lastLng
@@ -2781,12 +2887,15 @@ function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
                 </p>
                 <div className="flex flex-wrap gap-3 pt-1 font-sans">
                   {mapsUrl && (
-                    <a href={mapsUrl} target="_blank" rel="noreferrer" className="font-semibold text-[#D92D4B] hover:underline">
+                    <a href={mapsUrl} target="_blank" rel="noreferrer" className="font-semibold text-[#D92D4B] hover:underline dark:text-[#F04462]">
                       Open coordinates on map
                     </a>
                   )}
                   {alert.responseToken && (
-                    <a href={`/respond/${encodeURIComponent(alert.responseToken)}`} className="font-semibold text-[#111318] hover:underline">
+                    <a
+                      href={`/respond/${encodeURIComponent(alert.responseToken)}`}
+                      className="font-semibold text-[#111318] hover:underline dark:text-[#F5F3EF]"
+                    >
                       Open trusted contact view
                     </a>
                   )}
@@ -2988,13 +3097,13 @@ function Tools({
   return (
     <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
       {/* Shake SOS */}
-      <article className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E8E3DC] bg-white p-6">
+      <article className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F]">
         <div className="space-y-2">
-          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#FFF1F2] text-[#D92D4B]">
+          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#FFF1F2] text-[#D92D4B] dark:bg-[#F04462]/15 dark:text-[#F04462]">
             <ShieldAlert className="h-5 w-5" />
           </span>
-          <h3 className="text-base font-extrabold text-[#111318]">Shake SOS Gesture</h3>
-          <p className="text-xs leading-relaxed text-[#5C6270]">
+          <h3 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">Shake SOS Gesture</h3>
+          <p className="text-xs leading-relaxed text-[#5C6270] dark:text-[#949BA8]">
             Three firm shakes in 1.5 seconds triggers a 2-second cancellable SOS countdown.
           </p>
         </div>
@@ -3004,13 +3113,13 @@ function Tools({
       </article>
 
       {/* Fake Call */}
-      <article className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E8E3DC] bg-white p-6">
+      <article className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F]">
         <div className="space-y-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#0F9D68]">
+          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#0F9D68] dark:bg-[#22C58B]/15 dark:text-[#22C58B]">
             <PhoneCall className="h-5 w-5" />
           </span>
-          <h3 className="text-base font-extrabold text-[#111318]">Discreet Fake Call</h3>
-          <p className="text-xs leading-relaxed text-[#5C6270]">
+          <h3 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">Discreet Fake Call</h3>
+          <p className="text-xs leading-relaxed text-[#5C6270] dark:text-[#949BA8]">
             Simulate a realistic incoming phone call locally on this device to step away calmly.
           </p>
           <select
@@ -3031,13 +3140,13 @@ function Tools({
       </article>
 
       {/* Live Share */}
-      <article className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E8E3DC] bg-white p-6">
+      <article className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F]">
         <div className="space-y-2">
-          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#F3F0EC] text-[#111318]">
+          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#F3F0EC] text-[#111318] dark:bg-[#1C202B] dark:text-[#F5F3EF]">
             <Share2 className="h-5 w-5" />
           </span>
-          <h3 className="text-base font-extrabold text-[#111318]">One-Session Live Link</h3>
-          <p className="text-xs leading-relaxed text-[#5C6270]">
+          <h3 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">One-Session Live Link</h3>
+          <p className="text-xs leading-relaxed text-[#5C6270] dark:text-[#949BA8]">
             {active
               ? 'Share a read-only link that expires the moment you end your journey.'
               : 'Start a monitored journey from Home to generate a live link.'}
@@ -3049,16 +3158,16 @@ function Tools({
       </article>
 
       {/* Encrypted Vault (Full-width span) */}
-      <article className="space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-6 md:col-span-2 lg:col-span-3">
+      <article className="space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F] md:col-span-2 lg:col-span-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-base font-extrabold text-[#111318]">Quantum-Resistant Evidence Vault</h3>
-            <p className="text-xs text-[#5C6270]">
+            <h3 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">Quantum-Resistant Evidence Vault</h3>
+            <p className="text-xs text-[#5C6270] dark:text-[#949BA8]">
               Notes, photos, and audio clips sealed client-side with{' '}
-              <span className="font-mono font-semibold text-[#111318]">{pqc.cipherLabel}</span> before storage.
+              <span className="font-mono font-semibold text-[#111318] dark:text-[#F5F3EF]">{pqc.cipherLabel}</span> before storage.
             </p>
           </div>
-          <span className="font-mono text-xs font-semibold text-[#5C6270] tabular">
+          <span className="font-mono text-xs font-semibold text-[#5C6270] dark:text-[#949BA8] tabular">
             {evidenceEntries.data.length} stored
           </span>
         </div>
@@ -3111,21 +3220,28 @@ function Tools({
         </div>
 
         {evidenceEntries.data.length > 0 && (
-          <div className="space-y-2 border-t border-[#EFECE7] pt-4">
-            <p className="text-[11px] font-bold tracking-wider uppercase text-[#7A818F]">Recent vault entries</p>
+          <div className="space-y-2 border-t border-[#EFECE7] pt-4 dark:border-[#252A36]">
+            <p className="text-[11px] font-bold tracking-wider uppercase text-[#7A818F] dark:text-[#949BA8]">
+              Recent vault entries
+            </p>
             <div className="grid gap-2.5 sm:grid-cols-2">
               {evidenceEntries.data.slice(0, 4).map((entry) => (
-                <div key={entry.id} className="rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] p-3.5">
+                <div
+                  key={entry.id}
+                  className="rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] p-3.5 dark:border-[#252A36] dark:bg-[#1C202B]"
+                >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-[#111318]">{entry.title ?? entry.type}</span>
-                    <span className="font-mono text-[10px] font-semibold text-[#047857]">
+                    <span className="truncate text-xs font-bold text-[#111318] dark:text-[#F5F3EF]">
+                      {entry.title ?? entry.type}
+                    </span>
+                    <span className="shrink-0 font-mono text-[10px] font-semibold text-[#047857] dark:text-[#6EE7B7]">
                       {entry.cipherMode ?? pqc.mode}
                     </span>
                   </div>
-                  <p className="mt-1 line-clamp-2 text-xs text-[#5C6270]">
+                  <p className="mt-1 line-clamp-2 text-xs text-[#5C6270] dark:text-[#949BA8]">
                     {entry.content ?? '[Encrypted media attachment stored]'}
                   </p>
-                  <p className="mt-1.5 font-mono text-[10px] text-[#7A818F] tabular">
+                  <p className="mt-1.5 font-mono text-[10px] text-[#7A818F] dark:text-[#949BA8] tabular">
                     {new Date(entry.createdAt).toLocaleString()}
                   </p>
                 </div>
@@ -3254,20 +3370,20 @@ function Settings({
   return (
     <div className="grid gap-6 lg:grid-cols-12">
       {/* Account Summary */}
-      <section className="space-y-6 rounded-3xl border border-[#E8E3DC] bg-white p-6 lg:col-span-5">
+      <section className="space-y-6 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F] lg:col-span-5">
         <div className="flex items-center gap-3.5">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#111318] text-base font-bold text-white">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#111318] text-base font-bold text-white dark:bg-[#F5F3EF] dark:text-[#111318]">
             {user.name?.[0]?.toUpperCase() ?? 'S'}
           </span>
-          <div>
-            <h2 className="text-base font-extrabold text-[#111318]">{user.name}</h2>
-            <p className="text-xs text-[#5C6270]">{user.email}</p>
+          <div className="min-w-0">
+            <h2 className="truncate text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">{user.name}</h2>
+            <p className="truncate text-xs text-[#5C6270] dark:text-[#949BA8]">{user.email}</p>
           </div>
         </div>
 
-        <dl className="divide-y divide-[#EFECE7] text-sm">
-          <div className="flex items-center justify-between py-3">
-            <dt className="text-[#5C6270]">Covert duress code</dt>
+        <dl className="divide-y divide-[#EFECE7] text-sm dark:divide-[#252A36]">
+          <div className="flex items-center justify-between gap-2 py-3">
+            <dt className="text-[#5C6270] dark:text-[#949BA8]">Covert duress code</dt>
             <dd>
               <StatusTag
                 tone={user.hasDuressPassword ? 'emerald' : 'neutral'}
@@ -3275,23 +3391,34 @@ function Settings({
               />
             </dd>
           </div>
-          <div className="flex items-center justify-between py-3">
-            <dt className="text-[#5C6270]">Emergency number</dt>
-            <dd className="font-mono font-semibold text-[#111318]">{config.market.emergencyNumber} (manual)</dd>
+          <div className="flex items-center justify-between gap-2 py-3">
+            <dt className="text-[#5C6270] dark:text-[#949BA8]">Emergency number</dt>
+            <dd className="font-mono font-semibold text-[#111318] dark:text-[#F5F3EF]">
+              {config.market.emergencyNumber} (manual)
+            </dd>
           </div>
           <div className="flex items-center justify-between gap-2 py-3">
-            <dt className="text-[#5C6270]">Session cipher</dt>
-            <dd className="font-mono text-xs font-semibold text-[#047857]">{pqc.cipherLabel}</dd>
+            <dt className="text-[#5C6270] dark:text-[#949BA8]">Session cipher</dt>
+            <dd className="text-right font-mono text-xs font-semibold text-[#047857] dark:text-[#6EE7B7]">
+              {pqc.cipherLabel}
+            </dd>
           </div>
-          <div className="flex items-center justify-between py-3">
-            <dt className="text-[#5C6270]">Session protection</dt>
-            <dd className="font-semibold text-[#111318]">HTTP-only cookies</dd>
+          <div className="flex items-center justify-between gap-2 py-3">
+            <dt className="text-[#5C6270] dark:text-[#949BA8]">Session protection</dt>
+            <dd className="font-semibold text-[#111318] dark:text-[#F5F3EF]">HTTP-only cookies</dd>
           </div>
         </dl>
 
-        <div className="space-y-2.5 rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] p-4">
-          <p className="text-xs font-bold text-[#111318]">Device push notifications</p>
-          <div className="flex gap-2">
+        <PWAInstallButton variant="card" />
+
+        <div className="space-y-2.5 rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] p-4 dark:border-[#252A36] dark:bg-[#1C202B]">
+          <p className="text-xs font-bold text-[#111318] dark:text-[#F5F3EF]">Appearance</p>
+          <ThemeToggle />
+        </div>
+
+        <div className="space-y-2.5 rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] p-4 dark:border-[#252A36] dark:bg-[#1C202B]">
+          <p className="text-xs font-bold text-[#111318] dark:text-[#F5F3EF]">Device push notifications</p>
+          <div className="flex flex-wrap gap-2">
             <button type="button" className={BTN_SECONDARY} onClick={() => void enablePush()}>
               Enable
             </button>
@@ -3301,21 +3428,29 @@ function Settings({
           </div>
         </div>
 
-        <button type="button" className={`${BTN_SECONDARY} w-full text-[#D92D4B]`} onClick={() => void onLogout()}>
+        <button
+          type="button"
+          className={`${BTN_SECONDARY} w-full text-[#D92D4B] dark:text-[#FDA4AF]`}
+          onClick={() => void onLogout()}
+        >
           <LogOut className="h-4 w-4" /> Sign out on this device
         </button>
       </section>
 
       {/* Security & Duress Controls */}
       <div className="space-y-6 lg:col-span-7">
-        <form onSubmit={(e) => void saveDuress(e)} noValidate className="space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-6">
+        <form
+          onSubmit={(e) => void saveDuress(e)}
+          noValidate
+          className="space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F]"
+        >
           <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#FFF1F2] text-[#D92D4B]">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#FFF1F2] text-[#D92D4B] dark:bg-[#F04462]/15 dark:text-[#F04462]">
               <ShieldAlert className="h-5 w-5" />
             </span>
             <div>
-              <h3 className="text-base font-extrabold text-[#111318]">Covert Duress Password</h3>
-              <p className="mt-0.5 text-xs leading-relaxed text-[#5C6270]">
+              <h3 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">Covert Duress Password</h3>
+              <p className="mt-0.5 text-xs leading-relaxed text-[#5C6270] dark:text-[#949BA8]">
                 Entering this alternate password at sign-in opens SafeRoam normally while silently dispatching a critical
                 alert to your trusted circle.
               </p>
@@ -3358,10 +3493,14 @@ function Settings({
           </button>
         </form>
 
-        <form onSubmit={(e) => void savePassword(e)} noValidate className="space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-6">
+        <form
+          onSubmit={(e) => void savePassword(e)}
+          noValidate
+          className="space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F]"
+        >
           <div>
-            <h3 className="text-base font-extrabold text-[#111318]">Change Primary Password</h3>
-            <p className="mt-0.5 text-xs text-[#5C6270]">Rotate your primary password anytime.</p>
+            <h3 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">Change Primary Password</h3>
+            <p className="mt-0.5 text-xs text-[#5C6270] dark:text-[#949BA8]">Rotate your primary password anytime.</p>
           </div>
           <div className="grid gap-3.5 sm:grid-cols-2">
             <label className={`${LABEL_CLASS} sm:col-span-2`}>
@@ -3391,6 +3530,7 @@ function Settings({
                   setPwdErrors((cur) => ({ ...cur, next: undefined }));
                 }}
               />
+              <PasswordStrength value={changeNewPwd} />
               <FieldError message={pwdErrors.next} />
             </label>
             <label className={LABEL_CLASS}>
@@ -3452,21 +3592,23 @@ function PublicTracking({ token, config }: { token: string; config: ClientConfig
 
   if (error) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#FAF9F7] p-6">
-        <div className="w-full max-w-md rounded-3xl border border-[#E8E3DC] bg-white p-8 text-center">
+      <main className="flex min-h-dvh items-center justify-center bg-[#FAF9F7] p-6 dark:bg-[#0D0F14]">
+        <div className="w-full max-w-md rounded-3xl border border-[#E8E3DC] bg-white p-8 text-center dark:border-[#252A36] dark:bg-[#14171F]">
           <BrandMark size="lg" />
-          <h2 className="mt-4 text-xl font-extrabold text-[#111318]">Journey link unavailable</h2>
-          <p className="mt-2 text-sm text-[#D92D4B]">{error}</p>
-          <p className="mt-2 text-xs text-[#5C6270]">Links expire automatically the moment a journey ends.</p>
+          <h2 className="mt-4 text-xl font-extrabold text-[#111318] dark:text-[#F5F3EF]">Journey link unavailable</h2>
+          <p className="mt-2 text-sm text-[#D92D4B] dark:text-[#FDA4AF]">{error}</p>
+          <p className="mt-2 text-xs text-[#5C6270] dark:text-[#949BA8]">
+            Links expire automatically the moment a journey ends.
+          </p>
         </div>
       </main>
     );
   }
   if (!tracking) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#FAF9F7]">
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[#FAF9F7] dark:bg-[#0D0F14]">
         <BrandMark size="lg" />
-        <p className="text-sm text-[#5C6270]">Opening live journey…</p>
+        <p className="text-sm text-[#5C6270] dark:text-[#949BA8]">Opening live journey…</p>
       </div>
     );
   }
@@ -3475,28 +3617,35 @@ function PublicTracking({ token, config }: { token: string; config: ClientConfig
   const mapsUrl = lat && lng ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}` : null;
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#FAF9F7] p-6">
-      <section className="w-full max-w-lg space-y-6 rounded-3xl border border-[#E8E3DC] bg-white p-8 shadow-sm">
+    <main className="flex min-h-dvh items-center justify-center bg-[#FAF9F7] p-4 sm:p-6 dark:bg-[#0D0F14]">
+      <section className="w-full max-w-lg space-y-6 rounded-3xl border border-[#E8E3DC] bg-white p-6 shadow-sm sm:p-8 dark:border-[#252A36] dark:bg-[#14171F]">
         <div className="flex items-center justify-between">
           <BrandMark size="md" />
-          <StatusTag tone={tracking.hasAlert ? 'crimson' : 'emerald'} label={tracking.status} />
+          <div className="flex items-center gap-2">
+            <StatusTag tone={tracking.hasAlert ? 'crimson' : 'emerald'} label={tracking.status} />
+            <ThemeToggle compact />
+          </div>
         </div>
         <div>
-          <h1 className="text-2xl font-extrabold text-[#111318]">{tracking.userName} is sharing a journey</h1>
-          <p className="mt-1 text-sm text-[#5C6270]">Destination: {tracking.destAddress ?? 'Not specified'}</p>
+          <h1 className="text-2xl font-extrabold text-[#111318] dark:text-[#F5F3EF]">
+            {tracking.userName} is sharing a journey
+          </h1>
+          <p className="mt-1 text-sm text-[#5C6270] dark:text-[#949BA8]">
+            Destination: {tracking.destAddress ?? 'Not specified'}
+          </p>
         </div>
-        <dl className="divide-y divide-[#EFECE7] rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] px-4 text-sm">
-          <div className="flex justify-between py-3">
-            <dt className="text-[#5C6270]">Last update</dt>
-            <dd className="font-mono text-xs font-semibold tabular">
+        <dl className="divide-y divide-[#EFECE7] rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] px-4 text-sm dark:divide-[#252A36] dark:border-[#252A36] dark:bg-[#1C202B]">
+          <div className="flex flex-wrap justify-between gap-2 py-3">
+            <dt className="text-[#5C6270] dark:text-[#949BA8]">Last update</dt>
+            <dd className="font-mono text-xs font-semibold text-[#111318] dark:text-[#F5F3EF] tabular">
               {live?.pingedAt ?? tracking.lastPingAt
                 ? new Date(live?.pingedAt ?? tracking.lastPingAt!).toLocaleString()
                 : 'Waiting…'}
             </dd>
           </div>
-          <div className="flex justify-between py-3">
-            <dt className="text-[#5C6270]">Coordinates</dt>
-            <dd className="font-mono text-xs font-semibold tabular">
+          <div className="flex flex-wrap justify-between gap-2 py-3">
+            <dt className="text-[#5C6270] dark:text-[#949BA8]">Coordinates</dt>
+            <dd className="font-mono text-xs font-semibold text-[#111318] dark:text-[#F5F3EF] tabular">
               {lat && lng ? `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}` : 'Acquiring…'}
             </dd>
           </div>
@@ -3541,20 +3690,20 @@ function ContactResponse({ token, config }: { token: string; config: ClientConfi
 
   if (error) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#FAF9F7] p-6">
-        <div className="w-full max-w-md rounded-3xl border border-[#E8E3DC] bg-white p-8 text-center">
+      <main className="flex min-h-dvh items-center justify-center bg-[#FAF9F7] p-6 dark:bg-[#0D0F14]">
+        <div className="w-full max-w-md rounded-3xl border border-[#E8E3DC] bg-white p-8 text-center dark:border-[#252A36] dark:bg-[#14171F]">
           <BrandMark size="lg" />
-          <h2 className="mt-4 text-xl font-extrabold text-[#111318]">Response link unavailable</h2>
-          <p className="mt-2 text-sm text-[#D92D4B]">{error}</p>
+          <h2 className="mt-4 text-xl font-extrabold text-[#111318] dark:text-[#F5F3EF]">Response link unavailable</h2>
+          <p className="mt-2 text-sm text-[#D92D4B] dark:text-[#FDA4AF]">{error}</p>
         </div>
       </main>
     );
   }
   if (!alert) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#FAF9F7]">
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[#FAF9F7] dark:bg-[#0D0F14]">
         <BrandMark size="lg" />
-        <p className="text-sm text-[#5C6270]">Verifying secure response link…</p>
+        <p className="text-sm text-[#5C6270] dark:text-[#949BA8]">Verifying secure response link…</p>
       </div>
     );
   }
@@ -3564,16 +3713,23 @@ function ContactResponse({ token, config }: { token: string; config: ClientConfi
       : null;
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#FAF9F7] p-6">
-      <section className="w-full max-w-lg space-y-6 rounded-3xl border border-[#FECDD3] bg-white p-8 shadow-lg">
+    <main className="flex min-h-dvh items-center justify-center bg-[#FAF9F7] p-4 sm:p-6 dark:bg-[#0D0F14]">
+      <section className="w-full max-w-lg space-y-6 rounded-3xl border border-[#FECDD3] bg-white p-6 shadow-lg sm:p-8 dark:border-[#F04462]/40 dark:bg-[#14171F]">
         <div className="flex items-center justify-between">
           <BrandMark size="md" />
-          <StatusTag tone="crimson" label={alert.severity} />
+          <div className="flex items-center gap-2">
+            <StatusTag tone="crimson" label={alert.severity} />
+            <ThemeToggle compact />
+          </div>
         </div>
         <div>
-          <p className="text-xs font-bold tracking-[0.16em] uppercase text-[#D92D4B]">Trusted Contact Alert</p>
-          <h1 className="mt-1 text-2xl font-extrabold text-[#111318]">{alert.userName} may need you.</h1>
-          <p className="mt-1 text-sm text-[#5C6270]">
+          <p className="text-xs font-bold tracking-[0.16em] uppercase text-[#D92D4B] dark:text-[#F04462]">
+            Trusted Contact Alert
+          </p>
+          <h1 className="mt-1 text-2xl font-extrabold text-[#111318] dark:text-[#F5F3EF]">
+            {alert.userName} may need you.
+          </h1>
+          <p className="mt-1 text-sm text-[#5C6270] dark:text-[#949BA8]">
             {alert.alertType.replace(/_/g, ' ')} · triggered{' '}
             <span className="font-mono tabular">{new Date(alert.triggeredAt).toLocaleString()}</span>
           </p>
@@ -3584,7 +3740,7 @@ function ContactResponse({ token, config }: { token: string; config: ClientConfi
           </a>
         )}
         {done ? (
-          <div className="rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] p-4 text-sm font-semibold text-[#065F46]">
+          <div className="rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] p-4 text-sm font-semibold text-[#065F46] dark:border-[#22C58B]/30 dark:bg-[#22C58B]/12 dark:text-[#6EE7B7]">
             Response recorded. Further automated escalation levels have been paused.
           </div>
         ) : (

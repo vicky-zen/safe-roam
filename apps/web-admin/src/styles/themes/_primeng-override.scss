@@ -110,6 +110,10 @@
   width: 100%;
   transition: var(--transition-fast) !important;
 
+  @media (max-width: 640px) {
+    font-size: 16px !important;
+  }
+
   &::placeholder {
     color: var(--text-color-muted) !important;
   }
@@ -158,6 +162,13 @@
   border-radius: var(--border-radius-card) !important;
   border: 1px solid var(--surface-border) !important;
   overflow: hidden !important;
+  max-width: 100% !important;
+
+  .p-datatable-wrapper,
+  .p-datatable-table-container {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
 
   .p-datatable-header {
     background-color: var(--surface-overlay) !important;
@@ -276,6 +287,10 @@
   border-radius: var(--border-radius-md) !important;
 
   &.p-skeleton-circle { border-radius: 50% !important; }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none !important;
+  }
 }
 
 /* 6. Dialog Overrides (p-dialog) */
@@ -284,7 +299,7 @@
   box-shadow: var(--shadow-lg) !important;
   border: 1px solid var(--surface-border) !important;
   overflow: hidden !important;
-  max-width: 90% !important;
+  max-width: calc(100vw - 24px) !important;
 
   .p-dialog-header {
     background-color: var(--surface-card) !important;
@@ -418,7 +433,7 @@
 
 /* 10. Toast Overrides (p-toast) */
 .p-toast {
-  width: 320px !important;
+  width: min(320px, calc(100vw - 24px)) !important;
   z-index: 11000 !important;
 
   .p-toast-message {

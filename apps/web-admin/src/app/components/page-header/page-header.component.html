@@ -18,46 +18,6 @@
   <!-- Right Side: Search chip, Actions, Theme, Notifications, User Profile -->
   <div class="header-right">
 
-    <div class="pqc-status-indicator" tabindex="0" aria-describedby="admin-pqc-spec-tooltip">
-      <span class="pqc-icon-wrap" aria-hidden="true">
-        <span class="pqc-pulse-ring"></span>
-        <sr-icon name="lock" class="pqc-icon" [size]="14" />
-      </span>
-      <span class="pqc-status-copy">
-        <strong>
-          Quantum-Resistant
-          <span class="pqc-live-dot" aria-hidden="true">
-            <span class="pqc-live-dot-ring"></span>
-            <span class="pqc-live-dot-core"></span>
-          </span>
-        </strong>
-        <small class="mono">{{ activeCipherMode() }}</small>
-      </span>
-
-      <div id="admin-pqc-spec-tooltip" class="pqc-spec-tooltip" role="tooltip">
-        <div class="pqc-tooltip-header">
-          <span>Active Cipher Specifications</span>
-          <span class="pqc-tooltip-pill">PQC Active</span>
-        </div>
-        <dl class="pqc-tooltip-specs">
-          <div><dt>KEM</dt><dd class="mono">ML-KEM-768 (NIST FIPS 203)</dd></div>
-          <div><dt>Cipher</dt><dd class="mono">AES-256-GCM (96-bit IV · 128-bit tag)</dd></div>
-          <div><dt>Key Derivation</dt><dd class="mono">HKDF-SHA-256 (256-bit)</dd></div>
-          <div><dt>Parameters</dt><dd class="mono">1,184 B key · 1,088 B ciphertext</dd></div>
-          <div><dt>Strength</dt><dd class="pqc-strength">NIST Level 3 (192-bit eq.)</dd></div>
-          <div><dt>Secrecy</dt><dd>Ephemeral one-time ML-KEM</dd></div>
-        </dl>
-      </div>
-    </div>
-
-    <div class="operations-state" aria-live="polite">
-      <span class="operations-state-dot"></span>
-      <span class="operations-state-copy">
-        <strong>Live operations</strong>
-        <small>{{ activeAlertCount() > 0 ? activeAlertCount() + ' active alerts' : 'Alert feed clear' }}</small>
-      </span>
-    </div>
-
     <!-- Global command search toggle trigger -->
     <button class="search-hint-chip"
             type="button"
@@ -103,7 +63,7 @@
           <div class="dropdown-header">
             <div>
               <h3>Latest alerts</h3>
-              <span>Live data from PostgreSQL</span>
+              <span>Real-time operational feed</span>
             </div>
             <button (click)="loadNotifications()" class="mark-read-btn" type="button" [disabled]="notificationsLoading()">
               <sr-icon name="refresh" [class.spinning]="notificationsLoading()" [size]="16" /> Refresh
@@ -127,7 +87,7 @@
               <div class="feed-state">
                 <sr-icon name="check-circle" />
                 <strong>No recent alerts</strong>
-                <span>The database has no alert records to show.</span>
+                <span>All clear — no active alerts right now.</span>
               </div>
             } @else {
               @for (notif of notifications(); track notif.id) {

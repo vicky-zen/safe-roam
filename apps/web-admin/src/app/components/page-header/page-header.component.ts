@@ -47,7 +47,6 @@ export class PageHeaderComponent implements OnInit {
   notificationsError = signal('');
   activeAlertCount = computed(() => this.notifications().filter(item => item.active).length);
   sectionLabel = signal('Overview');
-  activeCipherMode = signal('ML-KEM-768 + AES-256-GCM');
 
   adminName = computed(() => this.adminService.admin()?.name || 'Signed-in operator');
   adminRole = computed(() => {
@@ -119,6 +118,11 @@ export class PageHeaderComponent implements OnInit {
   }
 
   onLogout(): void {
+    try {
+      sessionStorage.removeItem('sr_admin_had_session');
+    } catch {
+      // Ignore storage restrictions
+    }
     this.adminService.logout();
     this.router.navigate(['/login']);
   }

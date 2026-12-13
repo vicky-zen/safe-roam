@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#FAF9F7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0D0F14" media="(prefers-color-scheme: dark)" />
+    <title>Offline — SafeRoam</title>
+    <style>
+      :root {
+        --bg: #FAF9F7;
+        --card: #FFFFFF;
+        --border: #E8E3DC;
+        --ink: #111318;
+        --muted: #5C6270;
+        --brand: #D92D4B;
+        --brand-hover: #B8203B;
+        --subtle: #F3F0EC;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0D0F14;
+          --card: #14171F;
+          --border: #252A36;
+          --ink: #F5F3EF;
+          --muted: #A1A7B3;
+          --brand: #F04462;
+          --brand-hover: #D92D4B;
+          --subtle: #1C202B;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: max(20px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+        background: var(--bg);
+        color: var(--ink);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        width: min(420px, 100%);
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 24px;
+        padding: 32px 28px;
+        text-align: center;
+      }
+      .mark {
+        width: 52px;
+        height: 52px;
+        margin: 0 auto 20px;
+        border-radius: 16px;
+        background: var(--subtle);
+        border: 1px solid var(--border);
+        display: grid;
+        place-items: center;
+      }
+      .mark img { width: 32px; height: 32px; display: block; }
+      h1 {
+        margin: 0;
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+      p {
+        margin: 10px 0 0;
+        font-size: 14px;
+        line-height: 1.55;
+        color: var(--muted);
+      }
+      .actions {
+        margin-top: 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      a, button {
+        width: 100%;
+        min-height: 46px;
+        border-radius: 12px;
+        font: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        text-decoration: none;
+        cursor: pointer;
+        border: 1px solid transparent;
+        transition: opacity 140ms ease, background-color 140ms ease;
+      }
+      .btn-sos {
+        background: var(--brand);
+        color: #FFFFFF;
+      }
+      .btn-sos:hover { background: var(--brand-hover); }
+      .btn-retry {
+        background: var(--subtle);
+        color: var(--ink);
+        border-color: var(--border);
+      }
+      .note {
+        margin-top: 18px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <main role="main">
+      <div class="mark">
+        <img src="/icon.svg" alt="SafeRoam" />
+      </div>
+      <h1>You are currently offline</h1>
+      <p>
+        SafeRoam could not reach the network. Any queued location updates will synchronize automatically when your signal returns.
+      </p>
+      <div class="actions">
+        <a class="btn-sos" href="tel:112">Call Emergency 112</a>
+        <button class="btn-retry" type="button" onclick="window.location.reload()">Try reconnecting</button>
+      </div>
+      <p class="note">Cellular voice calls to 112 work even without mobile data.</p>
+    </main>
+  </body>
+</html>

@@ -1,8 +1,11 @@
-import { Component, signal } from '@angular/core';
+import { Component, computed, signal } from '@angular/core';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AdminService } from '../../services/admin.service';
+import { ThemeService } from '../../services/theme.service';
 import { SafeIconComponent } from '../ui/safe-icon/safe-icon.component';
+
+const REMEMBER_EMAIL_KEY = 'sr_admin_remember_email';
 
 @Component({
   selector: 'app-login',
@@ -18,26 +21,53 @@ export class LoginComponent {
   isForgotPasswordMode = signal(false);
   errorMessage = signal<string | null>(null);
   successMessage = signal<string | null>(null);
+  sessionExpired = signal(false);
   isLoading = signal(false);
   showPassword = signal(false);
+  capsLockOn = signal(false);
   heroImageError = signal(false);
+  isDarkMode = computed(() => this.themeService.isDark());
 
   constructor(
     private fb: FormBuilder,
     private adminService: AdminService,
+    private themeService: ThemeService,
+    private route: ActivatedRoute,
     private router: Router
   ) {
+    let rememberedEmail = '';
+    try {
+      rememberedEmail = localStorage.getItem(REMEMBER_EMAIL_KEY) || '';
+    } catch {
+      rememberedEmail = '';
+    }
+
     this.loginForm = this.fb.group({
-      email: ['', [Validators.required, Validators.email]],
-      password: ['', [Validators.required]]
+      email: [rememberedEmail, [Validators.required, Validators.email]],
+      password: ['', [Validators.required]],
+      rememberEmail: [Boolean(rememberedEmail)]
     });
 
     this.forgotPasswordForm = this.fb.group({
-      email: ['', [Validators.required, Validators.email]]
+      email: [rememberedEmail, [Validators.required, Validators.email]]
     });
+
+    if (this.route.snapshot.queryParamMap.get('reason') === 'expired') {
+      this.sessionExpired.set(true);
+    }
 
     if (this.adminService.isAuthenticated()) {
       this.router.navigate(['/dashboard']);
+    }
+  }
+
+  toggleTheme(): void {
+    this.themeService.toggleTheme();
+  }
+
+  onPasswordKeyState(event: KeyboardEvent): void {
+    if (typeof event.getModifierState === 'function') {
+      this.capsLockOn.set(event.getModifierState('CapsLock'));
     }
   }
 
@@ -52,15 +82,26 @@ export class LoginComponent {
     }
 
     this.isLoading.set(true);
-    const { email, password } = this.loginForm.value;
+    const { email, password, rememberEmail } = this.loginForm.value;
+    const normalizedEmail = String(email || '').trim();
 
-    this.adminService.login({ email: email.trim(), password }).subscribe({
+    this.adminService.login({ email: normalizedEmail, password }).subscribe({
       next: (res) => {
         this.isLoading.set(false);
         if (res.success) {
+          try {
+            if (rememberEmail) {
+              localStorage.setItem(REMEMBER_EMAIL_KEY, normalizedEmail);
+            } else {
+              localStorage.removeItem(REMEMBER_EMAIL_KEY);
+            }
+            sessionStorage.setItem('sr_admin_had_session', '1');
+          } catch {
+            // Storage unavailable in restricted browser contexts
+          }
           this.router.navigate(['/dashboard']);
         } else {
-          this.errorMessage.set(res.message || 'Login failed. Please try again.');
+          this.errorMessage.set(res.message || 'Sign-in failed. Please verify your credentials and try again.');
         }
       },
       error: (err) => {
@@ -81,7 +122,7 @@ export class LoginComponent {
     }
 
     this.isLoading.set(true);
-    const email = this.forgotPasswordForm.value.email.trim();
+    const email = String(this.forgotPasswordForm.value.email || '').trim();
 
     this.adminService.forgotPassword(email).subscribe({
       next: (res) => {
@@ -90,8 +131,8 @@ export class LoginComponent {
           this.successMessage.set(res.message || 'Recovery instructions dispatched.');
           setTimeout(() => {
             this.isForgotPasswordMode.set(false);
-            this.loginForm.reset();
-            this.forgotPasswordForm.reset();
+            this.loginForm.patchValue({ password: '' });
+            this.forgotPasswordForm.reset({ email });
           }, 3000);
         } else {
           this.errorMessage.set(res.message);
@@ -105,11 +146,17 @@ export class LoginComponent {
   }
 
   toggleMode(): void {
+    const currentEmail = String(this.loginForm.get('email')?.value || '').trim();
     this.isForgotPasswordMode.update(val => !val);
     this.errorMessage.set(null);
     this.successMessage.set(null);
-    this.loginForm.reset();
-    this.forgotPasswordForm.reset();
+    this.sessionExpired.set(false);
+    this.capsLockOn.set(false);
     this.showPassword.set(false);
+    this.loginForm.patchValue({ password: '' });
+    if (this.isForgotPasswordMode() && currentEmail) {
+      this.forgotPasswordForm.patchValue({ email: currentEmail });
+    }
   }
 }
+
