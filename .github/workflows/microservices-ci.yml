@@ -4,12 +4,16 @@ on:
   push:
     branches: [main]
     paths:
+      - 'package.json'
+      - 'package-lock.json'
       - 'packages/contracts/**'
       - 'services/**'
       - 'deploy/k8s/**'
       - 'tests/**'
   pull_request:
     paths:
+      - 'package.json'
+      - 'package-lock.json'
       - 'packages/contracts/**'
       - 'services/**'
       - 'deploy/k8s/**'
@@ -66,16 +70,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install & Build Shared Contracts
-        run: npm --prefix packages/contracts ci --ignore-scripts || npm --prefix packages/contracts install --ignore-scripts && npm --prefix packages/contracts run build
-      - name: Typecheck & Build ${{ matrix.service }}
+          cache: npm
+      - name: Install Monorepo Dependencies
+        run: npm ci --ignore-scripts
+      - name: Build Shared Contracts & Typecheck/Build ${{ matrix.service }}
         run: |
-          npm --prefix services/${{ matrix.service }} install --ignore-scripts
-          npm --prefix services/${{ matrix.service }} run typecheck
-          npm --prefix services/${{ matrix.service }} run build
+          npm run build:contracts
+          npm --workspace=services/${{ matrix.service }} run typecheck
+          npm --workspace=services/${{ matrix.service }} run build
       - name: Lint Helm Chart with Base + Dev/Staging/Prod Overlays
         uses: azure/setup-helm@v4
       - run: |
+          set -euo pipefail
           for env in dev staging prod; do
             helm lint deploy/k8s/charts/saferoam-service \
               -f deploy/k8s/services/${{ matrix.service }}/values.yaml \
@@ -98,18 +104,25 @@ jobs:
 
   verify-anomaly-service:
     runs-on: ubuntu-latest
+    env:
+      INTERNAL_HMAC_SECRET: ci-only-hmac-secret-at-least-32-bytes
+      POSTGRES_PASSWORD: saferoam_ci_password
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+          cache: maven
       - name: Verify Spring Boot Anomaly Engine
         working-directory: services/anomaly-service
-        run: ./mvnw -B test
+        run: |
+          chmod +x mvnw
+          ./mvnw -B test
       - uses: azure/setup-helm@v4
       - name: Validate Anomaly Helm Chart (dev/staging/prod)
         run: |
+          set -euo pipefail
           for env in dev staging prod; do
             helm lint deploy/k8s/charts/saferoam-service \
               -f deploy/k8s/services/anomaly-service/values.yaml \
@@ -118,14 +131,35 @@ jobs:
 
   verify-enterprise-test-pyramid:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: saferoam
+          POSTGRES_PASSWORD: saferoam_ci_password
+          POSTGRES_DB: saferoam_ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U saferoam -d saferoam_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      TEST_DATABASE_URL: postgresql://saferoam:saferoam_ci_password@127.0.0.1:5432/saferoam_ci?sslmode=disable
+      DB_SSL_MODE: disable
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
       - name: Install Workspace Dependencies
-        run: npm install --ignore-scripts
-      - name: Build Microservices & Execute Unit, Resilience, Integration, and Contract Tests
+        run: npm ci --ignore-scripts
+      - name: Build Microservices & Execute Unit, Resilience, Integration, Contract & Security Tests
         run: npm test
+      - name: Execute Live PostgreSQL Smoke Suite
+        run: npm run test:postgres
       - name: Validate Kubernetes Overlays & OpenAPI 3.1 Contract
         run: npm run validate:k8s
+      - name: Audit Workspace Dependencies
+        run: npm run audit:deps

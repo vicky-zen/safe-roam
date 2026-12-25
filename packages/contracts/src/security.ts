@@ -2,15 +2,169 @@ import crypto from 'node:crypto';
 import type { IncomingHttpHeaders, ServerResponse } from 'node:http';
 import { PayloadTooLargeError, ValidationError } from './errors.js';
 
-export const DEFAULT_INTERNAL_SECRET =
-  process.env.INTERNAL_SERVICE_TOKEN ||
-  process.env.INTERNAL_GATEWAY_SECRET ||
-  crypto.randomBytes(32).toString('hex');
+export const MIN_SECRET_LENGTH = 32;
+
+const PLACEHOLDER_SECRET_PATTERNS = [
+  /^<.+>$/,
+  /^replace[_-]?with/i,
+  /^change[_-]?me/i,
+  /^your[_-]/i,
+  /^placeholder/i,
+  /^example/i,
+  /^todo/i,
+];
+
+const STRICT_BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
+
+export function isExplicitTestMode(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.NODE_ENV?.trim().toLowerCase() === 'test';
+}
+
+function isPlaceholderSecret(value: string): boolean {
+  return PLACEHOLDER_SECRET_PATTERNS.some((pattern) => pattern.test(value));
+}
+
+export interface ResolveSecretOptions {
+  readonly explicitValue?: string;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly fallbackEnvNames?: readonly string[];
+  readonly minLength?: number;
+  readonly allowEphemeralInTest?: boolean;
+}
+
+/**
+ * Resolves and validates a required secret string at startup.
+ * Fails fast on missing, whitespace-only, placeholder, or undersized secrets.
+ * Ephemeral random fallback keys are strictly limited to explicit NODE_ENV=test mode.
+ */
+export function resolveRequiredSecret(
+  envName: string,
+  options: ResolveSecretOptions = {}
+): string {
+  const env = options.env ?? process.env;
+  const minLength = options.minLength ?? MIN_SECRET_LENGTH;
+  const allowEphemeralInTest = options.allowEphemeralInTest ?? true;
+
+  let raw: string | undefined;
+  let sourceName = envName;
+
+  if (options.explicitValue !== undefined) {
+    raw = options.explicitValue;
+  } else {
+    const candidates = [envName, ...(options.fallbackEnvNames ?? [])];
+    for (const candidate of candidates) {
+      const candidateVal = env[candidate];
+      if (candidateVal !== undefined) {
+        raw = candidateVal;
+        sourceName = candidate;
+        break;
+      }
+    }
+  }
+
+  if (raw === undefined || raw.trim() === '') {
+    if (allowEphemeralInTest && isExplicitTestMode(env)) {
+      return crypto.randomBytes(32).toString('hex');
+    }
+    throw new Error(
+      `Missing required secret ${envName}. Set ${envName} to a cryptographically strong value of at least ${minLength} characters (generated fallback keys are only permitted when NODE_ENV=test).`
+    );
+  }
+
+  const value = raw.trim();
+  if (isPlaceholderSecret(value)) {
+    throw new Error(
+      `Secret ${sourceName} is set to an unreplaced placeholder value. Provide a cryptographically generated secret of at least ${minLength} characters.`
+    );
+  }
+  if (value.length < minLength || Buffer.byteLength(value, 'utf8') < minLength) {
+    throw new Error(
+      `Secret ${sourceName} is too short (received ${value.length} chars; minimum is ${minLength} characters).`
+    );
+  }
+  return value;
+}
+
+export interface ResolveAesKeyOptions {
+  readonly explicitKey?: Buffer;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly allowEphemeralInTest?: boolean;
+}
+
+/**
+ * Resolves and strictly validates a 32-byte base64-encoded AES-256 key at startup.
+ * Rejects missing keys (outside NODE_ENV=test), placeholder values, non-canonical base64,
+ * and decoded lengths other than 32 bytes.
+ */
+export function resolveAes256KeyBase64(
+  envName = 'DATA_ENCRYPTION_KEY_BASE64',
+  options: ResolveAesKeyOptions = {}
+): Buffer {
+  const env = options.env ?? process.env;
+  const allowEphemeralInTest = options.allowEphemeralInTest ?? true;
+
+  if (options.explicitKey !== undefined) {
+    if (!Buffer.isBuffer(options.explicitKey) || options.explicitKey.length !== 32) {
+      throw new Error(
+        `${envName} explicit key must be a 32-byte Buffer (received ${options.explicitKey?.length ?? 0} bytes).`
+      );
+    }
+    return options.explicitKey;
+  }
+
+  const raw = env[envName];
+  if (raw === undefined || raw.trim() === '') {
+    if (allowEphemeralInTest && isExplicitTestMode(env)) {
+      return crypto.randomBytes(32);
+    }
+    throw new Error(
+      `Missing required encryption key ${envName}. Set ${envName} to a valid 32-byte base64 key (e.g. 'openssl rand -base64 32'); generated fallback keys are only permitted when NODE_ENV=test.`
+    );
+  }
+
+  const trimmed = raw.trim();
+  if (isPlaceholderSecret(trimmed)) {
+    throw new Error(
+      `Encryption key ${envName} is set to an unreplaced placeholder value. Provide a valid 32-byte base64-encoded key.`
+    );
+  }
+  if (trimmed.length % 4 !== 0 || !STRICT_BASE64_PATTERN.test(trimmed)) {
+    throw new Error(
+      `Encryption key ${envName} is not valid canonical base64. Generate a valid 32-byte key with 'openssl rand -base64 32'.`
+    );
+  }
+
+  const decoded = Buffer.from(trimmed, 'base64');
+  if (decoded.toString('base64') !== trimmed) {
+    throw new Error(
+      `Encryption key ${envName} has invalid base64 encoding or non-canonical padding.`
+    );
+  }
+  if (decoded.length !== 32) {
+    throw new Error(
+      `Encryption key ${envName} must decode to exactly 32 bytes for AES-256-GCM (received ${decoded.length} bytes).`
+    );
+  }
+  return decoded;
+}
+
+export function resolveInternalServiceSecret(
+  explicitValue?: string,
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return resolveRequiredSecret('INTERNAL_SERVICE_TOKEN', {
+    explicitValue,
+    env,
+    fallbackEnvNames: ['INTERNAL_GATEWAY_SECRET'],
+    minLength: MIN_SECRET_LENGTH,
+  });
+}
 
 export const GATEWAY_IDENTITY_HEADERS = [
   'x-saferoam-user-id',
   'x-saferoam-is-admin',
   'x-saferoam-is-duress',
+  'x-saferoam-mfa-verified',
   'x-saferoam-gateway-ts',
   'x-saferoam-gateway-sig',
   'x-saferoam-internal-token',
@@ -20,6 +174,7 @@ export interface GatewayIdentity {
   readonly userId: string;
   readonly isAdmin: boolean;
   readonly isDuress: boolean;
+  readonly mfaVerified?: boolean;
 }
 
 export interface SessionClaims {
@@ -29,6 +184,7 @@ export interface SessionClaims {
   role?: 'user' | 'admin';
   isAdmin?: boolean;
   isDuress: boolean;
+  mfaVerified?: boolean;
   jti: string;
   exp: number;
 }
@@ -63,7 +219,7 @@ export function parseCookies(cookieHeader: string | undefined): Record<string, s
 }
 
 function gatewaySignaturePayload(ts: number, identity: GatewayIdentity): string {
-  return `${ts}:${identity.userId}:${identity.isAdmin ? '1' : '0'}:${identity.isDuress ? '1' : '0'}`;
+  return `${ts}:${identity.userId}:${identity.isAdmin ? '1' : '0'}:${identity.isDuress ? '1' : '0'}:${identity.mfaVerified ? '1' : '0'}`;
 }
 
 export function signGatewayIdentityHeaders(
@@ -71,12 +227,19 @@ export function signGatewayIdentityHeaders(
   secret: string,
   nowSec = Math.floor(Date.now() / 1000)
 ): Record<string, string> {
-  const payload = gatewaySignaturePayload(nowSec, identity);
+  const normalized: GatewayIdentity = {
+    userId: identity.userId,
+    isAdmin: Boolean(identity.isAdmin),
+    isDuress: Boolean(identity.isDuress),
+    mfaVerified: Boolean(identity.mfaVerified),
+  };
+  const payload = gatewaySignaturePayload(nowSec, normalized);
   const sig = crypto.createHmac('sha256', secret).update(payload).digest('hex');
   return {
-    'x-saferoam-user-id': identity.userId,
-    'x-saferoam-is-admin': identity.isAdmin ? 'true' : 'false',
-    'x-saferoam-is-duress': identity.isDuress ? 'true' : 'false',
+    'x-saferoam-user-id': normalized.userId,
+    'x-saferoam-is-admin': normalized.isAdmin ? 'true' : 'false',
+    'x-saferoam-is-duress': normalized.isDuress ? 'true' : 'false',
+    'x-saferoam-mfa-verified': normalized.mfaVerified ? 'true' : 'false',
     'x-saferoam-gateway-ts': String(nowSec),
     'x-saferoam-gateway-sig': sig,
   };
@@ -102,6 +265,7 @@ export function verifyGatewayIdentityHeaders(
     userId: rawUserId.trim(),
     isAdmin: headers['x-saferoam-is-admin'] === 'true',
     isDuress: headers['x-saferoam-is-duress'] === 'true',
+    mfaVerified: headers['x-saferoam-mfa-verified'] === 'true',
   };
   const expected = crypto
     .createHmac('sha256', secret)

@@ -55,6 +55,32 @@ for (const platformFile of [
   assertFileExists(platformFile);
 }
 
+const STATEFUL_NODE_SERVICES = new Set([
+  'identity-service',
+  'journey-service',
+  'alerting-service',
+  'community-service',
+  'evidence-service',
+  'operations-service',
+]);
+
+// 1b. Validate Helm pre-install/pre-upgrade migration Job template & hardening
+const securityOpsTpl = assertFileExists('deploy/k8s/charts/saferoam-service/templates/security-and-ops.yaml');
+if (securityOpsTpl) {
+  for (const requiredSnippet of [
+    '"helm.sh/hook": pre-install,pre-upgrade',
+    '"helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded',
+    'kind: Job',
+    'automountServiceAccountToken: false',
+    'readOnlyRootFilesystem:',
+    'optional: false',
+  ]) {
+    if (!securityOpsTpl.includes(requiredSnippet)) {
+      errors.push(`security-and-ops.yaml missing required migration Job directive: ${requiredSnippet}`);
+    }
+  }
+}
+
 // 3. Validate all 8 services base values.yaml + dev/staging/prod overlays
 for (const svc of SERVICES) {
   const basePath = `deploy/k8s/services/${svc}/values.yaml`;
@@ -71,6 +97,11 @@ for (const svc of SERVICES) {
     }
     if (!portMatch || Number(portMatch[1]) < 1 || Number(portMatch[1]) > 65535) {
       errors.push(`${basePath}: invalid service.port`);
+    }
+    if (STATEFUL_NODE_SERVICES.has(svc)) {
+      if (!/migrations:\s*\n\s*enabled:\s*true\s*\n\s*command:\s*\["node",\s*"dist\/migrate\.js"\]/m.test(baseContent)) {
+        errors.push(`${basePath}: stateful service must enable migrations with ["node", "dist/migrate.js"]`);
+      }
     }
   }
 
@@ -102,4 +133,4 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-console.log(`Validated ${SERVICES.length} services × ${ENVS.length} environments, platform manifests, and OpenAPI 3.1 contract successfully.`);
+console.log(`Validated ${SERVICES.length} services × ${ENVS.length} environments, platform manifests, Helm migration hooks, and OpenAPI 3.1 contract successfully.`);

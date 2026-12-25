@@ -37,11 +37,17 @@ function extractCookieValue(setCookieHeader, name) {
 test('Security Hardening: Zero-trust gateway, RBAC, CSRF, DoS, Brute-force, MFA, Upload & Headers', async (t) => {
   const signingSecret = 'sec-audit-signing-secret-32-bytes!';
   const internalAuthSecret = 'sec-audit-internal-token-32-bytes!';
+  const testDataKey = crypto.randomBytes(32);
 
-  const identity = createIdentityApp({ port: 0, signingSecret, internalAuthSecret });
-  const journey = createJourneyApp({ port: 0, internalAuthSecret });
+  const identity = createIdentityApp({
+    port: 0,
+    signingSecret,
+    internalAuthSecret,
+    mfaEncryptionKey: testDataKey,
+  });
+  const journey = createJourneyApp({ port: 0, internalAuthSecret, encryptionKey: testDataKey });
   const alerting = createAlertingApp({ port: 0, internalAuthSecret });
-  const evidence = createEvidenceApp({ port: 0, internalAuthSecret });
+  const evidence = createEvidenceApp({ port: 0, internalAuthSecret, vaultKey: testDataKey });
   const operations = createOperationsApp({ port: 0, internalAuthSecret });
 
   const [idPort, jPort, alPort, evPort, opPort] = await Promise.all([
@@ -281,6 +287,18 @@ test('Security Hardening: Zero-trust gateway, RBAC, CSRF, DoS, Brute-force, MFA,
   });
   assert.equal(confirm.status, 200);
   assert.equal(confirm.body.data.mfaEnabled, true);
+  const accessCookieMfa = extractCookieValue(confirm.headers.get('set-cookie'), 'sr_access');
+  assert.ok(accessCookieMfa && accessCookieMfa !== accessCookie1);
+
+  // Pre-MFA cookie must be revoked after confirmMfa rotates session
+  const stalePreMfaRefresh = await jsonFetch(`${gwBase}/auth/refresh`, {
+    method: 'POST',
+    headers: {
+      'x-csrf-token': csrfToken,
+      cookie: `sr_csrf=${csrfToken}; sr_access=${encodeURIComponent(accessCookie1)}`,
+    },
+  });
+  assert.equal(stalePreMfaRefresh.status, 401);
 
   // Login without TOTP code must now be rejected (401)
   const loginNoMfa = await jsonFetch(`${gwBase}/auth/login`, {
@@ -347,19 +365,19 @@ test('Security Hardening: Zero-trust gateway, RBAC, CSRF, DoS, Brute-force, MFA,
     method: 'POST',
     headers: {
       'x-csrf-token': csrfToken,
-      cookie: `sr_csrf=${csrfToken}; sr_access=${encodeURIComponent(accessCookie1)}`,
+      cookie: `sr_csrf=${csrfToken}; sr_access=${encodeURIComponent(accessCookieMfa)}`,
     },
   });
   assert.equal(refresh.status, 200);
   const rotatedCookie = extractCookieValue(refresh.headers.get('set-cookie'), 'sr_access');
-  assert.ok(rotatedCookie && rotatedCookie !== accessCookie1);
+  assert.ok(rotatedCookie && rotatedCookie !== accessCookieMfa);
 
-  // Replaying revoked accessCookie1 on /auth/refresh must fail
+  // Replaying revoked accessCookieMfa on /auth/refresh must fail
   const replayRefresh = await jsonFetch(`${gwBase}/auth/refresh`, {
     method: 'POST',
     headers: {
       'x-csrf-token': csrfToken,
-      cookie: `sr_csrf=${csrfToken}; sr_access=${encodeURIComponent(accessCookie1)}`,
+      cookie: `sr_csrf=${csrfToken}; sr_access=${encodeURIComponent(accessCookieMfa)}`,
     },
   });
   assert.equal(replayRefresh.status, 401);
@@ -399,6 +417,11 @@ test('Security Hardening: Zero-trust gateway, RBAC, CSRF, DoS, Brute-force, MFA,
   });
   assert.equal(htmlUpload.status, 400);
 
+  const jpegPayload = Buffer.concat([
+    Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]),
+    Buffer.from('saferoam-security-jpeg-fixture'),
+    Buffer.from([0xff, 0xd9]),
+  ]);
   const jpegUpload = await jsonFetch(`${gwBase}/evidence/upload`, {
     method: 'POST',
     headers: {
@@ -406,8 +429,10 @@ test('Security Hardening: Zero-trust gateway, RBAC, CSRF, DoS, Brute-force, MFA,
       'x-csrf-token': csrfToken,
       cookie: `sr_csrf=${csrfToken}; sr_access=${encodeURIComponent(userToken)}`,
     },
+    body: jpegPayload,
   });
   assert.equal(jpegUpload.status, 201);
+  assert.ok(jpegUpload.body.data.sha256Checksum);
 
   // 9. Recursive structured log redaction
   const sanitized = sanitizeLogObject({

@@ -2,12 +2,16 @@ name: saferoam
 
 x-service-environment: &service-environment
   NODE_ENV: development
-  DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+  DATABASE_URL: postgresql://${POSTGRES_USER:?Set POSTGRES_USER in .env or .env.docker}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or .env.docker}@postgres:5432/${POSTGRES_DB:?Set POSTGRES_DB in .env or .env.docker}
   DB_SSL: "false"
-  DATA_ENCRYPTION_KEY_BASE64: ${DATA_ENCRYPTION_KEY_BASE64}
-  JWT_SIGNING_SECRET: ${JWT_SIGNING_SECRET}
-  INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
+  DATA_ENCRYPTION_KEY_BASE64: ${DATA_ENCRYPTION_KEY_BASE64:?Set DATA_ENCRYPTION_KEY_BASE64 (32-byte base64 key) in .env or .env.docker}
+  JWT_SIGNING_SECRET: ${JWT_SIGNING_SECRET:?Set JWT_SIGNING_SECRET (>=32 chars) in .env or .env.docker}
+  INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Set INTERNAL_SERVICE_TOKEN (>=32 chars) in .env or .env.docker}
   REDIS_URL: redis://redis:6379
+  REDIS_OUTAGE_MODE: ${REDIS_OUTAGE_MODE:-local_fallback}
+  REDIS_CONNECT_TIMEOUT_MS: ${REDIS_CONNECT_TIMEOUT_MS:-1500}
+  REDIS_COMMAND_TIMEOUT_MS: ${REDIS_COMMAND_TIMEOUT_MS:-750}
+  KAFKA_BROKERS: redpanda:9092
   APP_VERSION: docker-local
 
 services:
@@ -15,9 +19,9 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env or .env.docker}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or .env.docker}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env or .env.docker}
     ports:
       - "5432:5432"
     volumes:
@@ -43,6 +47,30 @@ services:
       timeout: 3s
       retries: 10
 
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.5
+    restart: unless-stopped
+    command:
+      - redpanda
+      - start
+      - --overprovisioned
+      - --smp=1
+      - --memory=512M
+      - --reserve-memory=0M
+      - --node-id=0
+      - --check=false
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092
+    ports:
+      - "19092:19092"
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   identity-service:
     image: saferoam-identity-service:local
     build:
@@ -54,6 +82,10 @@ services:
       PORT: 4001
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4001/health/ready >/dev/null || exit 1"]
@@ -70,8 +102,15 @@ services:
     environment:
       <<: *service-environment
       PORT: 4002
+      IDENTITY_SERVICE_URL: http://identity-service:4001
+      CHECKIN_REMINDER_LEAD_SECONDS: ${CHECKIN_REMINDER_LEAD_SECONDS:-900}
+      CHECKIN_SCHEDULER_POLL_MS: ${CHECKIN_SCHEDULER_POLL_MS:-5000}
     depends_on:
       postgres:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+      identity-service:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4002/health/ready >/dev/null || exit 1"]
@@ -88,8 +127,32 @@ services:
     environment:
       <<: *service-environment
       PORT: 4003
+      KAFKA_CONSUMER_GROUP: alerting-escalation-workers
+      IDENTITY_SERVICE_URL: http://identity-service:4001
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:3000}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_PHONE_NUMBER: ${TWILIO_PHONE_NUMBER:-}
+      TWILIO_STATUS_CALLBACK_URL: ${TWILIO_STATUS_CALLBACK_URL:-}
+      SENDGRID_API_KEY: ${SENDGRID_API_KEY:-}
+      SENDGRID_FROM_EMAIL: ${SENDGRID_FROM_EMAIL:-}
+      SENDGRID_WEBHOOK_SECRET: ${SENDGRID_WEBHOOK_SECRET:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      FIREBASE_SERVICE_ACCOUNT_BASE64: ${FIREBASE_SERVICE_ACCOUNT_BASE64:-}
+      ALERT_ESCALATION_INTERVALS_SECONDS: ${ALERT_ESCALATION_INTERVALS_SECONDS:-120,300}
+      ALERT_ESCALATION_STAGED: ${ALERT_ESCALATION_STAGED:-false}
+      ALERT_ESCALATION_POLL_MS: ${ALERT_ESCALATION_POLL_MS:-5000}
+      ALERT_RESPONSE_TOKEN_TTL_SECONDS: ${ALERT_RESPONSE_TOKEN_TTL_SECONDS:-86400}
     depends_on:
       postgres:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+      identity-service:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4003/health/ready >/dev/null || exit 1"]
@@ -115,6 +178,24 @@ services:
       timeout: 5s
       retries: 8
 
+  minio:
+    image: minio/minio:RELEASE.2024-11-07T00-52-20Z
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env or .env.docker}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env or .env.docker}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   evidence-service:
     image: saferoam-evidence-service:local
     build:
@@ -124,8 +205,20 @@ services:
     environment:
       <<: *service-environment
       PORT: 4005
+      S3_ENDPOINT: http://minio:9000
+      S3_BUCKET_NAME: ${S3_BUCKET_NAME:-saferoam-evidence}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env or .env.docker}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env or .env.docker}
+      S3_FORCE_PATH_STYLE: "true"
+      S3_AUTO_CREATE_BUCKET: "true"
+      EVIDENCE_UPLOAD_GRANT_TTL_SECONDS: ${EVIDENCE_UPLOAD_GRANT_TTL_SECONDS:-600}
+      EVIDENCE_DOWNLOAD_TOKEN_TTL_SECONDS: ${EVIDENCE_DOWNLOAD_TOKEN_TTL_SECONDS:-60}
+      EVIDENCE_GRANT_CLEANUP_INTERVAL_MS: ${EVIDENCE_GRANT_CLEANUP_INTERVAL_MS:-60000}
     depends_on:
       postgres:
+        condition: service_healthy
+      minio:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4005/health/ready >/dev/null || exit 1"]
@@ -159,12 +252,12 @@ services:
     restart: unless-stopped
     environment:
       ANOMALY_DB_URL: jdbc:postgresql://postgres:5432/saferoam_anomaly
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env or .env.docker}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or .env.docker}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PASSWORD: ""
-      INTERNAL_HMAC_SECRET: ${INTERNAL_HMAC_SECRET}
+      INTERNAL_HMAC_SECRET: ${INTERNAL_HMAC_SECRET:?Set INTERNAL_HMAC_SECRET (>=32 chars) in .env or .env.docker}
       NODE_API_URL: http://api-gateway:4000
       KAFKA_ENABLED: "false"
       ML_SCORING_ENABLED: "false"
@@ -226,3 +319,5 @@ services:
 volumes:
   postgres-data:
   redis-data:
+  redpanda-data:
+  minio-data:

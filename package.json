@@ -4,6 +4,7 @@
   "private": true,
   "workspaces": [
     "apps/web-client",
+    "apps/web-admin",
     "packages/*",
     "services/api-gateway",
     "services/identity-service",
@@ -14,7 +15,8 @@
     "services/operations-service"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=20",
+    "npm": ">=10"
   },
   "scripts": {
     "dev": "npm run dev --workspace=apps/web-client",
@@ -22,16 +24,22 @@
     "start": "npm run preview --workspace=apps/web-client",
     "lint": "npm run lint --workspace=apps/web-client",
     "dev:client": "npm run dev --workspace=apps/web-client",
+    "lint:client": "npm run lint --workspace=apps/web-client",
     "build:client": "npm run build --workspace=apps/web-client",
+    "dev:admin": "npm run dev --workspace=apps/web-admin",
+    "build:admin": "npm run build --workspace=apps/web-admin",
     "build:contracts": "npm run build --workspace=packages/contracts",
     "build:services": "npm run build:contracts && npm run build --workspace=services/api-gateway --workspace=services/identity-service --workspace=services/journey-service --workspace=services/alerting-service --workspace=services/community-service --workspace=services/evidence-service --workspace=services/operations-service",
     "typecheck:services": "npm run build:contracts && npm run typecheck --workspace=services/api-gateway --workspace=services/identity-service --workspace=services/journey-service --workspace=services/alerting-service --workspace=services/community-service --workspace=services/evidence-service --workspace=services/operations-service",
+    "build:all": "npm run build:services && npm run build:client && npm run build:admin",
     "validate:k8s": "node scripts/validate-k8s-manifests.mjs",
+    "audit:deps": "npm audit --audit-level=high",
     "test:unit": "node --test tests/unit.test.mjs",
     "test:resilience": "node --test tests/resilience.test.mjs",
     "test:integration": "node --test tests/integration.test.mjs",
     "test:contract": "node --test tests/contract.test.mjs",
     "test:security": "node --test tests/security.test.mjs",
+    "test:postgres": "npm run build:services && node --test tests/postgres/postgres-smoke.test.mjs",
     "test": "npm run build:services && node --test tests/*.test.mjs",
     "docker:env": "node scripts/generate-docker-env.mjs",
     "docker:config": "docker compose --env-file .env.docker config",
@@ -42,6 +50,8 @@
   },
   "dependencies": {
     "@noble/post-quantum": "^0.8.0",
-    "jspdf": "^4.2.1"
+    "@types/qrcode": "^1.5.6",
+    "jspdf": "^4.2.1",
+    "qrcode": "^1.5.4"
   }
 }

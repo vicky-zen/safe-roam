@@ -1,4 +1,4 @@
-import type { SqlExecutor } from '@saferoam/contracts';
+import { decodeCursor, type SqlExecutor } from '@saferoam/contracts';
 import type {
   FeatureFlag,
   OperationsRepository,
@@ -52,7 +52,16 @@ export class PostgresOperationsRepository implements OperationsRepository {
     return log;
   }
 
-  public async listAuditLogs(limit: number): Promise<StoredAuditLog[]> {
+  public async listAuditLogs(limit: number, cursor?: string | null): Promise<StoredAuditLog[]> {
+    const safeLimit = Math.min(Math.max(Math.trunc(limit) || 50, 1), 100);
+    const params: unknown[] = [];
+    let whereSql = '';
+    if (cursor) {
+      const cur = decodeCursor(cursor);
+      params.push(cur.ts, cur.id);
+      whereSql = `WHERE (recorded_at, id) < ($1::timestamptz, $2::uuid)`;
+    }
+    params.push(safeLimit + 1);
     const res = await this.db.query<{
       id: string;
       actor_id: string;
@@ -63,7 +72,10 @@ export class PostgresOperationsRepository implements OperationsRepository {
       outcome: 'success' | 'denied' | 'failure';
       metadata: Record<string, string | number | boolean | null> | null;
       recorded_at: string;
-    }>(`SELECT * FROM audit_logs ORDER BY recorded_at DESC LIMIT $1`, [limit]);
+    }>(
+      `SELECT * FROM audit_logs ${whereSql} ORDER BY recorded_at DESC, id DESC LIMIT $${params.length}`,
+      params
+    );
     return res.rows.map((r) => ({
       id: r.id,
       actorId: r.actor_id,
@@ -192,8 +204,23 @@ export class InMemoryOperationsRepository implements OperationsRepository {
     return log;
   }
 
-  public async listAuditLogs(limit: number): Promise<StoredAuditLog[]> {
-    return this.auditLogs.slice(0, limit);
+  public async listAuditLogs(limit: number, cursor?: string | null): Promise<StoredAuditLog[]> {
+    const safeLimit = Math.min(Math.max(Math.trunc(limit) || 50, 1), 100);
+    const sorted = [...this.auditLogs].sort((a, b) => {
+      const diff = Date.parse(b.recordedAt) - Date.parse(a.recordedAt);
+      return diff !== 0 ? diff : b.id.localeCompare(a.id);
+    });
+    const cur = cursor ? decodeCursor(cursor) : null;
+    const curEpoch = cur ? Date.parse(cur.ts) : null;
+    const filtered = cur
+      ? sorted.filter((log) => {
+          const ts = Date.parse(log.recordedAt);
+          if (ts < curEpoch!) return true;
+          if (ts > curEpoch!) return false;
+          return log.id.localeCompare(cur.id) < 0;
+        })
+      : sorted;
+    return filtered.slice(0, safeLimit + 1);
   }
 
   public async countAuditLogs(): Promise<number> {

@@ -1,17 +1,28 @@
 # syntax=docker/dockerfile:1.7
 FROM node:22-slim AS builder
 WORKDIR /app
+RUN printf '{"name":"saferoam-identity-build","private":true,"workspaces":["packages/contracts","services/identity-service"]}\n' > package.json
 COPY packages/contracts/package.json packages/contracts/tsconfig.json ./packages/contracts/
 COPY packages/contracts/src ./packages/contracts/src
 COPY services/identity-service/package.json services/identity-service/tsconfig.json ./services/identity-service/
 COPY services/identity-service/src ./services/identity-service/src
-RUN npm --prefix packages/contracts install --ignore-scripts && npm --prefix packages/contracts run build
-RUN npm --prefix services/identity-service install --ignore-scripts && npm --prefix services/identity-service run build
+RUN npm install --ignore-scripts \
+  && npm --workspace=packages/contracts run build \
+  && npm --workspace=services/identity-service run build
+
+FROM node:22-slim AS deps
+WORKDIR /app
+RUN printf '{"name":"saferoam-identity-runtime","private":true,"workspaces":["packages/contracts","services/identity-service"]}\n' > package.json
+COPY packages/contracts/package.json ./packages/contracts/
+COPY services/identity-service/package.json ./services/identity-service/
+RUN npm install --omit=dev --ignore-scripts \
+  && rm -rf node_modules/@saferoam
 
 FROM node:22-slim AS runtime
 ENV NODE_ENV=production PORT=4001
 RUN groupadd --gid 10001 saferoam && useradd --uid 10001 --gid 10001 --shell /sbin/nologin --no-create-home saferoam
 WORKDIR /app
+COPY --from=deps --chown=10001:10001 /app/node_modules ./node_modules
 COPY --from=builder --chown=10001:10001 /app/packages/contracts/dist ./node_modules/@saferoam/contracts/dist
 COPY --from=builder --chown=10001:10001 /app/packages/contracts/package.json ./node_modules/@saferoam/contracts/package.json
 COPY --from=builder --chown=10001:10001 /app/services/identity-service/dist ./dist

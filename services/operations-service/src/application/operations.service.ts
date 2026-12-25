@@ -1,5 +1,10 @@
 import crypto from 'node:crypto';
-import { NotFoundError, ValidationError, type AuditEventPayload } from '@saferoam/contracts';
+import {
+  buildCursorPage,
+  NotFoundError,
+  ValidationError,
+  type AuditEventPayload,
+} from '@saferoam/contracts';
 import {
   isSafeWebhookUrl,
   type OperationsRepository,
@@ -32,8 +37,17 @@ export class OperationsApplicationService {
     };
   }
 
-  public async listAuditLogs(limit = 100) {
-    return this.repo.listAuditLogs(Math.min(Math.max(limit, 1), 500));
+  public async listAuditLogs(limit = 50, cursor?: string | null) {
+    const safeLimit = Math.min(Math.max(Math.trunc(limit) || 50, 1), 100);
+    const [rows, total] = await Promise.all([
+      this.repo.listAuditLogs(safeLimit, cursor),
+      this.repo.countAuditLogs(),
+    ]);
+    const page = buildCursorPage(rows, safeLimit, (log) => ({ ts: log.recordedAt, id: log.id }));
+    return {
+      items: page.items,
+      meta: { ...page.meta, total },
+    };
   }
 
   public async listFeatureFlags() {

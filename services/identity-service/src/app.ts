@@ -1,14 +1,46 @@
 import crypto from 'node:crypto';
 import {
+  changePasswordBodySchema,
+  closeRedisClient,
+  createContactBodySchema,
   createMicroserviceServer,
+  createRedisClient,
+  fcmTokenBodySchema,
+  forgotPasswordBodySchema,
   InMemoryOutbox,
+  KafkaEventPublisher,
+  loginBodySchema,
+  MemoryLoginLockoutStore,
+  mfaConfirmBodySchema,
+  mfaDisableBodySchema,
+  OutboxRelayWorker,
   parseCookies,
+  parseKafkaBrokers,
+  parseWithSchema,
+  RedisLoginLockoutStore,
+  registerBodySchema,
+  reorderContactsBodySchema,
+  resetPasswordBodySchema,
+  resolveRedisOutageMode,
+  resolveRequiredSecret,
+  setDuressPasswordBodySchema,
+  toDeadLetterTopic,
   UnauthorizedError,
+  updateContactBodySchema,
+  type DeadLetterPublisher,
+  type EventBusPublisher,
+  type LoginLockoutStore,
   type OutboxStore,
+  type RedisOutageMode,
+  type RedisScriptExecutor,
   type SqlExecutor,
 } from '@saferoam/contracts';
 import { IdentityApplicationService } from './application/identity.service.js';
-import type { IdentityRepository } from './domain/models.js';
+import {
+  MfaSecretCipher,
+  resolveMfaEncryptionKey,
+  type IdentityRepository,
+} from './domain/models.js';
 import { InMemoryIdentityRepository } from './infrastructure/repositories.js';
 
 export interface IdentityAppOptions {
@@ -16,9 +48,23 @@ export interface IdentityAppOptions {
   readonly version?: string;
   readonly signingSecret?: string;
   readonly internalAuthSecret?: string;
+  readonly mfaEncryptionKey?: Buffer;
+  readonly mfaEncryptionKeyId?: string;
   readonly repository?: IdentityRepository;
   readonly outbox?: OutboxStore;
   readonly db?: SqlExecutor;
+  readonly now?: () => number;
+  readonly publisher?: EventBusPublisher & Partial<DeadLetterPublisher>;
+  readonly kafkaBrokers?: readonly string[];
+  readonly outboxPollIntervalMs?: number;
+  readonly outboxMaxAttempts?: number;
+  readonly outboxBaseBackoffMs?: number;
+  readonly outboxMaxBackoffMs?: number;
+  readonly autoStartRelay?: boolean;
+  readonly lockoutStore?: LoginLockoutStore;
+  readonly redis?: RedisScriptExecutor;
+  readonly redisUrl?: string | null;
+  readonly redisOutageMode?: RedisOutageMode;
 }
 
 function extractAccessToken(headers: Record<string, string | string[] | undefined>): string | null {
@@ -35,11 +81,76 @@ function extractAccessToken(headers: Record<string, string | string[] | undefine
 export function createIdentityApp(options: IdentityAppOptions = {}) {
   const port = options.port ?? parseInt(process.env.PORT ?? '4001', 10);
   const version = options.version ?? process.env.APP_VERSION ?? '2.0.0';
-  const signingSecret =
-    options.signingSecret ?? process.env.JWT_SIGNING_SECRET ?? crypto.randomBytes(32).toString('hex');
+  const signingSecret = resolveRequiredSecret('JWT_SIGNING_SECRET', {
+    explicitValue: options.signingSecret,
+  });
+  const mfaCipher = new MfaSecretCipher(
+    resolveMfaEncryptionKey(options.mfaEncryptionKey),
+    options.mfaEncryptionKeyId ?? process.env.DATA_ENCRYPTION_KEY_ID?.trim() ?? 'v1'
+  );
   const repository = options.repository ?? new InMemoryIdentityRepository();
   const outbox = options.outbox ?? new InMemoryOutbox();
-  const useCases = new IdentityApplicationService(repository, outbox, signingSecret);
+
+  const configuredBrokers =
+    options.kafkaBrokers !== undefined ? [...options.kafkaBrokers] : parseKafkaBrokers();
+  const ownedKafkaPublisher =
+    !options.publisher && configuredBrokers.length > 0
+      ? new KafkaEventPublisher({ clientId: 'identity-service', brokers: configuredBrokers })
+      : null;
+  const publisher: (EventBusPublisher & Partial<DeadLetterPublisher>) | null =
+    options.publisher ?? ownedKafkaPublisher;
+
+  let outboxRelay: OutboxRelayWorker | null = null;
+  const flushOutboxFn = publisher
+    ? async () => {
+        const result = await outboxRelay!.flushOnce();
+        const lastError = outboxRelay!.getStats().lastError;
+        return { ...result, ...(lastError ? { lastError } : {}) };
+      }
+    : undefined;
+
+  const clockNow = options.now ?? (() => Date.now());
+  const redisOutageMode = options.redisOutageMode ?? resolveRedisOutageMode();
+  const configuredRedisUrl =
+    options.redisUrl !== undefined ? (options.redisUrl ?? '').trim() : (process.env.REDIS_URL ?? '').trim();
+
+  let ownedRedisClient: RedisScriptExecutor | null = null;
+  let redisLockoutStore: RedisLoginLockoutStore | null = null;
+  let lastLockoutWarnAt = 0;
+
+  let lockoutStore: LoginLockoutStore;
+  if (options.lockoutStore) {
+    lockoutStore = options.lockoutStore;
+  } else if (options.redis || configuredRedisUrl) {
+    const redisClient =
+      options.redis ??
+      (ownedRedisClient = createRedisClient(configuredRedisUrl, {
+        connectionName: 'identity-service',
+      }));
+    redisLockoutStore = new RedisLoginLockoutStore(redisClient, {
+      now: clockNow,
+      outageMode: redisOutageMode,
+      onDegraded: (err, mode) => {
+        const now = Date.now();
+        if (now - lastLockoutWarnAt >= 5000) {
+          lastLockoutWarnAt = now;
+          server.logger.warn('Redis account lockout degraded; applying outage policy', {
+            mode,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      },
+    });
+    lockoutStore = redisLockoutStore;
+  } else {
+    lockoutStore = new MemoryLoginLockoutStore(clockNow);
+  }
+
+  const useCases = new IdentityApplicationService(repository, outbox, signingSecret, mfaCipher, {
+    now: clockNow,
+    flushOutbox: flushOutboxFn,
+    lockoutStore,
+  });
 
   const server = createMicroserviceServer(
     {
@@ -49,32 +160,65 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
       version,
       internalAuthSecret: options.internalAuthSecret,
       readinessCheck: options.db ? () => options.db!.ping() : undefined,
-      onShutdown: options.db ? () => options.db!.close() : undefined,
+      onShutdown: async () => {
+        outboxRelay?.stop();
+        if (ownedKafkaPublisher) {
+          await ownedKafkaPublisher.disconnect();
+        }
+        if (ownedRedisClient) {
+          await closeRedisClient(ownedRedisClient);
+        }
+        if (options.db) {
+          await options.db.close();
+        }
+      },
+      customMetrics: () => {
+        const lines: string[] = [];
+        if (outboxRelay) {
+          const stats = outboxRelay.getStats();
+          lines.push(
+            `# HELP saferoam_outbox_published_total Outbox events published to Kafka`,
+            `# TYPE saferoam_outbox_published_total counter`,
+            `saferoam_outbox_published_total{service="identity-service"} ${stats.publishedTotal}`,
+            `# HELP saferoam_outbox_failed_attempts_total Outbox publish attempts that failed`,
+            `# TYPE saferoam_outbox_failed_attempts_total counter`,
+            `saferoam_outbox_failed_attempts_total{service="identity-service"} ${stats.failedAttemptsTotal}`,
+            `# HELP saferoam_outbox_dead_lettered_total Outbox events moved to failed/DLQ state`,
+            `# TYPE saferoam_outbox_dead_lettered_total counter`,
+            `saferoam_outbox_dead_lettered_total{service="identity-service"} ${stats.deadLetteredTotal}`
+          );
+        }
+        if (redisLockoutStore) {
+          const stats = redisLockoutStore.getStats();
+          lines.push(
+            `# HELP saferoam_redis_available 1 if Redis backend is reachable, 0 otherwise`,
+            `# TYPE saferoam_redis_available gauge`,
+            `saferoam_redis_available{service="identity-service"} ${stats.redisHealthy ? 1 : 0}`,
+            `# HELP saferoam_lockout_redis_errors_total Redis errors encountered by account lockout store`,
+            `# TYPE saferoam_lockout_redis_errors_total counter`,
+            `saferoam_lockout_redis_errors_total ${stats.redisErrorsTotal}`,
+            `# HELP saferoam_lockout_degraded_total Lockout checks handled by Redis outage policy`,
+            `# TYPE saferoam_lockout_degraded_total counter`,
+            `saferoam_lockout_degraded_total{mode="${stats.mode}"} ${stats.degradedOperationsTotal}`
+          );
+        }
+        return lines;
+      },
     },
     async (ctx) => {
       // ── Public Auth Endpoints ───────────────────────────────────
       if (ctx.method === 'POST' && ctx.pathname === '/auth/register') {
-        const body = await ctx.readJson<{
-          name?: string;
-          email?: string;
-          phone?: string;
-          password?: string;
-          duressPassword?: string;
-          termsAccepted?: boolean;
-          privacyAccepted?: boolean;
-        }>();
-        const created = await useCases.register(body);
+        const body = parseWithSchema(registerBodySchema, await ctx.readJson(), 'registration request');
+        const created = await useCases.register({
+          ...body,
+          duressPassword: body.duressPassword ?? undefined,
+        });
         ctx.sendJson(201, { success: true, data: created });
         return true;
       }
 
       if (ctx.method === 'POST' && ctx.pathname === '/auth/login') {
-        const body = await ctx.readJson<{
-          email?: string;
-          password?: string;
-          totpCode?: string;
-          recoveryCode?: string;
-        }>();
+        const body = parseWithSchema(loginBodySchema, await ctx.readJson(), 'login request');
         const clientIp =
           (ctx.req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ||
           ctx.req.socket.remoteAddress;
@@ -116,8 +260,8 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
       }
 
       if (ctx.method === 'POST' && ctx.pathname === '/auth/password/forgot') {
-        const body = await ctx.readJson<{ email?: string }>();
-        const info = await useCases.requestPasswordReset(String(body.email ?? ''));
+        const body = parseWithSchema(forgotPasswordBodySchema, await ctx.readJson(), 'password reset request');
+        const info = await useCases.requestPasswordReset(body.email);
         ctx.sendJson(200, {
           success: true,
           data: {
@@ -129,22 +273,35 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
       }
 
       if (ctx.method === 'POST' && ctx.pathname === '/auth/password/reset') {
-        const body = await ctx.readJson<{ token?: string; newPassword?: string }>();
-        await useCases.resetPassword(String(body.token ?? ''), String(body.newPassword ?? ''));
+        const body = parseWithSchema(resetPasswordBodySchema, await ctx.readJson(), 'password reset confirmation');
+        await useCases.resetPassword(body.token, body.newPassword);
         ctx.sendJson(200, { success: true, data: { reset: true } });
         return true;
       }
 
       // ── Internal Service Endpoints (token-verified by service-kit) ──
+      const internalTargetsMatch = ctx.pathname.match(/^\/internal\/v1\/users\/([^/]+)\/notification-targets$/);
+      if (ctx.method === 'GET' && internalTargetsMatch) {
+        const targets = await useCases.getNotificationTargets(decodeURIComponent(internalTargetsMatch[1]!));
+        ctx.sendJson(200, { success: true, data: targets });
+        return true;
+      }
+
       const internalContactMatch = ctx.pathname.match(/^\/internal\/v1\/contacts\/([^/]+)$/);
       if (ctx.method === 'GET' && internalContactMatch) {
-        const activeContacts = await useCases.listContacts(internalContactMatch[1]!);
+        const activeContacts = await useCases.listContacts(decodeURIComponent(internalContactMatch[1]!));
         ctx.sendJson(200, { success: true, data: activeContacts });
         return true;
       }
 
       if (ctx.method === 'GET' && ctx.pathname === '/internal/v1/outbox/pending') {
-        ctx.sendJson(200, { success: true, data: await outbox.listPending(50) });
+        ctx.sendJson(200, { success: true, data: await outbox.listPending(50, { includeScheduled: true }) });
+        return true;
+      }
+
+      if (ctx.method === 'GET' && ctx.pathname === '/internal/v1/outbox/failed') {
+        const failed = outbox.listFailed ? await outbox.listFailed(50) : [];
+        ctx.sendJson(200, { success: true, data: failed });
         return true;
       }
 
@@ -162,29 +319,29 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
       }
 
       if (ctx.method === 'PUT' && ctx.pathname === '/users/fcm-token') {
-        const body = await ctx.readJson<{ fcmToken?: string | null }>();
+        const body = parseWithSchema(fcmTokenBodySchema, await ctx.readJson(), 'FCM token update');
         await useCases.updateFcmToken(effectiveUserId, body.fcmToken ?? null);
         ctx.sendJson(200, { success: true, data: { updated: true } });
         return true;
       }
 
       if (ctx.method === 'PUT' && ctx.pathname === '/users/duress-password') {
-        const body = await ctx.readJson<{ currentPassword?: string; duressPassword?: string | null }>();
+        const body = parseWithSchema(setDuressPasswordBodySchema, await ctx.readJson(), 'duress password update');
         const result = await useCases.setDuressPassword(
           effectiveUserId,
-          String(body.currentPassword ?? ''),
-          body.duressPassword ? String(body.duressPassword) : null
+          body.currentPassword,
+          body.duressPassword ? body.duressPassword : null
         );
         ctx.sendJson(200, { success: true, data: result });
         return true;
       }
 
       if (ctx.method === 'POST' && ctx.pathname === '/auth/password/change') {
-        const body = await ctx.readJson<{ currentPassword?: string; newPassword?: string }>();
+        const body = parseWithSchema(changePasswordBodySchema, await ctx.readJson(), 'password change request');
         await useCases.changePassword(
           effectiveUserId,
-          String(body.currentPassword ?? ''),
-          String(body.newPassword ?? ''),
+          body.currentPassword,
+          body.newPassword,
           accessToken
         );
         ctx.res.setHeader('Set-Cookie', 'sr_access=; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=0');
@@ -199,20 +356,35 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
       }
 
       if (ctx.method === 'POST' && ctx.pathname === '/auth/mfa/confirm') {
-        const body = await ctx.readJson<{ totpCode?: string }>();
-        const confirmed = await useCases.confirmMfa(effectiveUserId, String(body.totpCode ?? ''));
-        ctx.sendJson(200, { success: true, data: confirmed });
+        const body = parseWithSchema(mfaConfirmBodySchema, await ctx.readJson(), 'MFA confirmation');
+        const confirmed = await useCases.confirmMfa(effectiveUserId, body.totpCode, accessToken);
+        ctx.res.setHeader(
+          'Set-Cookie',
+          `sr_access=${encodeURIComponent(confirmed.token)}; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=${confirmed.expiresIn}`
+        );
+        ctx.sendJson(200, {
+          success: true,
+          data: {
+            mfaEnabled: confirmed.mfaEnabled,
+            mfaRecoveryCodesRemaining: confirmed.mfaRecoveryCodesRemaining,
+          },
+        });
         return true;
       }
 
       if (ctx.method === 'POST' && ctx.pathname === '/auth/mfa/disable') {
-        const body = await ctx.readJson<{ currentPassword?: string; totpCode?: string }>();
+        const body = parseWithSchema(mfaDisableBodySchema, await ctx.readJson(), 'MFA disable request');
         const disabled = await useCases.disableMfa(
           effectiveUserId,
-          String(body.currentPassword ?? ''),
-          String(body.totpCode ?? '')
+          body.currentPassword,
+          { totpCode: body.totpCode, recoveryCode: body.recoveryCode },
+          accessToken
         );
-        ctx.sendJson(200, { success: true, data: disabled });
+        ctx.res.setHeader(
+          'Set-Cookie',
+          `sr_access=${encodeURIComponent(disabled.token)}; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=${disabled.expiresIn}`
+        );
+        ctx.sendJson(200, { success: true, data: { mfaEnabled: disabled.mfaEnabled } });
         return true;
       }
 
@@ -222,20 +394,20 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
       }
 
       if (ctx.method === 'POST' && ctx.pathname === '/contacts') {
-        const body = await ctx.readJson<{
-          contactName?: string;
-          contactPhone?: string;
-          contactEmail?: string;
-          priorityLevel?: number;
-        }>();
-        const created = await useCases.createContact(effectiveUserId, body);
+        const body = parseWithSchema(createContactBodySchema, await ctx.readJson(), 'contact creation');
+        const created = await useCases.createContact(effectiveUserId, {
+          contactName: body.contactName,
+          contactPhone: body.contactPhone ?? undefined,
+          contactEmail: body.contactEmail ?? undefined,
+          priorityLevel: body.priorityLevel,
+        });
         ctx.sendJson(201, { success: true, data: created });
         return true;
       }
 
       if (ctx.method === 'PUT' && ctx.pathname === '/contacts/reorder') {
-        const body = await ctx.readJson<{ orderedContactIds?: string[] }>();
-        const reordered = await useCases.reorderContacts(effectiveUserId, body.orderedContactIds ?? []);
+        const body = parseWithSchema(reorderContactsBodySchema, await ctx.readJson(), 'contact reorder request');
+        const reordered = await useCases.reorderContacts(effectiveUserId, body.orderedContactIds);
         ctx.sendJson(200, { success: true, data: reordered });
         return true;
       }
@@ -244,12 +416,7 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
       if (contactMatch) {
         const contactId = decodeURIComponent(contactMatch[1]!);
         if (ctx.method === 'PATCH') {
-          const body = await ctx.readJson<{
-            contactName?: string;
-            contactPhone?: string | null;
-            contactEmail?: string | null;
-            priorityLevel?: number;
-          }>();
+          const body = parseWithSchema(updateContactBodySchema, await ctx.readJson(), 'contact update');
           const updated = await useCases.updateContact(effectiveUserId, contactId, body);
           ctx.sendJson(200, { success: true, data: updated });
           return true;
@@ -265,5 +432,47 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
     }
   );
 
-  return { ...server, useCases, outbox };
+  if (publisher) {
+    outboxRelay = new OutboxRelayWorker(outbox, publisher, {
+      pollIntervalMs:
+        options.outboxPollIntervalMs ?? parseInt(process.env.OUTBOX_POLL_INTERVAL_MS ?? '1000', 10),
+      maxAttempts: options.outboxMaxAttempts ?? parseInt(process.env.OUTBOX_MAX_ATTEMPTS ?? '10', 10),
+      baseBackoffMs:
+        options.outboxBaseBackoffMs ?? parseInt(process.env.OUTBOX_BASE_BACKOFF_MS ?? '250', 10),
+      maxBackoffMs:
+        options.outboxMaxBackoffMs ?? parseInt(process.env.OUTBOX_MAX_BACKOFF_MS ?? '15000', 10),
+      logger: server.logger,
+      onDeadLetter: publisher.publishDeadLetter
+        ? async (record, reason) => {
+            await publisher.publishDeadLetter!({
+              dlqId: crypto.randomUUID(),
+              originalTopic: record.topic,
+              deadLetterTopic: toDeadLetterTopic(record.topic),
+              failedAt: new Date().toISOString(),
+              reason,
+              attempts: record.attempts,
+              sourceService: 'identity-service',
+              partitionKey: record.aggregateId,
+              idempotencyKey: record.payload.idempotencyKey,
+              traceparent: record.payload.traceparent,
+              rawValue: JSON.stringify(record.payload),
+              envelope: record.payload,
+            });
+          }
+        : undefined,
+    });
+    if (options.autoStartRelay !== false) {
+      outboxRelay.start();
+    }
+  }
+
+  const startWorkers = () => {
+    outboxRelay?.start();
+  };
+
+  const stopWorkers = () => {
+    outboxRelay?.stop();
+  };
+
+  return { ...server, useCases, outbox, outboxRelay, startWorkers, stopWorkers };
 }

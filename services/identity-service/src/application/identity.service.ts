@@ -2,21 +2,28 @@ import crypto from 'node:crypto';
 import {
   buildOtpAuthUri,
   ConflictError,
+  ForbiddenError,
   generateRecoveryCodes,
   generateTotpSecret,
   KAFKA_TOPICS,
+  MemoryLoginLockoutStore,
+  MfaRequiredError,
   NotFoundError,
   RateLimitError,
   UnauthorizedError,
   ValidationError,
   verifyTotpCode,
   type DuressDetectedPayload,
+  type LoginLockoutStore,
+  type OutboxFlushResult,
   type OutboxStore,
 } from '@saferoam/contracts';
 import {
   assertStrongPassword,
   derivePasswordHash,
   hashOpaqueToken,
+  MfaSecretCipher,
+  resolveMfaEncryptionKey,
   signSessionToken,
   timingSafePasswordMatch,
   verifySignedSessionToken,
@@ -26,39 +33,39 @@ import {
   type TrustedContact,
 } from '../domain/models.js';
 
-interface FailureTrackerEntry {
-  failures: number[];
-  lockedUntilMs: number;
-}
-
 const MAX_FAILED_LOGIN_PER_ACCOUNT = 5;
 const MAX_FAILED_LOGIN_PER_IP = 20;
 const FAILED_LOGIN_WINDOW_MS = 15 * 60_000;
 const ACCOUNT_LOCKOUT_MS = 15 * 60_000;
 
+export interface IdentityServiceHooks {
+  readonly now?: () => number;
+  readonly flushOutbox?: () => Promise<OutboxFlushResult & { readonly lastError?: string }>;
+  readonly lockoutStore?: LoginLockoutStore;
+}
+
 export class IdentityApplicationService {
-  private readonly loginFailures = new Map<string, FailureTrackerEntry>();
+  private readonly lockoutStore: LoginLockoutStore;
+  private readonly now: () => number;
 
   constructor(
     private readonly repo: IdentityRepository,
     private readonly outbox: OutboxStore,
-    private readonly signingSecret: string
-  ) {}
+    private readonly signingSecret: string,
+    private readonly mfaCipher: MfaSecretCipher = new MfaSecretCipher(resolveMfaEncryptionKey()),
+    private readonly hooks: IdentityServiceHooks = {}
+  ) {
+    this.now = hooks.now ?? (() => Date.now());
+    this.lockoutStore = hooks.lockoutStore ?? new MemoryLoginLockoutStore(this.now);
+  }
 
-  private checkLoginLockout(key: string): void {
-    const now = Date.now();
-    const entry = this.loginFailures.get(key);
-    if (!entry) return;
-    if (entry.lockedUntilMs > now) {
-      const retryAfterSec = Math.max(1, Math.ceil((entry.lockedUntilMs - now) / 1000));
+  private async checkLoginLockout(key: string): Promise<void> {
+    const status = await this.lockoutStore.check(key);
+    if (status.locked) {
       throw new RateLimitError(
         'Too many failed login attempts. Account temporarily locked for security.',
-        retryAfterSec
+        Math.max(1, status.retryAfterSec)
       );
-    }
-    entry.failures = entry.failures.filter((ts) => now - ts < FAILED_LOGIN_WINDOW_MS);
-    if (entry.failures.length === 0) {
-      this.loginFailures.delete(key);
     }
   }
 
@@ -70,16 +77,13 @@ export class IdentityApplicationService {
     traceparent: string | undefined,
     reason: string
   ): Promise<void> {
-    const now = Date.now();
-    const entry = this.loginFailures.get(key) ?? { failures: [], lockedUntilMs: 0 };
-    entry.failures = entry.failures.filter((ts) => now - ts < FAILED_LOGIN_WINDOW_MS);
-    entry.failures.push(now);
-    let locked = false;
-    if (entry.failures.length >= maxAttempts) {
-      entry.lockedUntilMs = now + ACCOUNT_LOCKOUT_MS;
-      locked = true;
-    }
-    this.loginFailures.set(key, entry);
+    const now = this.now();
+    const result = await this.lockoutStore.recordFailure(
+      key,
+      maxAttempts,
+      FAILED_LOGIN_WINDOW_MS,
+      ACCOUNT_LOCKOUT_MS
+    );
 
     const ipHash = remoteAddress
       ? crypto.createHash('sha256').update(remoteAddress).digest('hex')
@@ -88,27 +92,27 @@ export class IdentityApplicationService {
     await this.outbox.enqueue(
       'identity-service',
       KAFKA_TOPICS.AUDIT_EVENTS,
-      locked ? 'security.account_locked' : 'security.login_failed',
+      result.locked ? 'security.account_locked' : 'security.login_failed',
       'auth',
       crypto.createHash('sha256').update(email || 'unknown').digest('hex').slice(0, 16),
       {
         actorId: null,
         actorRole: 'anonymous',
-        action: locked ? 'auth.account_locked' : 'auth.login_failed',
+        action: result.locked ? 'auth.account_locked' : 'auth.login_failed',
         resourceType: 'session',
         resourceId: null,
         outcome: 'failure',
         ipHash,
         reason,
-        attemptCount: entry.failures.length,
+        attemptCount: result.attemptCount,
       },
       `auth-fail:${key}:${now}`,
       traceparent
     );
   }
 
-  private clearLoginFailures(key: string): void {
-    this.loginFailures.delete(key);
+  private async clearLoginFailures(key: string): Promise<void> {
+    await this.lockoutStore.clear(key);
   }
 
   public async register(input: {
@@ -193,6 +197,8 @@ export class IdentityApplicationService {
       role: 'user' | 'admin';
       hasDuressPassword: boolean;
       mfaEnabled: boolean;
+      mfaEnrollmentRequired: boolean;
+      mfaRecoveryCodesRemaining: number;
     };
   }> {
     const email = String(input.email ?? '').trim().toLowerCase();
@@ -200,8 +206,8 @@ export class IdentityApplicationService {
     const emailKey = `email:${email}`;
     const ipKey = input.remoteAddress ? `ip:${input.remoteAddress}` : null;
 
-    this.checkLoginLockout(emailKey);
-    if (ipKey) this.checkLoginLockout(ipKey);
+    await this.checkLoginLockout(emailKey);
+    if (ipKey) await this.checkLoginLockout(ipKey);
 
     const user = await this.repo.findUserByEmail(email);
     if (!user) {
@@ -257,16 +263,21 @@ export class IdentityApplicationService {
 
     // Enforce RFC 6238 TOTP MFA on standard logins when enrolled.
     // Covert duress logins bypass MFA prompt intentionally so a coerced user triggers silent SOS without alerting the coercer.
+    let mfaVerified = false;
     if (!isDuress && user.mfaEnabled && user.mfaSecret) {
       const providedTotp = String(input.totpCode ?? '').trim();
       const providedRecovery = String(input.recoveryCode ?? '').trim().toUpperCase();
       if (!providedTotp && !providedRecovery) {
-        throw new UnauthorizedError('Multi-factor authentication code required.');
+        throw new MfaRequiredError('Multi-factor authentication code required.', 401, {
+          mfaRequired: true,
+        });
       }
 
-      let mfaVerified = false;
-      if (providedTotp && verifyTotpCode(user.mfaSecret, providedTotp)) {
-        mfaVerified = true;
+      if (providedTotp) {
+        const plaintextSecret = this.mfaCipher.decrypt(user.mfaSecret, user.id);
+        if (verifyTotpCode(plaintextSecret, providedTotp)) {
+          mfaVerified = true;
+        }
       } else if (providedRecovery) {
         const recoveryHash = hashOpaqueToken(providedRecovery);
         const hashes = user.mfaRecoveryCodeHashes ?? [];
@@ -279,6 +290,7 @@ export class IdentityApplicationService {
             mfaSecret: user.mfaSecret,
             mfaRecoveryCodeHashes: remaining,
           });
+          user.mfaRecoveryCodeHashes = remaining;
         }
       }
 
@@ -295,8 +307,8 @@ export class IdentityApplicationService {
       }
     }
 
-    this.clearLoginFailures(emailKey);
-    if (ipKey) this.clearLoginFailures(ipKey);
+    await this.clearLoginFailures(emailKey);
+    if (ipKey) await this.clearLoginFailures(ipKey);
 
     const role: 'user' | 'admin' = user.role === 'admin' ? 'admin' : 'user';
     const token = signSessionToken(
@@ -307,6 +319,7 @@ export class IdentityApplicationService {
         role,
         isAdmin: role === 'admin',
         isDuress,
+        mfaVerified,
         jti: crypto.randomUUID(),
       },
       this.signingSecret,
@@ -314,11 +327,12 @@ export class IdentityApplicationService {
     );
 
     if (isDuress) {
-      const minuteBucket = Math.floor(Date.now() / 60_000);
+      const nowMs = this.hooks.now ? this.hooks.now() : Date.now();
+      const minuteBucket = Math.floor(nowMs / 60_000);
       const payload: DuressDetectedPayload = {
         userId: user.id,
         userName: user.name,
-        detectedAt: new Date().toISOString(),
+        detectedAt: new Date(nowMs).toISOString(),
         ipHash: input.remoteAddress
           ? crypto.createHash('sha256').update(input.remoteAddress).digest('hex')
           : null,
@@ -334,6 +348,10 @@ export class IdentityApplicationService {
         `duress:${user.id}:${minuteBucket}`,
         input.traceparent
       );
+      if (this.hooks.flushOutbox) {
+        // Best-effort immediate dispatch; never fail or alter the covert login response
+        await this.hooks.flushOutbox().catch(() => undefined);
+      }
     }
 
     return {
@@ -347,6 +365,8 @@ export class IdentityApplicationService {
         role,
         hasDuressPassword: Boolean(user.duressHash),
         mfaEnabled: Boolean(user.mfaEnabled),
+        mfaEnrollmentRequired: role === 'admin' && !user.mfaEnabled,
+        mfaRecoveryCodesRemaining: user.mfaRecoveryCodeHashes?.length ?? 0,
       },
     };
   }
@@ -376,6 +396,7 @@ export class IdentityApplicationService {
         role,
         isAdmin: role === 'admin',
         isDuress: claims.isDuress,
+        mfaVerified: Boolean(claims.mfaVerified) && Boolean(user.mfaEnabled) && !claims.isDuress,
         jti: crypto.randomUUID(),
       },
       this.signingSecret,
@@ -392,13 +413,19 @@ export class IdentityApplicationService {
   }> {
     const user = await this.repo.findUserById(userId);
     if (!user) throw new NotFoundError('User not found.');
+    if (user.mfaEnabled) {
+      throw new ConflictError(
+        'Disable multi-factor authentication with re-authentication before enrolling a new authenticator.'
+      );
+    }
     const secret = generateTotpSecret();
+    const encryptedSecret = this.mfaCipher.encrypt(secret, userId);
     const recoveryCodes = generateRecoveryCodes(8);
     const recoveryHashes = recoveryCodes.map((code) => hashOpaqueToken(code));
 
     await this.repo.updateMfaConfig(userId, {
       mfaEnabled: false,
-      mfaSecret: secret,
+      mfaSecret: encryptedSecret,
       mfaRecoveryCodeHashes: recoveryHashes,
     });
 
@@ -409,42 +436,130 @@ export class IdentityApplicationService {
     };
   }
 
-  public async confirmMfa(userId: string, totpCode: string): Promise<{ mfaEnabled: true }> {
+  public async confirmMfa(
+    userId: string,
+    totpCode: string,
+    currentToken?: string | null
+  ): Promise<{
+    mfaEnabled: true;
+    mfaRecoveryCodesRemaining: number;
+    token: string;
+    expiresIn: number;
+  }> {
     const user = await this.repo.findUserById(userId);
     if (!user) throw new NotFoundError('User not found.');
     if (!user.mfaSecret) {
       throw new ValidationError('MFA enrollment has not been initiated.');
     }
-    if (!verifyTotpCode(user.mfaSecret, totpCode)) {
+    const plaintextSecret = this.mfaCipher.decrypt(user.mfaSecret, user.id);
+    if (!verifyTotpCode(plaintextSecret, totpCode)) {
       throw new ValidationError('Invalid authenticator verification code.');
     }
+    const recoveryHashes = user.mfaRecoveryCodeHashes ?? [];
     await this.repo.updateMfaConfig(userId, {
       mfaEnabled: true,
       mfaSecret: user.mfaSecret,
-      mfaRecoveryCodeHashes: user.mfaRecoveryCodeHashes ?? [],
+      mfaRecoveryCodeHashes: recoveryHashes,
     });
-    return { mfaEnabled: true };
+
+    let isDuress = false;
+    if (currentToken) {
+      const existingClaims = verifySignedSessionToken(currentToken, this.signingSecret);
+      if (existingClaims && existingClaims.sub === user.id) {
+        isDuress = Boolean(existingClaims.isDuress);
+        await this.repo.revokeSession(existingClaims.jti, new Date(existingClaims.exp * 1000).toISOString());
+      }
+    }
+
+    const role: 'user' | 'admin' = user.role === 'admin' ? 'admin' : 'user';
+    const token = signSessionToken(
+      {
+        sub: user.id,
+        email: user.email,
+        name: user.name,
+        role,
+        isAdmin: role === 'admin',
+        isDuress,
+        mfaVerified: !isDuress,
+        jti: crypto.randomUUID(),
+      },
+      this.signingSecret,
+      900
+    );
+
+    return {
+      mfaEnabled: true,
+      mfaRecoveryCodesRemaining: recoveryHashes.length,
+      token,
+      expiresIn: 900,
+    };
   }
 
   public async disableMfa(
     userId: string,
     currentPassword: string,
-    totpCode: string
-  ): Promise<{ mfaEnabled: false }> {
+    proof: { totpCode?: string; recoveryCode?: string } | string,
+    currentToken?: string | null
+  ): Promise<{ mfaEnabled: false; token: string; expiresIn: number }> {
     const user = await this.repo.findUserById(userId);
     if (!user) throw new NotFoundError('User not found.');
+    if ((user.role ?? 'user') === 'admin') {
+      throw new ForbiddenError('Administrators must keep multi-factor authentication enabled.');
+    }
     if (!timingSafePasswordMatch(currentPassword, user.salt, user.passwordHash)) {
       throw new UnauthorizedError('Current password is incorrect.');
     }
-    if (user.mfaEnabled && user.mfaSecret && !verifyTotpCode(user.mfaSecret, totpCode)) {
-      throw new ValidationError('Invalid authenticator verification code.');
+    const totpCode = typeof proof === 'string' ? proof : String(proof.totpCode ?? '').trim();
+    const recoveryCode =
+      typeof proof === 'string' ? '' : String(proof.recoveryCode ?? '').trim().toUpperCase();
+
+    if (user.mfaEnabled && user.mfaSecret) {
+      let verified = false;
+      if (totpCode) {
+        const plaintextSecret = this.mfaCipher.decrypt(user.mfaSecret, user.id);
+        verified = verifyTotpCode(plaintextSecret, totpCode);
+      } else if (recoveryCode) {
+        const recoveryHash = hashOpaqueToken(recoveryCode);
+        verified = (user.mfaRecoveryCodeHashes ?? []).includes(recoveryHash);
+      }
+      if (!verified) {
+        throw new ValidationError(
+          recoveryCode
+            ? 'Invalid recovery code.'
+            : 'Invalid authenticator verification code.'
+        );
+      }
     }
     await this.repo.updateMfaConfig(userId, {
       mfaEnabled: false,
       mfaSecret: null,
       mfaRecoveryCodeHashes: [],
     });
-    return { mfaEnabled: false };
+
+    if (currentToken) {
+      const existingClaims = verifySignedSessionToken(currentToken, this.signingSecret);
+      if (existingClaims && existingClaims.sub === user.id) {
+        await this.repo.revokeSession(existingClaims.jti, new Date(existingClaims.exp * 1000).toISOString());
+      }
+    }
+
+    const role: 'user' | 'admin' = user.role === 'admin' ? 'admin' : 'user';
+    const token = signSessionToken(
+      {
+        sub: user.id,
+        email: user.email,
+        name: user.name,
+        role,
+        isAdmin: role === 'admin',
+        isDuress: false,
+        mfaVerified: false,
+        jti: crypto.randomUUID(),
+      },
+      this.signingSecret,
+      900
+    );
+
+    return { mfaEnabled: false, token, expiresIn: 900 };
   }
 
   public async verifyAccessToken(token: string): Promise<SessionClaims | null> {
@@ -465,14 +580,17 @@ export class IdentityApplicationService {
   public async getProfile(userId: string) {
     const user = await this.repo.findUserById(userId);
     if (!user) throw new NotFoundError('User not found.');
+    const role: 'user' | 'admin' = user.role === 'admin' ? 'admin' : 'user';
     return {
       id: user.id,
       name: user.name,
       email: user.email,
       phone: user.phone,
-      role: user.role ?? 'user',
+      role,
       hasDuressPassword: Boolean(user.duressHash),
       mfaEnabled: Boolean(user.mfaEnabled),
+      mfaEnrollmentRequired: role === 'admin' && !user.mfaEnabled,
+      mfaRecoveryCodesRemaining: user.mfaRecoveryCodeHashes?.length ?? 0,
     };
   }
 
@@ -573,6 +691,38 @@ export class IdentityApplicationService {
 
   public async listContacts(userId: string): Promise<TrustedContact[]> {
     return this.repo.listActiveContacts(userId);
+  }
+
+  public async getNotificationTargets(userId: string): Promise<{
+    userId: string;
+    userName: string;
+    userEmail: string | null;
+    userPhone: string | null;
+    fcmToken: string | null;
+    contacts: Array<TrustedContact & { fcmToken: string | null }>;
+  }> {
+    const user = await this.repo.findUserById(userId);
+    const contacts = await this.repo.listActiveContacts(userId);
+    const enriched = await Promise.all(
+      contacts.map(async (contact) => {
+        let fcmToken: string | null = null;
+        if (contact.contactEmail) {
+          const matchedUser = await this.repo.findUserByEmail(contact.contactEmail.toLowerCase());
+          if (matchedUser?.fcmToken) {
+            fcmToken = matchedUser.fcmToken;
+          }
+        }
+        return { ...contact, fcmToken };
+      })
+    );
+    return {
+      userId,
+      userName: user?.name ?? 'SafeRoam user',
+      userEmail: user?.email ?? null,
+      userPhone: user?.phone ?? null,
+      fcmToken: user?.fcmToken ?? null,
+      contacts: enriched,
+    };
   }
 
   public async createContact(

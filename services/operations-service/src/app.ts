@@ -1,6 +1,14 @@
 import {
+  auditLogsQuerySchema,
   createMicroserviceServer,
+  createWebhookBodySchema,
   ForbiddenError,
+  MfaRequiredError,
+  parseQueryWithSchema,
+  parseWithSchema,
+  recordAuditBodySchema,
+  setFeatureFlagBodySchema,
+  toggleWebhookBodySchema,
   type AuditEventPayload,
   type SqlExecutor,
 } from '@saferoam/contracts';
@@ -35,15 +43,22 @@ export function createOperationsApp(options: OperationsAppOptions = {}) {
     async (ctx) => {
       // Internal audit ingestion from peer domain services
       if (ctx.method === 'POST' && ctx.pathname === '/internal/v1/audit') {
-        const payload = await ctx.readJson<AuditEventPayload>();
-        const data = await useCases.recordAudit(payload);
+        const payload = parseWithSchema(recordAuditBodySchema, await ctx.readJson(), 'audit event');
+        const data = await useCases.recordAudit(payload as AuditEventPayload);
         ctx.sendJson(201, { success: true, data });
         return true;
       }
 
-      // Admin RBAC enforcement
+      // Admin RBAC & mandatory MFA enforcement
       if (!ctx.isAdmin) {
         throw new ForbiddenError('Administrator privileges required.');
+      }
+      if (!ctx.mfaVerified || ctx.isDuress) {
+        throw new MfaRequiredError(
+          'Multi-factor authentication is required for administrator access.',
+          403,
+          { mfaRequired: true }
+        );
       }
 
       if (ctx.method === 'GET' && ctx.pathname === '/admin/dashboard') {
@@ -52,8 +67,9 @@ export function createOperationsApp(options: OperationsAppOptions = {}) {
       }
 
       if (ctx.method === 'GET' && ctx.pathname === '/admin/audit-logs') {
-        const limit = Number(ctx.query.get('limit') ?? 100);
-        ctx.sendJson(200, { success: true, data: await useCases.listAuditLogs(limit) });
+        const query = parseQueryWithSchema(auditLogsQuerySchema, ctx.query, 'audit logs query');
+        const page = await useCases.listAuditLogs(query.limit, query.cursor);
+        ctx.sendJson(200, { success: true, data: page.items, meta: page.meta });
         return true;
       }
 
@@ -64,10 +80,10 @@ export function createOperationsApp(options: OperationsAppOptions = {}) {
 
       const flagMatch = ctx.pathname.match(/^\/admin\/feature-flags\/([^/]+)$/);
       if (ctx.method === 'PATCH' && flagMatch) {
-        const body = await ctx.readJson<{ enabled?: boolean; description?: string }>();
+        const body = parseWithSchema(setFeatureFlagBodySchema, await ctx.readJson(), 'feature flag update');
         const flag = await useCases.setFeatureFlag(
           decodeURIComponent(flagMatch[1]!),
-          Boolean(body.enabled),
+          body.enabled,
           body.description
         );
         ctx.sendJson(200, { success: true, data: flag });
@@ -80,7 +96,7 @@ export function createOperationsApp(options: OperationsAppOptions = {}) {
       }
 
       if (ctx.method === 'POST' && ctx.pathname === '/admin/webhooks') {
-        const body = await ctx.readJson<{ name?: string; targetUrl?: string; events?: string[] }>();
+        const body = parseWithSchema(createWebhookBodySchema, await ctx.readJson(), 'webhook creation');
         const created = await useCases.createWebhook(body);
         ctx.sendJson(201, { success: true, data: created });
         return true;
@@ -90,8 +106,8 @@ export function createOperationsApp(options: OperationsAppOptions = {}) {
       if (webhookMatch) {
         const webhookId = decodeURIComponent(webhookMatch[1]!);
         if (ctx.method === 'PATCH') {
-          const body = await ctx.readJson<{ enabled?: boolean }>();
-          const updated = await useCases.toggleWebhook(webhookId, Boolean(body.enabled));
+          const body = parseWithSchema(toggleWebhookBodySchema, await ctx.readJson(), 'webhook update');
+          const updated = await useCases.toggleWebhook(webhookId, body.enabled);
           ctx.sendJson(200, { success: true, data: updated });
           return true;
         }

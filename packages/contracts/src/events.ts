@@ -4,6 +4,7 @@ export const KAFKA_TOPICS = {
   ANOMALY_CREATED: 'anomaly.created',
   ANOMALY_STATUS_CHANGED: 'anomaly.status_changed',
   IDENTITY_DURESS_DETECTED: 'identity.duress_detected',
+  CHECKIN_REMINDER: 'checkin.reminder',
   CHECKIN_MISSED: 'checkin.missed',
   ALERT_ESCALATED: 'alert.escalated',
   COMMUNITY_ZONE_FLAGGED: 'community.zone_flagged',
@@ -11,6 +12,10 @@ export const KAFKA_TOPICS = {
 } as const;
 
 export type KafkaTopic = (typeof KAFKA_TOPICS)[keyof typeof KAFKA_TOPICS];
+
+export function toDeadLetterTopic(topic: KafkaTopic | string): string {
+  return topic.endsWith('.dlq') ? topic : `${topic}.dlq`;
+}
 
 export interface EventEnvelope<TPayload = unknown> {
   readonly eventId: string;
@@ -24,6 +29,22 @@ export interface EventEnvelope<TPayload = unknown> {
   readonly payload: TPayload;
 }
 
+export interface DeadLetterEnvelope<TPayload = unknown> {
+  readonly dlqId: string;
+  readonly originalTopic: string;
+  readonly deadLetterTopic: string;
+  readonly failedAt: string;
+  readonly reason: string;
+  readonly attempts: number;
+  readonly sourceService: string;
+  readonly consumerGroup?: string;
+  readonly partitionKey: string;
+  readonly idempotencyKey?: string;
+  readonly traceparent?: string;
+  readonly rawValue: string;
+  readonly envelope?: EventEnvelope<TPayload> | null;
+}
+
 export interface OutboxRecord<TPayload = unknown> {
   id: string;
   aggregateType: string;
@@ -35,6 +56,9 @@ export interface OutboxRecord<TPayload = unknown> {
   attempts: number;
   createdAt: string;
   publishedAt: string | null;
+  nextAttemptAt?: string | null;
+  lastError?: string | null;
+  deadLetteredAt?: string | null;
 }
 
 export interface LocationSignalPayload {
@@ -80,8 +104,17 @@ export interface DuressDetectedPayload {
   covert: true;
 }
 
+export interface CheckinReminderPayload {
+  checkinId: string;
+  userId: string;
+  deadline: string;
+  reminderAt: string;
+  message: string | null;
+}
+
 export interface CheckinMissedPayload {
   checkinId: string;
+  alertId?: string;
   userId: string;
   deadline: string;
   message: string | null;

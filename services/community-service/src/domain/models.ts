@@ -13,8 +13,14 @@ export interface PublicZoneProjection {
   createdAt: string;
 }
 
+export interface ListZonesOptions {
+  readonly limit?: number;
+  readonly cursor?: string | null;
+  readonly status?: ZoneVerificationStatus;
+}
+
 export interface CommunityRepository {
-  listZones(): Promise<PublicZoneProjection[]>;
+  listZones(options?: ListZonesOptions): Promise<PublicZoneProjection[]>;
   findZoneById(zoneId: string): Promise<PublicZoneProjection | null>;
   createZone(zone: PublicZoneProjection, reporterUserId: string): Promise<PublicZoneProjection>;
   recordVote(zoneId: string, voterUserId: string): Promise<{ zone: PublicZoneProjection; alreadyVoted: boolean } | null>;

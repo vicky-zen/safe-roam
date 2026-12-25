@@ -1,9 +1,11 @@
 export type ErrorCode =
   | 'VALIDATION_ERROR'
   | 'UNAUTHORIZED'
+  | 'MFA_REQUIRED'
   | 'FORBIDDEN'
   | 'NOT_FOUND'
   | 'CONFLICT'
+  | 'GONE'
   | 'RATE_LIMITED'
   | 'PAYLOAD_TOO_LARGE'
   | 'CIRCUIT_OPEN'
@@ -46,6 +48,16 @@ export class UnauthorizedError extends DomainError {
   }
 }
 
+export class MfaRequiredError extends DomainError {
+  constructor(
+    message = 'Multi-factor authentication code required.',
+    statusCode: 401 | 403 = 401,
+    details: Record<string, unknown> = { mfaRequired: true }
+  ) {
+    super(message, statusCode, 'MFA_REQUIRED', details);
+  }
+}
+
 export class ForbiddenError extends DomainError {
   constructor(message = 'You do not have permission to perform this action.') {
     super(message, 403, 'FORBIDDEN');
@@ -61,6 +73,12 @@ export class NotFoundError extends DomainError {
 export class ConflictError extends DomainError {
   constructor(message: string, details?: Record<string, unknown>) {
     super(message, 409, 'CONFLICT', details);
+  }
+}
+
+export class GoneError extends DomainError {
+  constructor(message = 'Requested resource is no longer available.', details?: Record<string, unknown>) {
+    super(message, 410, 'GONE', details);
   }
 }
 

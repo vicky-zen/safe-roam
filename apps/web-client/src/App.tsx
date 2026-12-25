@@ -47,7 +47,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { api, ApiError, login, logout } from './lib/api';
+import { api, apiPage, ApiError, login, logout } from './lib/api';
 import { queuePing, queuedPings, removePing } from './lib/pingQueue';
 import type { LiveLocation } from './lib/tracking';
 import { encryptWithPqc } from './lib/quantumCrypto';
@@ -69,11 +69,22 @@ import { PWAInstallButton } from './components/pwa/PWAInstallButton';
 import { PWABanners } from './components/pwa/PWABanners';
 import { ThemeToggle } from './components/ui/ThemeToggle';
 import { PasswordStrength } from './components/ui/PasswordStrength';
+import { MfaSettingsCard } from './components/MfaSettingsCard';
 import saferoamLogo from './assets/safe-roam.svg';
 import pwaLoginHero from './assets/images/pwa_login_twilight_1797170292608.jpg';
 
 type View = 'home' | 'journeys' | 'contacts' | 'checkins' | 'zones' | 'alerts' | 'tools' | 'settings';
-type User = { id: string; name: string; email: string; phone?: string; hasDuressPassword?: boolean };
+type User = {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  role?: 'user' | 'admin';
+  hasDuressPassword?: boolean;
+  mfaEnabled?: boolean;
+  mfaEnrollmentRequired?: boolean;
+  mfaRecoveryCodesRemaining?: number;
+};
 type Session = {
   id?: string;
   sessionId: string;
@@ -91,6 +102,30 @@ type Contact = {
   contactEmail: string | null;
   priorityLevel: number;
 };
+type AlertDelivery = {
+  id: string;
+  contactName: string;
+  channel: 'sms' | 'email' | 'push';
+  destination: string;
+  provider: string;
+  status: 'queued' | 'retrying' | 'sent' | 'delivered' | 'failed' | 'bounced';
+  attempts: number;
+  maxAttempts: number;
+  providerMessageId: string | null;
+  failureReason: string | null;
+  fallbackFromDeliveryId: string | null;
+  sentAt: string | null;
+  deliveredAt: string | null;
+};
+type DeliverySummary = {
+  totalDeliveries: number;
+  totalContacts: number;
+  deliveredContacts: number;
+  sentContacts: number;
+  pendingContacts: number;
+  failedContacts: number;
+  overallStatus: 'not_dispatched' | 'retrying' | 'sent' | 'delivered' | 'partially_delivered' | 'failed';
+};
 type Alert = {
   id: string;
   alertType: string;
@@ -101,12 +136,19 @@ type Alert = {
   lastLat?: string | null;
   lastLng?: string | null;
   responseToken?: string;
+  deliveries?: AlertDelivery[];
+  deliverySummary?: DeliverySummary;
 };
 type Evidence = {
   id: string;
   type: string;
   title: string | null;
   content: string | null;
+  mimeType?: string | null;
+  fileSizeBytes?: number | null;
+  sha256Checksum?: string | null;
+  originalFilename?: string | null;
+  hasFile?: boolean;
   cipherMode?: string;
   pqcKeyId?: string | null;
   createdAt: string;
@@ -348,6 +390,59 @@ function useResource<T>(path: string, initial: T) {
   return { data, loading, error, reload };
 }
 
+function useCursorList<T>(basePath: string, limit = 25) {
+  const [data, setData] = useState<T[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState('');
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+
+  const buildUrl = useCallback((cursor?: string | null) => {
+    const sep = basePath.includes('?') ? '&' : '?';
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (cursor) params.set('cursor', cursor);
+    return `${basePath}${sep}${params.toString()}`;
+  }, [basePath, limit]);
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const page = await apiPage<T>(buildUrl());
+      setData(page.data);
+      setNextCursor(page.meta.nextCursor);
+      setHasMore(page.meta.hasMore && Boolean(page.meta.nextCursor));
+    } catch (reason) {
+      setError(message(reason));
+    } finally {
+      setLoading(false);
+    }
+  }, [buildUrl]);
+
+  const loadMore = useCallback(async () => {
+    if (!nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    setError('');
+    try {
+      const page = await apiPage<T>(buildUrl(nextCursor));
+      setData((prev) => [...prev, ...page.data]);
+      setNextCursor(page.meta.nextCursor);
+      setHasMore(page.meta.hasMore && Boolean(page.meta.nextCursor));
+    } catch (reason) {
+      setError(message(reason));
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [buildUrl, loadingMore, nextCursor]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  return { data, loading, loadingMore, error, nextCursor, hasMore, reload, loadMore };
+}
+
 /* ─────────────────────────── AUTH EXPERIENCE ─────────────────────────── */
 function Auth({
   onReady,
@@ -359,7 +454,9 @@ function Auth({
   sessionExpired?: boolean;
 }) {
   const pqc = usePqcSession();
-  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'mfa'>('login');
+  const [mfaMethod, setMfaMethod] = useState<'totp' | 'recovery'>('totp');
+  const [mfaCode, setMfaCode] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -377,7 +474,7 @@ function Auth({
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [fieldErrors, setFieldErrors] = useState<
-    FieldErrors<'name' | 'phone' | 'email' | 'password' | 'resetToken' | 'newPassword' | 'terms' | 'privacy'>
+    FieldErrors<'name' | 'phone' | 'email' | 'password' | 'mfaCode' | 'resetToken' | 'newPassword' | 'terms' | 'privacy'>
   >({});
 
   function handlePasswordKeyEvent(event: React.KeyboardEvent<HTMLInputElement>) {
@@ -410,6 +507,13 @@ function Auth({
     } else if (mode === 'login') {
       const pwdErr = validateLoginPassword(password);
       if (pwdErr) next.password = pwdErr;
+    } else if (mode === 'mfa') {
+      const cleaned = mfaCode.trim();
+      if (mfaMethod === 'totp' && !/^\d{6}$/.test(cleaned.replace(/\s+/g, ''))) {
+        next.mfaCode = 'Enter the 6-digit code from your authenticator app.';
+      } else if (mfaMethod === 'recovery' && cleaned.length < 4) {
+        next.mfaCode = 'Enter one of your unused backup recovery codes.';
+      }
     } else if (mode === 'forgot' && resetStep === 'confirm') {
       if (!resetToken.trim() || resetToken.trim().length < 6) {
         next.resetToken = 'Enter the one-time reset code sent to your email.';
@@ -430,6 +534,19 @@ function Auth({
 
     setBusy(true);
     try {
+      if (mode === 'mfa') {
+        const cleaned = mfaCode.trim();
+        await login(
+          email.trim(),
+          password,
+          mfaMethod === 'totp'
+            ? { totpCode: cleaned.replace(/\s+/g, '') }
+            : { recoveryCode: cleaned.toUpperCase() }
+        );
+        setMfaCode('');
+        onReady();
+        return;
+      }
       if (mode === 'forgot') {
         if (resetStep === 'request') {
           const res = await api<{ message: string; resetTokenPreview?: string }>(
@@ -475,6 +592,17 @@ function Auth({
       await login(email.trim(), password);
       onReady();
     } catch (reason) {
+      if (
+        reason instanceof ApiError &&
+        (reason.code === 'MFA_REQUIRED' || reason.details?.mfaRequired === true)
+      ) {
+        setMode('mfa');
+        setMfaMethod('totp');
+        setMfaCode('');
+        setFieldErrors({});
+        setInfo('Enter the 6-digit code from your authenticator app or use a recovery code.');
+        return;
+      }
       setError(message(reason));
     } finally {
       setBusy(false);
@@ -613,7 +741,7 @@ function Auth({
             )}
 
             {/* Segmented Switcher */}
-            {mode !== 'forgot' && (
+            {mode !== 'forgot' && mode !== 'mfa' && (
               <div className="mb-6 grid grid-cols-2 rounded-xl bg-[#F3F0EC] p-1 dark:bg-[#1C202B]">
                 <button
                   type="button"
@@ -658,6 +786,8 @@ function Auth({
                   ? 'Create your private space'
                   : mode === 'forgot'
                   ? 'Recover your account'
+                  : mode === 'mfa'
+                  ? 'Two-factor verification'
                   : 'Welcome back'}
               </h2>
               <p className="mt-1.5 text-sm text-[#5C6270] dark:text-[#949BA8]">
@@ -665,6 +795,8 @@ function Auth({
                   ? 'Set up your trusted circle and start protected journeys.'
                   : mode === 'forgot'
                   ? 'Enter your email to generate a one-time reset code.'
+                  : mode === 'mfa'
+                  ? `Confirm it’s you for ${email || 'your account'}.`
                   : 'Sign in with your standard or covert duress password.'}
               </p>
             </div>
@@ -705,24 +837,82 @@ function Auth({
                 </>
               )}
 
-              <label className={LABEL_CLASS}>
-                Email address
-                <input
-                  className={inputClass(fieldErrors.email)}
-                  type="email"
-                  autoComplete="email"
-                  aria-invalid={Boolean(fieldErrors.email)}
-                  placeholder="you@example.com"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    clearFieldError('email');
-                  }}
-                />
-                <FieldError message={fieldErrors.email} />
-              </label>
+              {mode !== 'mfa' && (
+                <label className={LABEL_CLASS}>
+                  Email address
+                  <input
+                    className={inputClass(fieldErrors.email)}
+                    type="email"
+                    autoComplete="email"
+                    aria-invalid={Boolean(fieldErrors.email)}
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      clearFieldError('email');
+                    }}
+                  />
+                  <FieldError message={fieldErrors.email} />
+                </label>
+              )}
 
-              {mode !== 'forgot' && (
+              {mode === 'mfa' && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 rounded-xl bg-[#F3F0EC] p-1 dark:bg-[#1C202B]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMfaMethod('totp');
+                        setMfaCode('');
+                        clearFieldError('mfaCode');
+                        setError('');
+                      }}
+                      className={`min-h-[38px] rounded-lg py-1.5 text-xs font-bold transition-all ${
+                        mfaMethod === 'totp'
+                          ? 'bg-white text-[#111318] shadow-xs dark:bg-[#14171F] dark:text-[#F5F3EF]'
+                          : 'text-[#5C6270] hover:text-[#111318] dark:text-[#949BA8] dark:hover:text-[#F5F3EF]'
+                      }`}
+                    >
+                      Authenticator code
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMfaMethod('recovery');
+                        setMfaCode('');
+                        clearFieldError('mfaCode');
+                        setError('');
+                      }}
+                      className={`min-h-[38px] rounded-lg py-1.5 text-xs font-bold transition-all ${
+                        mfaMethod === 'recovery'
+                          ? 'bg-white text-[#111318] shadow-xs dark:bg-[#14171F] dark:text-[#F5F3EF]'
+                          : 'text-[#5C6270] hover:text-[#111318] dark:text-[#949BA8] dark:hover:text-[#F5F3EF]'
+                      }`}
+                    >
+                      Recovery code
+                    </button>
+                  </div>
+                  <label className={LABEL_CLASS}>
+                    {mfaMethod === 'totp' ? '6-digit verification code' : 'Single-use recovery code'}
+                    <input
+                      className={inputClass(fieldErrors.mfaCode, 'font-mono tracking-widest')}
+                      inputMode={mfaMethod === 'totp' ? 'numeric' : 'text'}
+                      autoComplete={mfaMethod === 'totp' ? 'one-time-code' : 'off'}
+                      autoFocus
+                      aria-invalid={Boolean(fieldErrors.mfaCode)}
+                      placeholder={mfaMethod === 'totp' ? '123456' : 'A1B2-C3D4'}
+                      value={mfaCode}
+                      onChange={(e) => {
+                        setMfaCode(e.target.value);
+                        clearFieldError('mfaCode');
+                      }}
+                    />
+                    <FieldError message={fieldErrors.mfaCode} />
+                  </label>
+                </div>
+              )}
+
+              {mode !== 'forgot' && mode !== 'mfa' && (
                 <div className={LABEL_CLASS}>
                   <span className="flex items-center justify-between gap-2">
                     <label htmlFor="auth-password">Password</label>
@@ -898,6 +1088,10 @@ function Auth({
                   <>
                     Create secure account <ArrowRight className="h-4 w-4" />
                   </>
+                ) : mode === 'mfa' ? (
+                  <>
+                    Verify &amp; sign in <ArrowRight className="h-4 w-4" />
+                  </>
                 ) : mode === 'forgot' ? (
                   resetStep === 'request' ? (
                     'Send reset code'
@@ -911,11 +1105,13 @@ function Auth({
                 )}
               </button>
 
-              {mode === 'forgot' && (
+              {(mode === 'forgot' || mode === 'mfa') && (
                 <button
                   type="button"
                   onClick={() => {
                     setMode('login');
+                    setMfaCode('');
+                    setMfaMethod('totp');
                     setError('');
                     setInfo('');
                     setFieldErrors({});
@@ -1153,11 +1349,21 @@ function AuthenticatedApp({ config }: { config: ClientConfig }) {
       return;
     }
     try {
-      await api(`/sessions/${active.sessionId}/sos`, {
+      const result = await api<{
+        alertId?: string;
+        deliveryStatus?: 'dispatched' | 'queued_for_retry';
+        deliveryError?: string;
+      }>(`/sessions/${active.sessionId}/sos`, {
         method: 'POST',
         body: JSON.stringify({ message: `${source === 'shake' ? 'Shake' : 'Manual'} SOS from SafeRoam PWA.` }),
       });
-      setNotice('SOS alert dispatched to your active trusted contacts.');
+      if (result?.deliveryStatus === 'queued_for_retry') {
+        setNotice(
+          'SOS recorded and queued for retry. Trusted contacts have not been notified yet — open Alerts to check delivery.'
+        );
+      } else {
+        setNotice('SOS alert recorded. Open Alerts to confirm whether trusted contacts were notified.');
+      }
       await loadSession();
     } catch (reason) {
       setError(message(reason));
@@ -2005,11 +2211,11 @@ function Home({
 
 /* ─────────────────────────── JOURNEYS VIEW ─────────────────────────── */
 function Journeys() {
-  const resource = useResource<Session[]>('/sessions/history', []);
+  const resource = useCursorList<Session>('/sessions/history', 25);
   if (resource.loading) {
     return <ResourceState kind="loading" title="Loading journeys" detail="Retrieving your private travel log." />;
   }
-  if (resource.error) {
+  if (resource.error && !resource.data.length) {
     return (
       <ResourceState
         kind="error"
@@ -2023,29 +2229,46 @@ function Journeys() {
     return <ResourceState kind="empty" title="No completed journeys yet" detail="Finished trips appear here with encrypted timestamps." />;
   }
   return (
-    <section className="grid gap-4 md:grid-cols-2">
-      {resource.data.map((item) => (
-        <article
-          key={item.id ?? item.sessionId}
-          className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E8E3DC] bg-white p-5 transition-colors hover:border-[#D4CEC6] dark:border-[#252A36] dark:bg-[#14171F] dark:hover:border-[#32394A]"
-        >
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <StatusTag tone="emerald" label={item.status} />
-              <span className="font-mono text-xs text-[#7A818F] dark:text-[#949BA8] tabular">
-                {item.pingCount ?? 0} pings
-              </span>
+    <div className="space-y-4">
+      <section className="grid gap-4 md:grid-cols-2">
+        {resource.data.map((item) => (
+          <article
+            key={item.id ?? item.sessionId}
+            className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E8E3DC] bg-white p-5 transition-colors hover:border-[#D4CEC6] dark:border-[#252A36] dark:bg-[#14171F] dark:hover:border-[#32394A]"
+          >
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <StatusTag tone="emerald" label={item.status} />
+                <span className="font-mono text-xs text-[#7A818F] dark:text-[#949BA8] tabular">
+                  {item.pingCount ?? 0} pings
+                </span>
+              </div>
+              <h3 className="text-base font-bold text-[#111318] dark:text-[#F5F3EF]">
+                {item.destAddress ?? 'Private monitored trip'}
+              </h3>
             </div>
-            <h3 className="text-base font-bold text-[#111318] dark:text-[#F5F3EF]">
-              {item.destAddress ?? 'Private monitored trip'}
-            </h3>
-          </div>
-          <p className="font-mono text-xs text-[#5C6270] dark:text-[#949BA8] tabular">
-            {new Date(item.startedAt).toLocaleString()}
-          </p>
-        </article>
-      ))}
-    </section>
+            <p className="font-mono text-xs text-[#5C6270] dark:text-[#949BA8] tabular">
+              {new Date(item.startedAt).toLocaleString()}
+            </p>
+          </article>
+        ))}
+      </section>
+      {resource.error && (
+        <p className="text-center text-xs text-[#D92D4B] dark:text-[#F04462]">{resource.error}</p>
+      )}
+      {resource.hasMore && (
+        <div className="flex justify-center">
+          <button
+            type="button"
+            className={BTN_SECONDARY}
+            disabled={resource.loadingMore}
+            onClick={() => void resource.loadMore()}
+          >
+            {resource.loadingMore ? 'Loading more…' : 'Load more journeys'}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -2576,7 +2799,7 @@ function Checkins({ setNotice }: { setNotice: (value: string) => void }) {
 
 /* ─────────────────────────── COMMUNITY ZONES VIEW ─────────────────────────── */
 function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNotice: (value: string) => void }) {
-  const zones = useResource<Zone[]>('/zones?limit=50', []);
+  const zones = useCursorList<Zone>('/zones', 50);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState(config.zoneCategories[0]?.value ?? 'poor_lighting');
@@ -2644,41 +2867,58 @@ function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNotice: (
       <section className="space-y-3.5 lg:col-span-7">
         {zones.loading ? (
           <ResourceState kind="loading" title="Loading community notices" detail="Fetching peer-verified safety reports." />
-        ) : zones.error ? (
+        ) : zones.error && !zones.data.length ? (
           <ResourceState kind="error" title="Community feed unavailable" detail={zones.error} onRetry={() => void zones.reload()} />
         ) : zones.data.length ? (
-          zones.data.map((zone) => {
-            const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${zone.lat},${zone.lng}`)}`;
-            return (
-              <article key={zone.id} className="space-y-3 rounded-2xl border border-[#E8E3DC] bg-white p-5 dark:border-[#252A36] dark:bg-[#14171F]">
-                <div className="flex items-center justify-between gap-2">
-                  <StatusTag
-                    tone={zone.verificationStatus === 'verified' ? 'emerald' : 'amber'}
-                    label={zone.verificationStatus}
-                  />
-                  <span className="font-mono text-[11px] text-[#7A818F] dark:text-[#949BA8] tabular">
-                    {zone.radiusMeters}m radius
-                  </span>
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-[#111318] dark:text-[#F5F3EF]">
-                    {zone.title || zone.category.replace(/_/g, ' ')}
-                  </h3>
-                  <p className="mt-1 text-sm leading-relaxed text-[#5C6270] dark:text-[#949BA8]">
-                    {zone.description || 'Community safety observation'}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <a href={mapUrl} target="_blank" rel="noreferrer" className={BTN_SECONDARY}>
-                    <ExternalLink className="h-3.5 w-3.5" /> View on map
-                  </a>
-                  <button type="button" className={BTN_SECONDARY} onClick={() => void vote(zone.id)}>
-                    <ThumbsUp className="h-3.5 w-3.5" /> Helpful ({zone.voteCount})
-                  </button>
-                </div>
-              </article>
-            );
-          })
+          <>
+            {zones.data.map((zone) => {
+              const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${zone.lat},${zone.lng}`)}`;
+              return (
+                <article key={zone.id} className="space-y-3 rounded-2xl border border-[#E8E3DC] bg-white p-5 dark:border-[#252A36] dark:bg-[#14171F]">
+                  <div className="flex items-center justify-between gap-2">
+                    <StatusTag
+                      tone={zone.verificationStatus === 'verified' ? 'emerald' : 'amber'}
+                      label={zone.verificationStatus}
+                    />
+                    <span className="font-mono text-[11px] text-[#7A818F] dark:text-[#949BA8] tabular">
+                      {zone.radiusMeters}m radius
+                    </span>
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-[#111318] dark:text-[#F5F3EF]">
+                      {zone.title || zone.category.replace(/_/g, ' ')}
+                    </h3>
+                    <p className="mt-1 text-sm leading-relaxed text-[#5C6270] dark:text-[#949BA8]">
+                      {zone.description || 'Community safety observation'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <a href={mapUrl} target="_blank" rel="noreferrer" className={BTN_SECONDARY}>
+                      <ExternalLink className="h-3.5 w-3.5" /> View on map
+                    </a>
+                    <button type="button" className={BTN_SECONDARY} onClick={() => void vote(zone.id)}>
+                      <ThumbsUp className="h-3.5 w-3.5" /> Helpful ({zone.voteCount})
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+            {zones.error && (
+              <p className="text-center text-xs text-[#D92D4B] dark:text-[#F04462]">{zones.error}</p>
+            )}
+            {zones.hasMore && (
+              <div className="flex justify-center pt-1">
+                <button
+                  type="button"
+                  className={BTN_SECONDARY}
+                  disabled={zones.loadingMore}
+                  onClick={() => void zones.loadMore()}
+                >
+                  {zones.loadingMore ? 'Loading more…' : 'Load more notices'}
+                </button>
+              </div>
+            )}
+          </>
         ) : (
           <ResourceState kind="empty" title="No community notices" detail="Be the first to share a helpful safety observation." />
         )}
@@ -2755,7 +2995,7 @@ function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNotice: (
 
 /* ─────────────────────────── ALERTS VIEW ─────────────────────────── */
 function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
-  const resource = useResource<Alert[]>('/alerts', []);
+  const resource = useCursorList<Alert>('/alerts', 25);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -2801,17 +3041,57 @@ function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
   if (resource.loading) {
     return <ResourceState kind="loading" title="Loading alerts" detail="Retrieving your safety activity." />;
   }
-  if (resource.error) {
+  if (resource.error && !resource.data.length) {
     return <ResourceState kind="error" title="Alerts unavailable" detail={resource.error} onRetry={() => void resource.reload()} />;
   }
   if (!resource.data.length) {
     return <ResourceState kind="empty" title="All clear" detail="No safety alerts or escalations have been recorded." />;
   }
 
+  function describeDeliveryBadge(alert: Alert): {
+    label: string;
+    tone: 'emerald' | 'amber' | 'crimson' | 'neutral';
+  } {
+    const summary = alert.deliverySummary;
+    if (!summary || summary.overallStatus === 'not_dispatched' || summary.totalContacts === 0) {
+      return { label: 'Contacts not yet notified', tone: 'neutral' };
+    }
+    switch (summary.overallStatus) {
+      case 'delivered':
+        return {
+          label: `Contacts notified (${summary.deliveredContacts}/${summary.totalContacts} delivered)`,
+          tone: 'emerald',
+        };
+      case 'sent':
+        return {
+          label: `Delivery sent (${summary.sentContacts + summary.deliveredContacts}/${summary.totalContacts} awaiting receipt)`,
+          tone: 'amber',
+        };
+      case 'partially_delivered':
+        return {
+          label: `Partial delivery (${summary.deliveredContacts + summary.sentContacts}/${summary.totalContacts} reached, ${summary.failedContacts} failed)`,
+          tone: 'amber',
+        };
+      case 'retrying':
+        return {
+          label: `Retrying delivery (${summary.pendingContacts}/${summary.totalContacts} pending)`,
+          tone: 'amber',
+        };
+      case 'failed':
+      default:
+        return {
+          label: `Contact delivery failed (0/${summary.totalContacts} notified)`,
+          tone: 'crimson',
+        };
+    }
+  }
+
   return (
     <section className="space-y-3.5">
       {resource.data.map((alert) => {
         const expanded = expandedId === alert.id;
+        const deliveryBadge = describeDeliveryBadge(alert);
+        const deliveries = alert.deliveries ?? [];
         const mapsUrl =
           alert.lastLat && alert.lastLng
             ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${alert.lastLat},${alert.lastLng}`)}`
@@ -2819,7 +3099,7 @@ function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
         return (
           <article key={alert.id} className="rounded-2xl border border-[#E8E3DC] bg-white p-5 dark:border-[#252A36] dark:bg-[#14171F]">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <StatusTag
                   tone={alert.severity === 'critical' || alert.severity === 'high' ? 'crimson' : 'amber'}
                   label={alert.severity}
@@ -2828,6 +3108,7 @@ function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
                   tone={alert.status === 'resolved' ? 'emerald' : 'neutral'}
                   label={alert.status}
                 />
+                <StatusTag tone={deliveryBadge.tone} label={deliveryBadge.label} />
               </div>
               <span className="font-mono text-xs text-[#7A818F] dark:text-[#949BA8] tabular">
                 {alert.isRead ? 'Read' : 'Unread'} · {new Date(alert.createdAt).toLocaleString()}
@@ -2885,6 +3166,44 @@ function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
                     ? `${Number(alert.lastLat).toFixed(5)}, ${Number(alert.lastLng).toFixed(5)}`
                     : 'Not captured'}
                 </p>
+                <div className="space-y-1.5 border-t border-[#E8E3DC] pt-2.5 font-sans dark:border-[#252A36]">
+                  <p className="font-semibold text-[#111318] dark:text-[#F5F3EF]">
+                    Trusted Contact Delivery Status
+                  </p>
+                  {deliveries.length === 0 ? (
+                    <p className="text-[#7A818F] dark:text-[#949BA8]">
+                      No contact delivery attempts recorded yet.
+                    </p>
+                  ) : (
+                    <ul className="space-y-1.5">
+                      {deliveries.map((d) => (
+                        <li
+                          key={d.id}
+                          className="rounded-lg border border-[#E8E3DC] bg-white px-3 py-2 dark:border-[#252A36] dark:bg-[#14171F]"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold text-[#111318] dark:text-[#F5F3EF]">
+                              {d.contactName} · {d.channel.toUpperCase()} ({d.provider})
+                            </span>
+                            <span className="font-mono text-[11px] uppercase">
+                              {d.status} · {d.attempts}/{d.maxAttempts} attempts
+                            </span>
+                          </div>
+                          {d.providerMessageId && (
+                            <p className="mt-0.5 break-all font-mono text-[11px] text-[#7A818F] dark:text-[#949BA8]">
+                              Message ID: {d.providerMessageId}
+                            </p>
+                          )}
+                          {d.failureReason && (
+                            <p className="mt-0.5 text-[11px] text-[#D92D4B] dark:text-[#F04462]">
+                              Failure: {d.failureReason}
+                            </p>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
                 <div className="flex flex-wrap gap-3 pt-1 font-sans">
                   {mapsUrl && (
                     <a href={mapsUrl} target="_blank" rel="noreferrer" className="font-semibold text-[#D92D4B] hover:underline dark:text-[#F04462]">
@@ -2905,6 +3224,21 @@ function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
           </article>
         );
       })}
+      {resource.error && (
+        <p className="text-center text-xs text-[#D92D4B] dark:text-[#F04462]">{resource.error}</p>
+      )}
+      {resource.hasMore && (
+        <div className="flex justify-center pt-1">
+          <button
+            type="button"
+            className={BTN_SECONDARY}
+            disabled={resource.loadingMore}
+            onClick={() => void resource.loadMore()}
+          >
+            {resource.loadingMore ? 'Loading more…' : 'Load more alerts'}
+          </button>
+        </div>
+      )}
     </section>
   );
 }
@@ -2936,7 +3270,7 @@ function Tools({
   const recorderRef = useRef<MediaRecorder | null>(null);
   const recordingStreamRef = useRef<MediaStream | null>(null);
   const recordingLimitRef = useRef<number | null>(null);
-  const evidenceEntries = useResource<Evidence[]>('/evidence', []);
+  const evidenceEntries = useCursorList<Evidence>('/evidence', 25);
 
   async function saveEvidence() {
     const err = validateEvidenceNote(evidence);
@@ -3021,6 +3355,28 @@ function Tools({
       });
       await evidenceEntries.reload();
       setNotice(`Encrypted ${type} evidence stored.`);
+    } catch (reason) {
+      setNotice(message(reason));
+    } finally {
+      setEvidenceBusy(false);
+    }
+  }
+
+  async function downloadEvidenceFile(entry: Evidence) {
+    setEvidenceBusy(true);
+    try {
+      const grant = await api<{
+        downloadUrl: string;
+        originalFilename: string;
+        expiresAt: string;
+      }>(`/evidence/${encodeURIComponent(entry.id)}/download-grant`, { method: 'POST' });
+      const anchor = document.createElement('a');
+      anchor.href = grant.downloadUrl;
+      anchor.download = grant.originalFilename || `${entry.type}-${entry.id}`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setNotice(`Downloading encrypted ${entry.type} evidence (link expires in 60s).`);
     } catch (reason) {
       setNotice(message(reason));
     } finally {
@@ -3225,7 +3581,7 @@ function Tools({
               Recent vault entries
             </p>
             <div className="grid gap-2.5 sm:grid-cols-2">
-              {evidenceEntries.data.slice(0, 4).map((entry) => (
+              {evidenceEntries.data.map((entry) => (
                 <div
                   key={entry.id}
                   className="rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] p-3.5 dark:border-[#252A36] dark:bg-[#1C202B]"
@@ -3239,14 +3595,49 @@ function Tools({
                     </span>
                   </div>
                   <p className="mt-1 line-clamp-2 text-xs text-[#5C6270] dark:text-[#949BA8]">
-                    {entry.content ?? '[Encrypted media attachment stored]'}
+                    {entry.content ??
+                      (entry.originalFilename
+                        ? `${entry.originalFilename}${entry.fileSizeBytes ? ` (${Math.max(1, Math.round(entry.fileSizeBytes / 1024))} KB)` : ''}`
+                        : '[Encrypted media attachment stored]')}
                   </p>
-                  <p className="mt-1.5 font-mono text-[10px] text-[#7A818F] dark:text-[#949BA8] tabular">
-                    {new Date(entry.createdAt).toLocaleString()}
-                  </p>
+                  {entry.sha256Checksum && (
+                    <p className="mt-1 truncate font-mono text-[10px] text-[#7A818F] dark:text-[#949BA8]">
+                      SHA-256: {entry.sha256Checksum.slice(0, 16)}…
+                    </p>
+                  )}
+                  <div className="mt-1.5 flex items-center justify-between gap-2">
+                    <p className="font-mono text-[10px] text-[#7A818F] dark:text-[#949BA8] tabular">
+                      {new Date(entry.createdAt).toLocaleString()}
+                    </p>
+                    {(entry.hasFile || entry.type === 'photo' || entry.type === 'audio') && (
+                      <button
+                        type="button"
+                        disabled={evidenceBusy}
+                        onClick={() => void downloadEvidenceFile(entry)}
+                        className="rounded-lg border border-[#DDD9D0] px-2 py-0.5 text-[11px] font-semibold text-[#111318] transition hover:bg-[#EFECE7] disabled:opacity-50 dark:border-[#323847] dark:text-[#F5F3EF] dark:hover:bg-[#252A36]"
+                      >
+                        Download
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
+            {evidenceEntries.error && (
+              <p className="text-center text-xs text-[#D92D4B] dark:text-[#F04462]">{evidenceEntries.error}</p>
+            )}
+            {evidenceEntries.hasMore && (
+              <div className="flex justify-center pt-1">
+                <button
+                  type="button"
+                  className={BTN_SECONDARY}
+                  disabled={evidenceEntries.loadingMore}
+                  onClick={() => void evidenceEntries.loadMore()}
+                >
+                  {evidenceEntries.loadingMore ? 'Loading more…' : 'Load more evidence'}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </article>
@@ -3383,6 +3774,15 @@ function Settings({
 
         <dl className="divide-y divide-[#EFECE7] text-sm dark:divide-[#252A36]">
           <div className="flex items-center justify-between gap-2 py-3">
+            <dt className="text-[#5C6270] dark:text-[#949BA8]">Two-factor auth (MFA)</dt>
+            <dd>
+              <StatusTag
+                tone={user.mfaEnabled ? 'emerald' : user.role === 'admin' ? 'crimson' : 'neutral'}
+                label={user.mfaEnabled ? 'Enabled' : user.role === 'admin' ? 'Required' : 'Not set'}
+              />
+            </dd>
+          </div>
+          <div className="flex items-center justify-between gap-2 py-3">
             <dt className="text-[#5C6270] dark:text-[#949BA8]">Covert duress code</dt>
             <dd>
               <StatusTag
@@ -3437,8 +3837,10 @@ function Settings({
         </button>
       </section>
 
-      {/* Security & Duress Controls */}
+      {/* Security, MFA & Duress Controls */}
       <div className="space-y-6 lg:col-span-7">
+        <MfaSettingsCard user={user} onUserRefresh={onUserRefresh} setNotice={setNotice} />
+
         <form
           onSubmit={(e) => void saveDuress(e)}
           noValidate

@@ -1,7 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "angular",
-  "buildCommand": "cd ../.. && pnpm --filter @saferoam/admin build",
+  "installCommand": "cd ../.. && npm ci",
+  "buildCommand": "cd ../.. && npm run build --workspace=@saferoam/admin",
   "outputDirectory": "dist/admin/browser",
   "rewrites": [{ "source": "/((?!.*\\..*).*)", "destination": "/index.html" }],
   "headers": [

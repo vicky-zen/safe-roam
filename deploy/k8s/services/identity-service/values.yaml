@@ -35,6 +35,16 @@ externalSecrets:
     - secretKey: JWT_PUBLIC_KEY_BASE64
       remoteKey: saferoam/identity/jwt
       property: public_key_base64
+    - secretKey: JWT_SIGNING_SECRET
+      remoteKey: saferoam/identity/jwt
+      property: signing_secret
+    - secretKey: DATA_ENCRYPTION_KEY_BASE64
+      remoteKey: saferoam/identity/encryption
+      property: master_key_base64
+    - secretKey: INTERNAL_SERVICE_TOKEN
+      remoteKey: saferoam/shared/internal-auth
+      property: service_token
     - secretKey: KAFKA_BROKERS
       remoteKey: saferoam/shared/kafka
       property: brokers
+

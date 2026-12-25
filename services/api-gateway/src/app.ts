@@ -1,17 +1,24 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
+import { Transform, type TransformCallback } from 'node:stream';
 import {
   applyApiSecurityHeaders,
   CircuitBreaker,
   CircuitOpenError,
+  closeRedisClient,
   createMicroserviceServer,
-  DEFAULT_INTERNAL_SECRET,
+  createRedisClient,
   ForbiddenError,
   GATEWAY_IDENTITY_HEADERS,
   MAX_EVIDENCE_UPLOAD_BYTES,
+  MfaRequiredError,
   parseCookies,
   PayloadTooLargeError,
   RateLimitError,
+  RedisSlidingWindowRateLimiter,
+  resolveInternalServiceSecret,
+  resolveRedisOutageMode,
+  resolveRequiredSecret,
   ServiceUnavailableError,
   signGatewayIdentityHeaders,
   SlidingWindowRateLimiter,
@@ -20,6 +27,8 @@ import {
   verifySignedSessionToken,
   withRetry,
   type RateLimiter,
+  type RedisOutageMode,
+  type RedisScriptExecutor,
 } from '@saferoam/contracts';
 import {
   CLIENT_CONFIG,
@@ -37,6 +46,10 @@ export interface ApiGatewayOptions {
   readonly allowedOrigins?: readonly string[];
   readonly upstreams?: Partial<UpstreamRegistry>;
   readonly rateLimiter?: RateLimiter;
+  readonly redis?: RedisScriptExecutor;
+  readonly redisUrl?: string | null;
+  readonly redisOutageMode?: RedisOutageMode;
+  readonly now?: () => number;
   readonly upstreamTimeoutMs?: number;
   readonly circuitFailureThreshold?: number;
   readonly circuitResetTimeoutMs?: number;
@@ -50,6 +63,7 @@ interface BufferedResponse {
 }
 
 const DEFAULT_MAX_BODY_BYTES = 262_144; // 256 KiB
+const MULTIPART_HEADER_OVERHEAD_BYTES = 64 * 1024; // 64 KiB envelope overhead for multipart boundaries
 
 async function readIncomingBody(req: http.IncomingMessage, maxBytes: number): Promise<Buffer> {
   const declaredLen = Number(req.headers['content-length'] ?? 0);
@@ -69,6 +83,131 @@ async function readIncomingBody(req: http.IncomingMessage, maxBytes: number): Pr
     chunks.push(buf);
   }
   return Buffer.concat(chunks);
+}
+
+function forwardStreamingHttpCall(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  method: string,
+  upstreamBase: string,
+  forwardPath: string,
+  headers: Record<string, string | string[] | undefined>,
+  options: {
+    readonly streamRequestBody: boolean;
+    readonly maxRequestBytes: number;
+    readonly timeoutMs: number;
+    readonly requestId: string;
+    readonly traceparent: string;
+  }
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (options.streamRequestBody) {
+      const declaredLen = Number(req.headers['content-length'] ?? 0);
+      if (Number.isFinite(declaredLen) && declaredLen > options.maxRequestBytes) {
+        req.resume();
+        reject(new PayloadTooLargeError(`Request body exceeds limit of ${options.maxRequestBytes} bytes.`));
+        return;
+      }
+    }
+
+    const targetUrl = new URL(forwardPath, upstreamBase);
+    const sanitizedHeaders: Record<string, string | string[]> = {};
+    for (const [k, v] of Object.entries(headers)) {
+      const lower = k.toLowerCase();
+      if (v !== undefined && lower !== 'host' && lower !== 'connection') {
+        sanitizedHeaders[k] = v;
+      }
+    }
+    sanitizedHeaders.host = targetUrl.host;
+
+    let settled = false;
+    const finish = (err?: unknown) => {
+      if (settled) return;
+      settled = true;
+      if (err) reject(err);
+      else resolve();
+    };
+
+    const proxyReq = http.request(
+      {
+        protocol: targetUrl.protocol,
+        hostname: targetUrl.hostname,
+        port: targetUrl.port,
+        path: `${targetUrl.pathname}${targetUrl.search}`,
+        method,
+        headers: sanitizedHeaders,
+        timeout: options.timeoutMs,
+      },
+      (proxyRes) => {
+        const statusCode = proxyRes.statusCode ?? 502;
+        if (statusCode >= 502 && statusCode <= 504 && !res.headersSent) {
+          proxyRes.resume();
+          finish(new ServiceUnavailableError(`Upstream returned HTTP ${statusCode}`));
+          return;
+        }
+        for (const [k, v] of Object.entries(proxyRes.headers)) {
+          if (v !== undefined && k.toLowerCase() !== 'transfer-encoding') {
+            res.setHeader(k, v);
+          }
+        }
+        applyApiSecurityHeaders(res);
+        res.setHeader('X-Request-ID', options.requestId);
+        res.setHeader('traceparent', options.traceparent);
+        res.statusCode = statusCode;
+
+        proxyRes.on('error', (err) => {
+          if (!res.headersSent) {
+            finish(new ServiceUnavailableError(err.message));
+          } else {
+            res.destroy(err);
+            finish();
+          }
+        });
+        res.on('finish', () => finish());
+        res.on('close', () => finish());
+        proxyRes.pipe(res);
+      }
+    );
+
+    proxyReq.on('error', (err) => {
+      if (settled) return;
+      finish(new ServiceUnavailableError(err.message));
+    });
+    proxyReq.on('timeout', () => {
+      proxyReq.destroy();
+      finish(new UpstreamTimeoutError(forwardPath, options.timeoutMs));
+    });
+
+    if (options.streamRequestBody) {
+      let streamedBytes = 0;
+      const limitGuard = new Transform({
+        transform(chunk: Buffer, _encoding: BufferEncoding, callback: TransformCallback) {
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          streamedBytes += buf.length;
+          if (streamedBytes > options.maxRequestBytes) {
+            callback(
+              new PayloadTooLargeError(`Request body exceeds limit of ${options.maxRequestBytes} bytes.`)
+            );
+            return;
+          }
+          callback(null, buf);
+        },
+      });
+      limitGuard.on('error', (err) => {
+        req.unpipe(limitGuard);
+        req.resume();
+        proxyReq.destroy();
+        finish(err);
+      });
+      req.on('error', (err) => {
+        proxyReq.destroy();
+        finish(err);
+      });
+      req.pipe(limitGuard).pipe(proxyReq);
+    } else {
+      proxyReq.end();
+    }
+  });
 }
 
 function extractClientToken(
@@ -150,9 +289,10 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
   const port = options.port ?? parseInt(process.env.PORT ?? '4000', 10);
   const version = options.version ?? process.env.APP_VERSION ?? '2.0.0';
   const upstreamTimeoutMs = options.upstreamTimeoutMs ?? parseInt(process.env.UPSTREAM_TIMEOUT_MS ?? '10000', 10);
-  const signingSecret =
-    options.signingSecret ?? process.env.JWT_SIGNING_SECRET ?? crypto.randomBytes(32).toString('hex');
-  const internalAuthSecret = options.internalAuthSecret ?? DEFAULT_INTERNAL_SECRET;
+  const signingSecret = resolveRequiredSecret('JWT_SIGNING_SECRET', {
+    explicitValue: options.signingSecret,
+  });
+  const internalAuthSecret = resolveInternalServiceSecret(options.internalAuthSecret);
   const defaultMaxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
 
   const allowedOrigins = new Set(
@@ -168,12 +308,44 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
     ...options.upstreams,
   };
 
-  const rateLimiter =
-    options.rateLimiter ??
-    new SlidingWindowRateLimiter(
-      parseInt(process.env.RATE_LIMIT_MAX ?? '120', 10),
-      parseInt(process.env.RATE_LIMIT_WINDOW_MS ?? '60000', 10)
-    );
+  const rateLimitMax = parseInt(process.env.RATE_LIMIT_MAX ?? '120', 10);
+  const rateLimitWindowMs = parseInt(process.env.RATE_LIMIT_WINDOW_MS ?? '60000', 10);
+  const redisOutageMode = options.redisOutageMode ?? resolveRedisOutageMode();
+  const clockNow = options.now ?? (() => Date.now());
+  const configuredRedisUrl =
+    options.redisUrl !== undefined ? (options.redisUrl ?? '').trim() : (process.env.REDIS_URL ?? '').trim();
+
+  let ownedRedisClient: RedisScriptExecutor | null = null;
+  let redisRateLimiter: RedisSlidingWindowRateLimiter | null = null;
+  let lastRateLimitWarnAt = 0;
+
+  let rateLimiter: RateLimiter;
+  if (options.rateLimiter) {
+    rateLimiter = options.rateLimiter;
+  } else if (options.redis || configuredRedisUrl) {
+    const redisClient =
+      options.redis ??
+      (ownedRedisClient = createRedisClient(configuredRedisUrl, {
+        connectionName: 'api-gateway',
+      }));
+    redisRateLimiter = new RedisSlidingWindowRateLimiter(redisClient, rateLimitMax, rateLimitWindowMs, {
+      now: clockNow,
+      outageMode: redisOutageMode,
+      onDegraded: (err, mode) => {
+        const now = Date.now();
+        if (now - lastRateLimitWarnAt >= 5000) {
+          lastRateLimitWarnAt = now;
+          app.logger.warn('Redis rate limiter degraded; applying outage policy', {
+            mode,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      },
+    });
+    rateLimiter = redisRateLimiter;
+  } else {
+    rateLimiter = new SlidingWindowRateLimiter(rateLimitMax, rateLimitWindowMs, clockNow);
+  }
 
   const breakers: Record<UpstreamName, CircuitBreaker> = {
     identity: new CircuitBreaker({
@@ -215,6 +387,11 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
       port,
       version,
       internalAuthSecret,
+      onShutdown: async () => {
+        if (ownedRedisClient) {
+          await closeRedisClient(ownedRedisClient);
+        }
+      },
       customMetrics: () => {
         const lines = [
           `# HELP saferoam_circuit_breaker_open 1 if upstream circuit breaker is OPEN, 0 otherwise`,
@@ -223,6 +400,20 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
         for (const [name, breaker] of Object.entries(breakers)) {
           const val = breaker.getState() === 'OPEN' ? 1 : 0;
           lines.push(`saferoam_circuit_breaker_open{upstream="${name}"} ${val}`);
+        }
+        if (redisRateLimiter) {
+          const stats = redisRateLimiter.getStats();
+          lines.push(
+            `# HELP saferoam_redis_available 1 if Redis backend is reachable, 0 otherwise`,
+            `# TYPE saferoam_redis_available gauge`,
+            `saferoam_redis_available{service="api-gateway"} ${stats.redisHealthy ? 1 : 0}`,
+            `# HELP saferoam_rate_limiter_redis_errors_total Redis errors encountered by the gateway rate limiter`,
+            `# TYPE saferoam_rate_limiter_redis_errors_total counter`,
+            `saferoam_rate_limiter_redis_errors_total ${stats.redisErrorsTotal}`,
+            `# HELP saferoam_rate_limiter_degraded_total Rate-limit checks handled by Redis outage policy`,
+            `# TYPE saferoam_rate_limiter_degraded_total counter`,
+            `saferoam_rate_limiter_degraded_total{mode="${stats.mode}"} ${stats.degradedOperationsTotal}`
+          );
         }
         return lines;
       },
@@ -236,7 +427,11 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
         ctx.res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
         ctx.res.setHeader(
           'Access-Control-Allow-Headers',
-          'Content-Type,X-CSRF-Token,X-Request-ID,X-Idempotency-Key,Authorization,X-SafeRoam-Client,X-SafeRoam-PQC-Key-Id,X-SafeRoam-Cipher'
+          'Content-Type,X-CSRF-Token,X-Request-ID,X-Idempotency-Key,Authorization,X-SafeRoam-Client,X-SafeRoam-PQC-Key-Id,X-SafeRoam-Cipher,X-File-Name'
+        );
+        ctx.res.setHeader(
+          'Access-Control-Expose-Headers',
+          'Content-Disposition,X-Evidence-SHA256,X-RateLimit-Remaining,X-RateLimit-Reset,X-RateLimit-Degraded,Retry-After'
         );
       }
 
@@ -250,9 +445,12 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
       if (ctx.method === 'GET' && ctx.pathname === '/health/upstreams') {
         ctx.sendJson(200, {
           success: true,
-          data: Object.fromEntries(
-            Object.entries(breakers).map(([name, breaker]) => [name, breaker.getSnapshot()])
-          ),
+          data: {
+            ...Object.fromEntries(
+              Object.entries(breakers).map(([name, breaker]) => [name, breaker.getSnapshot()])
+            ),
+            ...(redisRateLimiter ? { rateLimiter: redisRateLimiter.getStats() } : {}),
+          },
         });
         return true;
       }
@@ -262,13 +460,21 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
         ctx.req.socket.remoteAddress ||
         'unknown';
 
-      const limit = await rateLimiter.consume(clientIp);
-      ctx.res.setHeader('X-RateLimit-Remaining', String(limit.remaining));
-      ctx.res.setHeader('X-RateLimit-Reset', String(Math.ceil(limit.resetAtMs / 1000)));
-      if (!limit.allowed) {
-        const retryAfter = Math.max(1, Math.ceil((limit.resetAtMs - Date.now()) / 1000));
-        ctx.res.setHeader('Retry-After', String(retryAfter));
-        throw new RateLimitError('Too many requests. Please slow down.', retryAfter);
+      const isManualSosRequest =
+        ctx.method === 'POST' && /^\/api(?:\/v1)?\/sessions\/[^/]+\/sos$/.test(ctx.pathname);
+
+      if (!isManualSosRequest) {
+        const limit = await rateLimiter.consume(clientIp);
+        ctx.res.setHeader('X-RateLimit-Remaining', String(limit.remaining));
+        ctx.res.setHeader('X-RateLimit-Reset', String(Math.ceil(limit.resetAtMs / 1000)));
+        if (limit.degraded) {
+          ctx.res.setHeader('X-RateLimit-Degraded', 'true');
+        }
+        if (!limit.allowed) {
+          const retryAfter = Math.max(1, Math.ceil((limit.resetAtMs - clockNow()) / 1000));
+          ctx.res.setHeader('Retry-After', String(retryAfter));
+          throw new RateLimitError('Too many requests. Please slow down.', retryAfter);
+        }
       }
 
       // Normalize /api/v1 and deprecated /api alias
@@ -309,10 +515,14 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
       }
 
       // True double-submit CSRF enforcement on browser mutations.
-      // Native Android clients only skip cookie CSRF when no browser cookies are attached.
+      // Native Android clients skip cookie CSRF when no browser cookies are attached;
+      // external provider webhooks authenticate via HMAC/shared-secret in alerting-service.
       const hasCookieHeader = Boolean(ctx.req.headers.cookie && ctx.req.headers.cookie.trim().length > 0);
       const isNativeTokenClient = ctx.req.headers['x-saferoam-client'] === 'android' && !hasCookieHeader;
-      if (isMutation && !isNativeTokenClient && !apiPath.startsWith('/auth/csrf')) {
+      const isSignedProviderWebhook =
+        ctx.method === 'POST' &&
+        (apiPath === '/notifications/webhooks/twilio' || apiPath === '/notifications/webhooks/sendgrid');
+      if (isMutation && !isNativeTokenClient && !isSignedProviderWebhook && !apiPath.startsWith('/auth/csrf')) {
         const headerCsrf = ctx.req.headers['x-csrf-token'];
         const cookieCsrf = cookies.sr_csrf;
         if (
@@ -329,9 +539,18 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
       const route = resolveUpstreamRoute(apiPath, upstreams);
       if (!route) return false;
 
-      const maxBytes =
-        apiPath === '/evidence/upload' ? MAX_EVIDENCE_UPLOAD_BYTES : defaultMaxBodyBytes;
-      const body = isMutation ? await readIncomingBody(ctx.req, maxBytes) : Buffer.alloc(0);
+      const isEvidenceUpload = ctx.method === 'POST' && apiPath === '/evidence/upload';
+      const isEvidenceDownload =
+        ctx.method === 'GET' && /^\/evidence\/[^/]+\/download$/.test(apiPath);
+      const isMultipartUpload =
+        isEvidenceUpload &&
+        String(ctx.req.headers['content-type'] ?? '')
+          .toLowerCase()
+          .startsWith('multipart/form-data');
+      const maxBytes = isEvidenceUpload
+        ? MAX_EVIDENCE_UPLOAD_BYTES + (isMultipartUpload ? MULTIPART_HEADER_OVERHEAD_BYTES : 0)
+        : defaultMaxBodyBytes;
+
       const search = ctx.query.toString() ? `?${ctx.query.toString()}` : '';
       const breaker = breakers[route.upstream];
 
@@ -347,12 +566,23 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
       // Cryptographically verify client session token and mint HMAC-signed gateway identity headers
       const clientToken = extractClientToken(ctx.req.headers, cookies);
       const verifiedClaims = clientToken ? verifySignedSessionToken(clientToken, signingSecret) : null;
+      const isAdminRoute = apiPath === '/admin' || apiPath.startsWith('/admin/');
       if (verifiedClaims) {
+        const isAdmin = Boolean(verifiedClaims.isAdmin || verifiedClaims.role === 'admin');
+        const mfaVerified = Boolean(verifiedClaims.mfaVerified) && !Boolean(verifiedClaims.isDuress);
+        if (isAdminRoute && isAdmin && !mfaVerified) {
+          throw new MfaRequiredError(
+            'Multi-factor authentication is required for administrator access.',
+            403,
+            { mfaRequired: true }
+          );
+        }
         const signedIdentity = signGatewayIdentityHeaders(
           {
             userId: verifiedClaims.sub,
-            isAdmin: Boolean(verifiedClaims.isAdmin || verifiedClaims.role === 'admin'),
+            isAdmin,
             isDuress: Boolean(verifiedClaims.isDuress),
+            mfaVerified,
           },
           internalAuthSecret
         );
@@ -362,7 +592,36 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
       upstreamHeaders['x-request-id'] = ctx.requestId;
       upstreamHeaders.traceparent = ctx.traceparent;
       upstreamHeaders['x-forwarded-for'] = clientIp;
+      if (!upstreamHeaders['x-forwarded-host'] && ctx.req.headers.host) {
+        upstreamHeaders['x-forwarded-host'] = ctx.req.headers.host;
+      }
+      if (!upstreamHeaders['x-forwarded-proto']) {
+        upstreamHeaders['x-forwarded-proto'] = 'http';
+      }
+      upstreamHeaders['x-forwarded-path'] = ctx.req.url ?? ctx.pathname;
 
+      if (isEvidenceUpload || isEvidenceDownload) {
+        await breaker.execute(() =>
+          forwardStreamingHttpCall(
+            ctx.req,
+            ctx.res,
+            ctx.method,
+            route.target,
+            `${route.forwardPath}${search}`,
+            upstreamHeaders,
+            {
+              streamRequestBody: isEvidenceUpload,
+              maxRequestBytes: maxBytes,
+              timeoutMs: Math.max(upstreamTimeoutMs, 60_000),
+              requestId: ctx.requestId,
+              traceparent: ctx.traceparent,
+            }
+          )
+        );
+        return true;
+      }
+
+      const body = isMutation ? await readIncomingBody(ctx.req, maxBytes) : Buffer.alloc(0);
       const isIdempotentRead = ctx.method === 'GET' || ctx.method === 'HEAD';
 
       const upstreamRes = await breaker.execute(() =>
@@ -399,5 +658,5 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
     }
   );
 
-  return { ...app, breakers };
+  return { ...app, breakers, rateLimiter, redisRateLimiter };
 }

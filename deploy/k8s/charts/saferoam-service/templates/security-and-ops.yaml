@@ -106,6 +106,20 @@ spec:
 {{- end }}
 ---
 {{- if .Values.migrations.enabled }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "saferoam.fullname" . }}-migrate
+  labels:
+    {{- include "saferoam.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-10"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+automountServiceAccountToken: false
+---
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -113,27 +127,62 @@ metadata:
   labels:
     {{- include "saferoam.labels" . | nindent 4 }}
   annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-5"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
     argocd.argoproj.io/hook: PreSync
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
 spec:
   backoffLimit: 3
   activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 600
   template:
+    metadata:
+      labels:
+        {{- include "saferoam.labels" . | nindent 8 }}
     spec:
-      serviceAccountName: {{ include "saferoam.fullname" . }}
+      serviceAccountName: {{ include "saferoam.fullname" . }}-migrate
+      automountServiceAccountToken: false
       restartPolicy: Never
       securityContext:
-        runAsNonRoot: true
-        runAsUser: 10001
-        runAsGroup: 10001
+        runAsNonRoot: {{ .Values.securityContext.runAsNonRoot }}
+        runAsUser: {{ .Values.securityContext.runAsUser }}
+        runAsGroup: {{ .Values.securityContext.runAsGroup }}
+        fsGroup: {{ .Values.securityContext.fsGroup }}
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: migrate
           image: {{ include "saferoam.imageRef" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: {{ toJson .Values.migrations.command }}
+          env:
+            - name: OTEL_SERVICE_NAME
+              value: "{{ .Values.serviceName }}-migrate"
+            {{- range $k, $v := .Values.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          {{- if .Values.externalSecrets.enabled }}
           envFrom:
             - secretRef:
                 name: {{ include "saferoam.fullname" . }}-secrets
-                optional: true
+                optional: false
+          {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: {{ .Values.securityContext.allowPrivilegeEscalation }}
+            readOnlyRootFilesystem: {{ .Values.securityContext.readOnlyRootFilesystem }}
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
 {{- end }}
 ---
 {{- if .Values.observability.serviceMonitorEnabled }}

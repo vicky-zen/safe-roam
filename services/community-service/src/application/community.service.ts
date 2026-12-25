@@ -1,13 +1,16 @@
 import crypto from 'node:crypto';
 import {
+  buildCursorPage,
   KAFKA_TOPICS,
   NotFoundError,
   ValidationError,
+  type CursorPage,
   type OutboxStore,
 } from '@saferoam/contracts';
 import {
   ALLOWED_ZONE_CATEGORIES,
   type CommunityRepository,
+  type ListZonesOptions,
   type PublicZoneProjection,
 } from '../domain/models.js';
 
@@ -17,8 +20,10 @@ export class CommunityApplicationService {
     private readonly outbox: OutboxStore
   ) {}
 
-  public async listZones(): Promise<PublicZoneProjection[]> {
-    return this.repo.listZones();
+  public async listZones(options?: ListZonesOptions): Promise<CursorPage<PublicZoneProjection>> {
+    const limit = Math.min(Math.max(Math.trunc(options?.limit ?? 50) || 50, 1), 100);
+    const rows = await this.repo.listZones({ ...options, limit });
+    return buildCursorPage(rows, limit, (z) => ({ ts: z.createdAt, id: z.id }));
   }
 
   public async reportZone(

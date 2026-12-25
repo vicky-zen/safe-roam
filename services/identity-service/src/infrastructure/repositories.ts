@@ -1,9 +1,10 @@
 import type { SqlExecutor } from '@saferoam/contracts';
-import type {
-  IdentityRepository,
-  IdentityUser,
-  PasswordResetRecord,
-  TrustedContact,
+import {
+  MfaSecretCipher,
+  type IdentityRepository,
+  type IdentityUser,
+  type PasswordResetRecord,
+  type TrustedContact,
 } from '../domain/models.js';
 
 interface UserRow {
@@ -18,7 +19,7 @@ interface UserRow {
   duress_hash: string | null;
   mfa_enabled?: boolean;
   mfa_secret?: string | null;
-  mfa_recovery_hashes?: string[] | null;
+  mfa_recovery_hashes?: string[] | string | null;
   fcm_token: string | null;
   created_at: string;
   updated_at: string;
@@ -35,20 +36,35 @@ interface ContactRow {
   created_at: string;
 }
 
+function parseRecoveryHashes(raw: string[] | string | null | undefined): string[] {
+  if (Array.isArray(raw)) return raw.map(String);
+  if (typeof raw === 'string' && raw.trim()) {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  }
+  return [];
+}
+
+function assertEncryptedMfaSecret(mfaSecret: string | null | undefined): void {
+  if (mfaSecret !== null && mfaSecret !== undefined && !MfaSecretCipher.isEncryptedEnvelope(mfaSecret)) {
+    throw new Error('Refusing to persist unencrypted MFA secret.');
+  }
+}
+
 function mapUserRow(r: UserRow): IdentityUser {
   return {
     id: r.id,
     name: r.name,
     email: r.email,
     phone: r.phone,
-    role: r.role ?? 'user',
+    role: r.role === 'admin' ? 'admin' : 'user',
     salt: r.salt,
     passwordHash: r.password_hash,
-    duressSalt: r.duress_salt ?? r.salt,
+    duressSalt: r.duress_salt ?? (r.duress_hash ? r.salt : null),
     duressHash: r.duress_hash,
     mfaEnabled: Boolean(r.mfa_enabled),
     mfaSecret: r.mfa_secret ?? null,
-    mfaRecoveryCodeHashes: Array.isArray(r.mfa_recovery_hashes) ? r.mfa_recovery_hashes : [],
+    mfaRecoveryCodeHashes: parseRecoveryHashes(r.mfa_recovery_hashes),
     fcmToken: r.fcm_token,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
@@ -82,23 +98,33 @@ export class PostgresIdentityRepository implements IdentityRepository {
   }
 
   public async createUser(user: IdentityUser): Promise<IdentityUser> {
+    assertEncryptedMfaSecret(user.mfaSecret);
+    const duressSalt = user.duressHash ? (user.duressSalt ?? user.salt) : null;
+    const role: 'user' | 'admin' = user.role === 'admin' ? 'admin' : 'user';
     await this.db.query(
-      `INSERT INTO users (id, name, email, phone, salt, password_hash, duress_hash, fcm_token, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      `INSERT INTO users
+        (id, name, email, phone, role, salt, password_hash, duress_salt, duress_hash,
+         mfa_enabled, mfa_secret, mfa_recovery_hashes, fcm_token, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $14, $15)`,
       [
         user.id,
         user.name,
         user.email,
         user.phone,
+        role,
         user.salt,
         user.passwordHash,
+        duressSalt,
         user.duressHash,
+        Boolean(user.mfaEnabled),
+        user.mfaSecret ?? null,
+        JSON.stringify(user.mfaRecoveryCodeHashes ?? []),
         user.fcmToken,
         user.createdAt,
         user.updatedAt,
       ]
     );
-    return user;
+    return { ...user, role, duressSalt };
   }
 
   public async updateUserPasswords(
@@ -106,38 +132,68 @@ export class PostgresIdentityRepository implements IdentityRepository {
     salt: string,
     passwordHash: string,
     duressHash?: string | null,
-    _duressSalt?: string | null
+    duressSalt?: string | null
   ): Promise<void> {
     if (duressHash !== undefined) {
+      const nextDuressSalt = duressHash ? (duressSalt ?? null) : null;
+      if (duressHash && !nextDuressSalt) {
+        throw new Error('duressSalt is required when updating duressHash.');
+      }
       await this.db.query(
-        `UPDATE users SET salt = $2, password_hash = $3, duress_hash = $4, updated_at = NOW() WHERE id = $1`,
-        [userId, salt, passwordHash, duressHash]
+        `UPDATE users
+         SET salt = $2, password_hash = $3, duress_hash = $4, duress_salt = $5, updated_at = NOW()
+         WHERE id = $1`,
+        [userId, salt, passwordHash, duressHash, nextDuressSalt]
       );
       return;
     }
+
+    // Preserve existing duress_salt (or legacy primary salt if duress_salt was NULL)
+    // before rotating the primary salt so duress credentials remain verifiable.
     await this.db.query(
-      `UPDATE users SET salt = $2, password_hash = $3, updated_at = NOW() WHERE id = $1`,
-      [userId, salt, passwordHash]
+      `UPDATE users
+       SET duress_salt = CASE
+             WHEN duress_hash IS NULL THEN NULL
+             ELSE COALESCE($4, duress_salt, salt)
+           END,
+           salt = $2,
+           password_hash = $3,
+           updated_at = NOW()
+       WHERE id = $1`,
+      [userId, salt, passwordHash, duressSalt ?? null]
     );
   }
 
   public async updateDuressPassword(
     userId: string,
     duressHash: string | null,
-    _duressSalt?: string | null
+    duressSalt?: string | null
   ): Promise<void> {
-    await this.db.query(`UPDATE users SET duress_hash = $2, updated_at = NOW() WHERE id = $1`, [
-      userId,
-      duressHash,
-    ]);
+    if (duressHash === null) {
+      await this.db.query(
+        `UPDATE users SET duress_hash = NULL, duress_salt = NULL, updated_at = NOW() WHERE id = $1`,
+        [userId]
+      );
+      return;
+    }
+    if (!duressSalt) {
+      throw new Error('duressSalt is required when saving a duress password.');
+    }
+    await this.db.query(
+      `UPDATE users SET duress_hash = $2, duress_salt = $3, updated_at = NOW() WHERE id = $1`,
+      [userId, duressHash, duressSalt]
+    );
   }
 
   public async updateMfaConfig(
     userId: string,
     config: { mfaEnabled: boolean; mfaSecret: string | null; mfaRecoveryCodeHashes: string[] }
   ): Promise<void> {
+    assertEncryptedMfaSecret(config.mfaSecret);
     await this.db.query(
-      `UPDATE users SET mfa_enabled = $2, mfa_secret = $3, mfa_recovery_hashes = $4, updated_at = NOW() WHERE id = $1`,
+      `UPDATE users
+       SET mfa_enabled = $2, mfa_secret = $3, mfa_recovery_hashes = $4::jsonb, updated_at = NOW()
+       WHERE id = $1`,
       [userId, config.mfaEnabled, config.mfaSecret, JSON.stringify(config.mfaRecoveryCodeHashes)]
     );
   }

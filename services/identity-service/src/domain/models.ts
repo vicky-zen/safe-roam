@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import {
+  resolveAes256KeyBase64,
   signSessionToken,
   ValidationError,
   verifySignedSessionToken,
@@ -102,3 +103,80 @@ export function timingSafePasswordMatch(
 export function hashOpaqueToken(raw: string): string {
   return crypto.createHash('sha256').update(raw).digest('hex');
 }
+
+export const MFA_SECRET_ENVELOPE_PREFIX = 'enc:v1:';
+
+export function resolveMfaEncryptionKey(
+  explicitKey?: Buffer,
+  env: NodeJS.ProcessEnv = process.env
+): Buffer {
+  return resolveAes256KeyBase64('DATA_ENCRYPTION_KEY_BASE64', { explicitKey, env });
+}
+
+/**
+ * Encrypts and decrypts TOTP MFA secrets at rest using AES-256-GCM with
+ * a domain-separated subkey and per-user Additional Authenticated Data (AAD).
+ */
+export class MfaSecretCipher {
+  private readonly subkey: Buffer;
+  private readonly keyId: string;
+
+  constructor(
+    masterKey: Buffer,
+    keyId = process.env.DATA_ENCRYPTION_KEY_ID?.trim() || 'v1'
+  ) {
+    if (masterKey.length !== 32) {
+      throw new Error(`MfaSecretCipher masterKey must be 32 bytes (received ${masterKey.length}).`);
+    }
+    if (!keyId || keyId.includes(':')) {
+      throw new Error('MfaSecretCipher keyId must be a non-empty string without ":" characters.');
+    }
+    this.subkey = crypto
+      .createHmac('sha256', masterKey)
+      .update('saferoam:identity:mfa-secret:v1')
+      .digest();
+    this.keyId = keyId;
+  }
+
+  public static isEncryptedEnvelope(value: string | null | undefined): boolean {
+    if (!value || !value.startsWith(MFA_SECRET_ENVELOPE_PREFIX)) return false;
+    const parts = value.split(':');
+    return parts.length === 6 && parts.every((part) => part.length > 0);
+  }
+
+  public encrypt(plaintextSecret: string, userId: string): string {
+    if (!plaintextSecret) {
+      throw new Error('MFA secret plaintext cannot be empty.');
+    }
+    if (!userId) {
+      throw new Error('userId is required as AAD when encrypting an MFA secret.');
+    }
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', this.subkey, iv);
+    cipher.setAAD(Buffer.from(userId, 'utf8'));
+    const ciphertext = Buffer.concat([cipher.update(plaintextSecret, 'utf8'), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return `${MFA_SECRET_ENVELOPE_PREFIX}${this.keyId}:${iv.toString('base64')}:${tag.toString('base64')}:${ciphertext.toString('base64')}`;
+  }
+
+  public decrypt(envelope: string, userId: string): string {
+    if (!MfaSecretCipher.isEncryptedEnvelope(envelope)) {
+      throw new Error('Stored MFA secret is not a valid encrypted envelope.');
+    }
+    if (!userId) {
+      throw new Error('userId is required as AAD when decrypting an MFA secret.');
+    }
+    const [, , , ivB64, tagB64, ciphertextB64] = envelope.split(':');
+    const iv = Buffer.from(ivB64!, 'base64');
+    const tag = Buffer.from(tagB64!, 'base64');
+    const ciphertext = Buffer.from(ciphertextB64!, 'base64');
+    if (iv.length !== 12 || tag.length !== 16) {
+      throw new Error('Stored MFA secret envelope has invalid IV or authentication tag length.');
+    }
+    const decipher = crypto.createDecipheriv('aes-256-gcm', this.subkey, iv);
+    decipher.setAAD(Buffer.from(userId, 'utf8'));
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
+  }
+}
+

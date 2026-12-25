@@ -34,4 +34,20 @@ CREATE TABLE IF NOT EXISTS zone_votes (
 ${OUTBOX_TABLE_MIGRATION_SQL}
 `,
   },
+  {
+    version: '002_add_zone_and_pagination_indexes',
+    name: 'Add unsafe_zones (lat, lng) index from audit section 11.2 and keyset pagination indexes',
+    upSql: `
+-- Audit section 11.2: coordinate lookup index on unsafe_zones.
+CREATE INDEX IF NOT EXISTS idx_unsafe_zones_coordinates
+  ON unsafe_zones (lat, lng);
+
+-- Keyset pagination indexes ordered by (created_at DESC, id DESC).
+CREATE INDEX IF NOT EXISTS idx_unsafe_zones_created_id
+  ON unsafe_zones (created_at DESC, id DESC);
+
+CREATE INDEX IF NOT EXISTS idx_unsafe_zones_verification_created_id
+  ON unsafe_zones (verification_status, created_at DESC, id DESC);
+`,
+  },
 ];

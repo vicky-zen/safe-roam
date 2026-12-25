@@ -1,7 +1,8 @@
-import type { SqlExecutor } from '@saferoam/contracts';
+import { decodeCursor, type SqlExecutor } from '@saferoam/contracts';
 import {
   VERIFICATION_VOTE_THRESHOLD,
   type CommunityRepository,
+  type ListZonesOptions,
   type PublicZoneProjection,
   type ZoneVerificationStatus,
 } from '../domain/models.js';
@@ -37,8 +38,26 @@ function mapZoneRow(r: ZoneRow): PublicZoneProjection {
 export class PostgresCommunityRepository implements CommunityRepository {
   constructor(private readonly db: SqlExecutor) {}
 
-  public async listZones(): Promise<PublicZoneProjection[]> {
-    const res = await this.db.query<ZoneRow>(`SELECT * FROM unsafe_zones ORDER BY created_at DESC`);
+  public async listZones(options?: ListZonesOptions): Promise<PublicZoneProjection[]> {
+    const limit = Math.min(Math.max(Math.trunc(options?.limit ?? 50) || 50, 1), 100);
+    const clauses: string[] = [];
+    const params: unknown[] = [];
+
+    if (options?.status) {
+      params.push(options.status);
+      clauses.push(`verification_status = $${params.length}`);
+    }
+    if (options?.cursor) {
+      const cur = decodeCursor(options.cursor);
+      params.push(cur.ts, cur.id);
+      clauses.push(`(created_at, id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`);
+    }
+    params.push(limit + 1);
+    const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    const res = await this.db.query<ZoneRow>(
+      `SELECT * FROM unsafe_zones ${whereSql} ORDER BY created_at DESC, id DESC LIMIT $${params.length}`,
+      params
+    );
     return res.rows.map(mapZoneRow);
   }
 
@@ -107,8 +126,29 @@ export class InMemoryCommunityRepository implements CommunityRepository {
   private readonly reporterAudit = new Map<string, { reporterUserId: string; reportedAt: string }>();
   private readonly votes = new Set<string>();
 
-  public async listZones(): Promise<PublicZoneProjection[]> {
-    return [...this.zones];
+  public async listZones(options?: ListZonesOptions): Promise<PublicZoneProjection[]> {
+    const filtered = options?.status
+      ? this.zones.filter((z) => z.verificationStatus === options.status)
+      : [...this.zones];
+    const sorted = filtered.sort((a, b) => {
+      const diff = Date.parse(b.createdAt) - Date.parse(a.createdAt);
+      return diff !== 0 ? diff : b.id.localeCompare(a.id);
+    });
+    if (!options?.cursor && options?.limit === undefined) {
+      return sorted;
+    }
+    const limit = Math.min(Math.max(Math.trunc(options?.limit ?? 50) || 50, 1), 100);
+    const cur = options?.cursor ? decodeCursor(options.cursor) : null;
+    const curEpoch = cur ? Date.parse(cur.ts) : null;
+    const sliced = cur
+      ? sorted.filter((z) => {
+          const ts = Date.parse(z.createdAt);
+          if (ts < curEpoch!) return true;
+          if (ts > curEpoch!) return false;
+          return z.id.localeCompare(cur.id) < 0;
+        })
+      : sorted;
+    return sliced.slice(0, limit + 1);
   }
 
   public async findZoneById(zoneId: string): Promise<PublicZoneProjection | null> {

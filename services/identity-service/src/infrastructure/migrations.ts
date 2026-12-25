@@ -1,4 +1,8 @@
-import { OUTBOX_TABLE_MIGRATION_SQL, type SqlMigration } from '@saferoam/contracts';
+import {
+  OUTBOX_RETRY_AND_DLQ_MIGRATION_SQL,
+  OUTBOX_TABLE_MIGRATION_SQL,
+  type SqlMigration,
+} from '@saferoam/contracts';
 
 export const IDENTITY_MIGRATIONS: readonly SqlMigration[] = [
   {
@@ -46,4 +50,53 @@ CREATE TABLE IF NOT EXISTS password_reset_tokens (
 ${OUTBOX_TABLE_MIGRATION_SQL}
 `,
   },
+  {
+    version: '002_add_role_mfa_and_duress_salt',
+    name: 'Add role, duress_salt, and encrypted MFA columns to users table with legacy duress_salt backfill',
+    upSql: `
+ALTER TABLE users
+  ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'user',
+  ADD COLUMN IF NOT EXISTS duress_salt TEXT,
+  ADD COLUMN IF NOT EXISTS mfa_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS mfa_secret TEXT,
+  ADD COLUMN IF NOT EXISTS mfa_recovery_hashes JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+-- Backfill legacy rows that already have a duress_hash without a separate duress_salt
+-- so future primary password rotations do not invalidate their duress credential.
+UPDATE users
+SET duress_salt = salt
+WHERE duress_hash IS NOT NULL AND duress_salt IS NULL;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'chk_users_role_valid'
+      AND conrelid = 'users'::regclass
+  ) THEN
+    ALTER TABLE users
+      ADD CONSTRAINT chk_users_role_valid CHECK (role IN ('user', 'admin'));
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'chk_users_duress_salt_present'
+      AND conrelid = 'users'::regclass
+  ) THEN
+    ALTER TABLE users
+      ADD CONSTRAINT chk_users_duress_salt_present CHECK (duress_hash IS NULL OR duress_salt IS NOT NULL);
+  END IF;
+END $$;
+`,
+  },
+  {
+    version: '003_add_outbox_retry_and_dlq',
+    name: 'Add outbox retry backoff and dead-letter metadata columns to identity-service outbox_events',
+    upSql: `
+${OUTBOX_RETRY_AND_DLQ_MIGRATION_SQL}
+`,
+  },
 ];
+

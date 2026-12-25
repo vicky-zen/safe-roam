@@ -28,12 +28,18 @@ async function jsonFetch(url, init = {}) {
 test('Integration: Full 7-service distributed SafeRoam mesh via API Gateway', async (t) => {
   const signingSecret = 'test-signing-secret-32-bytes-long!';
   const internalAuthSecret = 'test-internal-service-secret-32b!';
+  const testDataKey = crypto.randomBytes(32);
 
-  const identity = createIdentityApp({ port: 0, signingSecret, internalAuthSecret });
-  const journey = createJourneyApp({ port: 0, internalAuthSecret });
+  const identity = createIdentityApp({
+    port: 0,
+    signingSecret,
+    internalAuthSecret,
+    mfaEncryptionKey: testDataKey,
+  });
+  const journey = createJourneyApp({ port: 0, internalAuthSecret, encryptionKey: testDataKey });
   const alerting = createAlertingApp({ port: 0, internalAuthSecret });
   const community = createCommunityApp({ port: 0, internalAuthSecret });
-  const evidence = createEvidenceApp({ port: 0, internalAuthSecret });
+  const evidence = createEvidenceApp({ port: 0, internalAuthSecret, vaultKey: testDataKey });
   const operations = createOperationsApp({ port: 0, internalAuthSecret });
 
   const [idPort, jPort, alPort, comPort, evPort, opPort] = await Promise.all([
@@ -100,6 +106,7 @@ test('Integration: Full 7-service distributed SafeRoam mesh via API Gateway', as
         role: isAdmin ? 'admin' : 'user',
         isAdmin,
         isDuress: false,
+        mfaVerified: isAdmin,
         jti: crypto.randomUUID(),
       },
       signingSecret,
@@ -331,11 +338,22 @@ test('Integration: Full 7-service distributed SafeRoam mesh via API Gateway', as
   const noteList = await jsonFetch(`${gwBase}/evidence`, { headers: gwHeaders(userId) });
   assert.equal(noteList.body.data[0].content, 'KA-05-MN-4455');
 
+  const sampleJpeg = Buffer.concat([
+    Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]),
+    Buffer.from('integration-test-streetlight-photo'),
+    Buffer.from([0xff, 0xd9]),
+  ]);
   const grant = await jsonFetch(`${gwBase}/evidence/upload`, {
     method: 'POST',
     headers: gwHeaders(userId, false, 'image/jpeg'),
+    body: sampleJpeg,
   });
   assert.equal(grant.status, 201);
+  assert.equal(grant.body.data.fileSizeBytes, sampleJpeg.length);
+  assert.equal(
+    grant.body.data.sha256Checksum,
+    crypto.createHash('sha256').update(sampleJpeg).digest('hex')
+  );
   const uploadToken = grant.body.data.uploadToken;
   const mediaOk = await jsonFetch(`${gwBase}/evidence`, {
     method: 'POST',
@@ -343,6 +361,7 @@ test('Integration: Full 7-service distributed SafeRoam mesh via API Gateway', as
     body: JSON.stringify({ type: 'photo', title: 'Streetlight', uploadToken }),
   });
   assert.equal(mediaOk.status, 201);
+  assert.equal(mediaOk.body.data.sha256Checksum, grant.body.data.sha256Checksum);
   // Single-use token replay must fail
   const mediaReplay = await jsonFetch(`${gwBase}/evidence`, {
     method: 'POST',

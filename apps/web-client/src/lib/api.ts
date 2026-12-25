@@ -9,7 +9,14 @@ let csrfToken: string | null = null;
 let refreshing: Promise<boolean> | null = null;
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  constructor(
+    public status: number,
+    message: string,
+    public code?: string,
+    public details?: Record<string, unknown>
+  ) {
+    super(message);
+  }
 }
 
 async function ensureCsrf(): Promise<string> {
@@ -33,6 +40,18 @@ async function refreshSession(): Promise<boolean> {
   return refreshing;
 }
 
+export interface CursorPageMeta {
+  limit: number;
+  nextCursor: string | null;
+  hasMore: boolean;
+  total?: number;
+}
+
+export interface CursorPageResponse<T> {
+  data: T[];
+  meta: CursorPageMeta;
+}
+
 export async function api<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
   const method = (init.method ?? 'GET').toUpperCase();
   const headers = new Headers(init.headers);
@@ -47,14 +66,79 @@ export async function api<T>(path: string, init: RequestInit = {}, retry = true)
   if (response.status === 401 && retry && !path.startsWith('/auth/')) {
     if (await refreshSession()) return api<T>(path, init, false);
   }
-  const body = response.status === 204 ? null : await response.json().catch(() => null) as { data?: T; message?: string } | null;
-  if (!response.ok) throw new ApiError(response.status, body?.message ?? `Request failed (${response.status}).`);
+  const body =
+    response.status === 204
+      ? null
+      : (await response.json().catch(() => null)) as {
+          data?: T;
+          message?: string;
+          code?: string;
+          details?: Record<string, unknown>;
+        } | null;
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      body?.message ?? `Request failed (${response.status}).`,
+      body?.code,
+      body?.details
+    );
+  }
   return (body?.data ?? body) as T;
 }
 
-export async function login(email: string, password: string): Promise<void> {
+export async function apiPage<T>(path: string, init: RequestInit = {}, retry = true): Promise<CursorPageResponse<T>> {
+  const method = (init.method ?? 'GET').toUpperCase();
+  const headers = new Headers(init.headers);
+  if (init.body && !(init.body instanceof FormData)) headers.set('content-type', 'application/json');
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) headers.set('x-csrf-token', await ensureCsrf());
+  const pqc = getPqcState();
+  if (pqc.status === 'active' && pqc.keyId) {
+    headers.set('x-saferoam-pqc-key-id', pqc.keyId);
+    headers.set('x-saferoam-cipher', pqc.mode);
+  }
+  const response = await fetch(`${API_BASE}${path}`, { ...init, headers, credentials: 'include' });
+  if (response.status === 401 && retry && !path.startsWith('/auth/')) {
+    if (await refreshSession()) return apiPage<T>(path, init, false);
+  }
+  const body = response.status === 204
+    ? null
+    : await response.json().catch(() => null) as {
+        data?: T[];
+        meta?: Partial<CursorPageMeta>;
+        message?: string;
+        code?: string;
+        details?: Record<string, unknown>;
+      } | null;
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      body?.message ?? `Request failed (${response.status}).`,
+      body?.code,
+      body?.details
+    );
+  }
+  const items = Array.isArray(body?.data) ? body.data : [];
+  return {
+    data: items,
+    meta: {
+      limit: typeof body?.meta?.limit === 'number' ? body.meta.limit : items.length,
+      nextCursor: typeof body?.meta?.nextCursor === 'string' ? body.meta.nextCursor : null,
+      hasMore: Boolean(body?.meta?.hasMore),
+      ...(typeof body?.meta?.total === 'number' ? { total: body.meta.total } : {}),
+    },
+  };
+}
+
+export async function login(
+  email: string,
+  password: string,
+  mfa?: { totpCode?: string; recoveryCode?: string }
+): Promise<void> {
   csrfToken = null;
-  await api('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }, false);
+  const payload: Record<string, string> = { email, password };
+  if (mfa?.totpCode) payload.totpCode = mfa.totpCode;
+  if (mfa?.recoveryCode) payload.recoveryCode = mfa.recoveryCode;
+  await api('/auth/login', { method: 'POST', body: JSON.stringify(payload) }, false);
 }
 
 export async function logout(): Promise<void> {

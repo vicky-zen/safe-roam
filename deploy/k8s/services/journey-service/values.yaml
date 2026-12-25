@@ -46,3 +46,7 @@ externalSecrets:
     - secretKey: KAFKA_BROKERS
       remoteKey: saferoam/shared/kafka
       property: brokers
+    - secretKey: INTERNAL_SERVICE_TOKEN
+      remoteKey: saferoam/shared/internal-auth
+      property: service_token
+

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { OutboxStore } from './database.js';
+import type { OutboxFailureMetadata, OutboxStore } from './database.js';
 import {
   ForbiddenError,
   PayloadTooLargeError,
@@ -12,7 +12,7 @@ import {
 import type { EventEnvelope, KafkaTopic, OutboxRecord } from './events.js';
 import {
   applyApiSecurityHeaders,
-  DEFAULT_INTERNAL_SECRET,
+  resolveInternalServiceSecret,
   verifyGatewayIdentityHeaders,
   verifyInternalServiceToken,
 } from './security.js';
@@ -39,6 +39,7 @@ export interface RouteContext {
   readonly userId: string | null;
   readonly isAdmin: boolean;
   readonly isDuress: boolean;
+  readonly mfaVerified: boolean;
   readJson: <T = Record<string, unknown>>() => Promise<T>;
   sendJson: (status: number, body: unknown) => void;
 }
@@ -145,17 +146,30 @@ export class InMemoryOutbox implements OutboxStore {
       attempts: 0,
       createdAt: envelope.occurredAt,
       publishedAt: null,
+      nextAttemptAt: envelope.occurredAt,
+      lastError: null,
+      deadLetteredAt: null,
     };
     this.records.push(record);
     return record;
   }
 
   public pending(): OutboxRecord[] {
-    return this.records.filter((r) => r.status === 'pending');
+    const now = Date.now();
+    return this.records.filter(
+      (r) => r.status === 'pending' && (!r.nextAttemptAt || Date.parse(r.nextAttemptAt) <= now)
+    );
   }
 
-  public listPending(limit = 50): OutboxRecord[] {
+  public listPending(limit = 50, options: { readonly includeScheduled?: boolean } = {}): OutboxRecord[] {
+    if (options.includeScheduled) {
+      return this.records.filter((r) => r.status === 'pending').slice(0, limit);
+    }
     return this.pending().slice(0, limit);
+  }
+
+  public listFailed(limit = 50): OutboxRecord[] {
+    return this.records.filter((r) => r.status === 'failed').slice(0, limit);
   }
 
   public markPublished(id: string): void {
@@ -163,21 +177,42 @@ export class InMemoryOutbox implements OutboxStore {
     if (rec) {
       rec.status = 'published';
       rec.publishedAt = new Date().toISOString();
+      rec.lastError = null;
     }
   }
 
-  public markAttemptFailed(id: string, maxAttempts: number): void {
+  public markAttemptFailed(
+    id: string,
+    maxAttempts: number,
+    meta: OutboxFailureMetadata = {}
+  ): void {
     const rec = this.records.find((r) => r.id === id);
     if (rec) {
       rec.attempts += 1;
+      rec.lastError = meta.errorMessage ?? rec.lastError ?? null;
+      rec.nextAttemptAt = meta.nextAttemptAt ?? new Date().toISOString();
       if (rec.attempts >= maxAttempts) {
         rec.status = 'failed';
+        rec.deadLetteredAt = meta.deadLetteredAt ?? new Date().toISOString();
       }
     }
   }
 
   public pendingCount(): number {
-    return this.pending().length;
+    return this.records.filter((r) => r.status === 'pending').length;
+  }
+
+  public failedCount(): number {
+    return this.records.filter((r) => r.status === 'failed').length;
+  }
+
+  public getByIdempotencyKey(idempotencyKey: string): OutboxRecord | null {
+    for (let i = this.records.length - 1; i >= 0; i -= 1) {
+      if (this.records[i]!.payload.idempotencyKey === idempotencyKey) {
+        return this.records[i]!;
+      }
+    }
+    return null;
   }
 
   public all(): OutboxRecord[] {
@@ -197,7 +232,7 @@ export function createMicroserviceServer(config: ServiceConfig, handleRoute: Rou
   let durationMsSum = 0;
   let shuttingDown = false;
 
-  const internalAuthSecret = config.internalAuthSecret ?? DEFAULT_INTERNAL_SECRET;
+  const internalAuthSecret = resolveInternalServiceSecret(config.internalAuthSecret);
 
   const sendJson = (res: ServerResponse, status: number, body: unknown, requestId: string, traceparent: string) => {
     res.statusCode = status;
@@ -311,6 +346,7 @@ export function createMicroserviceServer(config: ServiceConfig, handleRoute: Rou
       userId: verifiedIdentity?.userId ?? null,
       isAdmin: verifiedIdentity?.isAdmin ?? false,
       isDuress: verifiedIdentity?.isDuress ?? false,
+      mfaVerified: verifiedIdentity?.mfaVerified ?? false,
       readJson,
       sendJson: (status, body) => sendJson(res, status, body, requestId, traceparent),
     };

@@ -43,4 +43,12 @@ INSERT INTO feature_flags (key, enabled, description) VALUES
 ON CONFLICT (key) DO NOTHING;
 `,
   },
+  {
+    version: '002_add_audit_logs_pagination_index',
+    name: 'Add keyset pagination index on audit_logs (recorded_at DESC, id DESC)',
+    upSql: `
+CREATE INDEX IF NOT EXISTS idx_audit_logs_recorded_id
+  ON audit_logs (recorded_at DESC, id DESC);
+`,
+  },
 ];

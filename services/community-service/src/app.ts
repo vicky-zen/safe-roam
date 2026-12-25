@@ -1,7 +1,11 @@
 import {
   createMicroserviceServer,
   InMemoryOutbox,
+  parseQueryWithSchema,
+  parseWithSchema,
+  reportZoneBodySchema,
   UnauthorizedError,
+  zonesListQuerySchema,
   type OutboxStore,
   type SqlExecutor,
 } from '@saferoam/contracts';
@@ -46,19 +50,14 @@ export function createCommunityApp(options: CommunityAppOptions = {}) {
       }
 
       if (ctx.method === 'GET' && ctx.pathname === '/zones') {
-        ctx.sendJson(200, { success: true, data: await useCases.listZones() });
+        const query = parseQueryWithSchema(zonesListQuerySchema, ctx.query, 'zones query');
+        const page = await useCases.listZones(query);
+        ctx.sendJson(200, { success: true, data: page.items, meta: page.meta });
         return true;
       }
 
       if (ctx.method === 'POST' && ctx.pathname === '/zones') {
-        const body = await ctx.readJson<{
-          lat?: number;
-          lng?: number;
-          radiusMeters?: number;
-          title?: string | null;
-          description?: string | null;
-          category?: string;
-        }>();
+        const body = parseWithSchema(reportZoneBodySchema, await ctx.readJson(), 'zone report');
         const zone = await useCases.reportZone(ctx.userId, body, ctx.traceparent);
         ctx.sendJson(201, { success: true, data: zone });
         return true;

@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import pg, { type PoolConfig } from 'pg';
 import type { EventEnvelope, KafkaTopic, OutboxRecord } from './events.js';
 
 export interface SqlQueryResult<TRow = Record<string, unknown>> {
@@ -91,37 +93,190 @@ export class MigrationRunner {
   }
 }
 
+export interface PostgresPoolOptions {
+  readonly applicationName?: string;
+  readonly max?: number;
+  readonly min?: number;
+  readonly maxUses?: number;
+  readonly connectionTimeoutMillis?: number;
+  readonly idleTimeoutMillis?: number;
+  readonly queryTimeoutMillis?: number;
+  readonly statementTimeoutMillis?: number;
+  readonly idleInTransactionSessionTimeoutMillis?: number;
+  readonly ssl?: PoolConfig['ssl'];
+}
+
+function parseIntEnv(
+  raw: string | undefined,
+  fallback: number,
+  min: number,
+  max: number,
+  envName: string
+): number {
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const parsed = Number(raw.trim());
+  if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
+    throw new Error(`${envName} must be an integer between ${min} and ${max} (received "${raw}").`);
+  }
+  return parsed;
+}
+
+function parseSslFlag(raw: string | undefined, envName: string): boolean | undefined {
+  if (raw === undefined || raw.trim() === '') return undefined;
+  const normalized = raw.trim().toLowerCase();
+  if (['true', '1', 'on', 'yes', 'require', 'verify-ca', 'verify-full'].includes(normalized)) {
+    return true;
+  }
+  if (['false', '0', 'off', 'no', 'disable'].includes(normalized)) {
+    return false;
+  }
+  throw new Error(`${envName} must be a boolean or PostgreSQL sslmode value (received "${raw}").`);
+}
+
+function resolvePostgresSslConfig(
+  parsedUrl: URL,
+  env: NodeJS.ProcessEnv
+): PoolConfig['ssl'] {
+  const explicitSsl = parseSslFlag(env.DB_SSL, 'DB_SSL');
+  const urlSslMode = parsedUrl.searchParams.get('sslmode')?.trim().toLowerCase();
+
+  let enabled: boolean;
+  if (explicitSsl !== undefined) {
+    enabled = explicitSsl;
+  } else if (urlSslMode) {
+    enabled = urlSslMode !== 'disable';
+  } else {
+    enabled = env.NODE_ENV === 'production';
+  }
+
+  if (!enabled) {
+    return false;
+  }
+
+  const rejectUnauthorizedFlag = parseSslFlag(
+    env.DB_SSL_REJECT_UNAUTHORIZED,
+    'DB_SSL_REJECT_UNAUTHORIZED'
+  );
+  const rejectUnauthorized = rejectUnauthorizedFlag ?? true;
+
+  let ca: string | undefined;
+  if (env.DB_SSL_CA_BASE64 && env.DB_SSL_CA_BASE64.trim() !== '') {
+    ca = Buffer.from(env.DB_SSL_CA_BASE64.trim(), 'base64').toString('utf8').trim();
+    if (!ca) {
+      throw new Error('DB_SSL_CA_BASE64 decoded to an empty certificate.');
+    }
+  } else if (env.DB_SSL_CA_PATH && env.DB_SSL_CA_PATH.trim() !== '') {
+    ca = fs.readFileSync(env.DB_SSL_CA_PATH.trim(), 'utf8');
+  }
+
+  return ca ? { rejectUnauthorized, ca } : { rejectUnauthorized };
+}
+
 /**
- * Dynamically creates a PostgreSQL SqlExecutor when `DATABASE_URL` is configured
- * and the optional `pg` driver is installed in the container image.
+ * Builds a validated `pg` PoolConfig with explicit pool limits, connection/query/statement
+ * timeouts, and environment-aware TLS/SSL enforcement.
  */
-export async function createPostgresExecutor(connectionString: string): Promise<SqlExecutor> {
-  if (!connectionString.trim()) {
+export function buildPostgresPoolConfig(
+  connectionString: string,
+  env: NodeJS.ProcessEnv = process.env,
+  overrides: PostgresPoolOptions = {}
+): PoolConfig {
+  const trimmedUrl = connectionString.trim();
+  if (!trimmedUrl) {
     throw new Error('DATABASE_URL is required to create a PostgreSQL executor.');
   }
 
-  // Dynamic import avoids forcing native driver installation during hermetic builds/tests
-  const pgModuleName = 'pg';
-  const pg = (await import(pgModuleName)) as {
-    Pool: new (opts: { connectionString: string; max?: number; idleTimeoutMillis?: number }) => {
-      query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: unknown[]; rowCount: number | null }>;
-      connect: () => Promise<{
-        query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: unknown[]; rowCount: number | null }>;
-        release: () => void;
-      }>;
-      end: () => Promise<void>;
-    };
-  };
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(trimmedUrl);
+  } catch {
+    throw new Error('DATABASE_URL must be a valid PostgreSQL connection URI.');
+  }
+  if (parsedUrl.protocol !== 'postgres:' && parsedUrl.protocol !== 'postgresql:') {
+    throw new Error(
+      `DATABASE_URL must use postgres:// or postgresql:// scheme (received "${parsedUrl.protocol}").`
+    );
+  }
 
-  const pool = new pg.Pool({
-    connectionString,
-    max: Number(process.env.DB_POOL_MAX ?? 15),
-    idleTimeoutMillis: 30_000,
+  const max = overrides.max ?? parseIntEnv(env.DB_POOL_MAX, 15, 1, 200, 'DB_POOL_MAX');
+  const min = overrides.min ?? parseIntEnv(env.DB_POOL_MIN, 0, 0, max, 'DB_POOL_MIN');
+  if (min > max) {
+    throw new Error(`DB_POOL_MIN (${min}) cannot exceed DB_POOL_MAX (${max}).`);
+  }
+
+  const maxUses =
+    overrides.maxUses ?? parseIntEnv(env.DB_POOL_MAX_USES, 7_500, 0, 1_000_000, 'DB_POOL_MAX_USES');
+  const connectionTimeoutMillis =
+    overrides.connectionTimeoutMillis ??
+    parseIntEnv(env.DB_CONNECT_TIMEOUT_MS, 5_000, 500, 60_000, 'DB_CONNECT_TIMEOUT_MS');
+  const idleTimeoutMillis =
+    overrides.idleTimeoutMillis ??
+    parseIntEnv(env.DB_IDLE_TIMEOUT_MS, 30_000, 1_000, 600_000, 'DB_IDLE_TIMEOUT_MS');
+  const queryTimeoutMillis =
+    overrides.queryTimeoutMillis ??
+    parseIntEnv(env.DB_QUERY_TIMEOUT_MS, 10_000, 500, 120_000, 'DB_QUERY_TIMEOUT_MS');
+  const statementTimeoutMillis =
+    overrides.statementTimeoutMillis ??
+    parseIntEnv(env.DB_STATEMENT_TIMEOUT_MS, 10_000, 500, 120_000, 'DB_STATEMENT_TIMEOUT_MS');
+  const idleInTransactionSessionTimeoutMillis =
+    overrides.idleInTransactionSessionTimeoutMillis ??
+    parseIntEnv(env.DB_IDLE_IN_TX_TIMEOUT_MS, 15_000, 1_000, 120_000, 'DB_IDLE_IN_TX_TIMEOUT_MS');
+
+  const ssl = overrides.ssl !== undefined ? overrides.ssl : resolvePostgresSslConfig(parsedUrl, env);
+  const normalizedUrl = new URL(parsedUrl.toString());
+  normalizedUrl.searchParams.delete('sslmode');
+  normalizedUrl.searchParams.delete('ssl');
+
+  const applicationName =
+    overrides.applicationName ??
+    env.DB_APPLICATION_NAME?.trim() ??
+    env.SERVICE_NAME?.trim() ??
+    'saferoam-service';
+
+  return {
+    connectionString: normalizedUrl.toString(),
+    application_name: applicationName,
+    max,
+    min,
+    ...(maxUses > 0 ? { maxUses } : {}),
+    connectionTimeoutMillis,
+    idleTimeoutMillis,
+    query_timeout: queryTimeoutMillis,
+    statement_timeout: statementTimeoutMillis,
+    idle_in_transaction_session_timeout: idleInTransactionSessionTimeoutMillis,
+    ssl,
+  };
+}
+
+/**
+ * Creates a pooled PostgreSQL SqlExecutor configured with validated limits,
+ * timeouts, TLS/SSL settings, and idle-client error handling.
+ */
+export async function createPostgresExecutor(
+  connectionString: string,
+  options: PostgresPoolOptions = {}
+): Promise<SqlExecutor> {
+  const poolConfig = buildPostgresPoolConfig(connectionString, process.env, options);
+  const pool = new pg.Pool(poolConfig);
+
+  pool.on('error', (err: Error) => {
+    if (process.env.SAFEROAM_LOG_SILENT !== 'true') {
+      process.stderr.write(
+        `${JSON.stringify({
+          timestamp: new Date().toISOString(),
+          level: 'error',
+          component: 'postgres-pool',
+          applicationName: poolConfig.application_name,
+          msg: 'Unexpected error on idle PostgreSQL client',
+          error: err.message,
+        })}\n`
+      );
+    }
   });
 
   const executor: SqlExecutor = {
     async query<TRow = Record<string, unknown>>(sql: string, params: readonly unknown[] = []) {
-      const result = await pool.query(sql, params);
+      const result = await pool.query(sql, [...params]);
       return {
         rows: result.rows as TRow[],
         rowCount: result.rowCount ?? result.rows.length,
@@ -131,7 +286,7 @@ export async function createPostgresExecutor(connectionString: string): Promise<
       const client = await pool.connect();
       const txExecutor: SqlExecutor = {
         async query<TRow = Record<string, unknown>>(sql: string, params: readonly unknown[] = []) {
-          const result = await client.query(sql, params);
+          const result = await client.query(sql, [...params]);
           return {
             rows: result.rows as TRow[],
             rowCount: result.rowCount ?? result.rows.length,
@@ -150,7 +305,11 @@ export async function createPostgresExecutor(connectionString: string): Promise<
         await client.query('COMMIT');
         return value;
       } catch (err) {
-        await client.query('ROLLBACK');
+        try {
+          await client.query('ROLLBACK');
+        } catch {
+          // Preserve the original transaction error
+        }
         throw err;
       } finally {
         client.release();
@@ -172,6 +331,12 @@ export async function createPostgresExecutor(connectionString: string): Promise<
   return executor;
 }
 
+export interface OutboxFailureMetadata {
+  readonly errorMessage?: string;
+  readonly nextAttemptAt?: string | null;
+  readonly deadLetteredAt?: string | null;
+}
+
 export interface OutboxStore {
   enqueue<T>(
     sourceService: string,
@@ -183,14 +348,35 @@ export interface OutboxStore {
     idempotencyKey: string,
     traceparent?: string
   ): Promise<OutboxRecord<T>> | OutboxRecord<T>;
-  listPending(limit?: number): Promise<OutboxRecord[]> | OutboxRecord[];
+  listPending(
+    limit?: number,
+    options?: { readonly includeScheduled?: boolean }
+  ): Promise<OutboxRecord[]> | OutboxRecord[];
   markPublished(id: string): Promise<void> | void;
-  markAttemptFailed(id: string, maxAttempts: number): Promise<void> | void;
+  markAttemptFailed(
+    id: string,
+    maxAttempts: number,
+    meta?: OutboxFailureMetadata
+  ): Promise<void> | void;
   pendingCount(): Promise<number> | number;
+  listFailed?(limit?: number): Promise<OutboxRecord[]> | OutboxRecord[];
+  failedCount?(): Promise<number> | number;
+  getByIdempotencyKey?(idempotencyKey: string): Promise<OutboxRecord | null> | OutboxRecord | null;
+}
+
+export interface PostgresOutboxOptions {
+  readonly supportsRetryMetadata?: boolean;
 }
 
 export class PostgresOutboxStore implements OutboxStore {
-  constructor(private readonly db: SqlExecutor) {}
+  private readonly supportsRetryMetadata: boolean;
+
+  constructor(
+    private readonly db: SqlExecutor,
+    options: PostgresOutboxOptions = {}
+  ) {
+    this.supportsRetryMetadata = options.supportsRetryMetadata ?? false;
+  }
 
   public async enqueue<T>(
     sourceService: string,
@@ -240,10 +426,35 @@ export class PostgresOutboxStore implements OutboxStore {
       attempts: 0,
       createdAt: envelope.occurredAt,
       publishedAt: null,
+      nextAttemptAt: envelope.occurredAt,
+      lastError: null,
+      deadLetteredAt: null,
     };
   }
 
-  public async listPending(limit = 50): Promise<OutboxRecord[]> {
+  public async listPending(
+    limit = 50,
+    options: { readonly includeScheduled?: boolean } = {}
+  ): Promise<OutboxRecord[]> {
+    const sql = this.supportsRetryMetadata
+      ? options.includeScheduled
+        ? `SELECT id, aggregate_type, aggregate_id, topic, event_type, payload, status, attempts, created_at, published_at, next_attempt_at, last_error, dead_lettered_at
+           FROM outbox_events
+           WHERE status = 'pending'
+           ORDER BY next_attempt_at ASC, created_at ASC
+           LIMIT $1`
+        : `SELECT id, aggregate_type, aggregate_id, topic, event_type, payload, status, attempts, created_at, published_at, next_attempt_at, last_error, dead_lettered_at
+           FROM outbox_events
+           WHERE status = 'pending' AND next_attempt_at <= NOW()
+           ORDER BY next_attempt_at ASC, created_at ASC
+           LIMIT $1
+           FOR UPDATE SKIP LOCKED`
+      : `SELECT id, aggregate_type, aggregate_id, topic, event_type, payload, status, attempts, created_at, published_at
+         FROM outbox_events
+         WHERE status = 'pending'
+         ORDER BY created_at ASC
+         LIMIT $1`;
+
     const res = await this.db.query<{
       id: string;
       aggregate_type: string;
@@ -255,14 +466,10 @@ export class PostgresOutboxStore implements OutboxStore {
       attempts: number;
       created_at: string;
       published_at: string | null;
-    }>(
-      `SELECT id, aggregate_type, aggregate_id, topic, event_type, payload, status, attempts, created_at, published_at
-       FROM outbox_events
-       WHERE status = 'pending'
-       ORDER BY created_at ASC
-       LIMIT $1`,
-      [limit]
-    );
+      next_attempt_at?: string | null;
+      last_error?: string | null;
+      dead_lettered_at?: string | null;
+    }>(sql, [limit]);
 
     return res.rows.map((r) => ({
       id: r.id,
@@ -275,17 +482,143 @@ export class PostgresOutboxStore implements OutboxStore {
       attempts: r.attempts,
       createdAt: r.created_at,
       publishedAt: r.published_at,
+      nextAttemptAt: r.next_attempt_at ?? null,
+      lastError: r.last_error ?? null,
+      deadLetteredAt: r.dead_lettered_at ?? null,
+    }));
+  }
+
+  public async getByIdempotencyKey(idempotencyKey: string): Promise<OutboxRecord | null> {
+    const sql = this.supportsRetryMetadata
+      ? `SELECT id, aggregate_type, aggregate_id, topic, event_type, payload, status, attempts, created_at, published_at, next_attempt_at, last_error, dead_lettered_at
+         FROM outbox_events
+         WHERE payload->>'idempotencyKey' = $1
+         ORDER BY created_at DESC
+         LIMIT 1`
+      : `SELECT id, aggregate_type, aggregate_id, topic, event_type, payload, status, attempts, created_at, published_at
+         FROM outbox_events
+         WHERE payload->>'idempotencyKey' = $1
+         ORDER BY created_at DESC
+         LIMIT 1`;
+    const res = await this.db.query<{
+      id: string;
+      aggregate_type: string;
+      aggregate_id: string;
+      topic: KafkaTopic;
+      event_type: string;
+      payload: EventEnvelope;
+      status: 'pending' | 'published' | 'failed';
+      attempts: number;
+      created_at: string;
+      published_at: string | null;
+      next_attempt_at?: string | null;
+      last_error?: string | null;
+      dead_lettered_at?: string | null;
+    }>(sql, [idempotencyKey]);
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      id: r.id,
+      aggregateType: r.aggregate_type,
+      aggregateId: r.aggregate_id,
+      topic: r.topic,
+      eventType: r.event_type,
+      payload: typeof r.payload === 'string' ? (JSON.parse(r.payload) as EventEnvelope) : r.payload,
+      status: r.status,
+      attempts: r.attempts,
+      createdAt: r.created_at,
+      publishedAt: r.published_at,
+      nextAttemptAt: r.next_attempt_at ?? null,
+      lastError: r.last_error ?? null,
+      deadLetteredAt: r.dead_lettered_at ?? null,
+    };
+  }
+
+  public async listFailed(limit = 50): Promise<OutboxRecord[]> {
+    const sql = this.supportsRetryMetadata
+      ? `SELECT id, aggregate_type, aggregate_id, topic, event_type, payload, status, attempts, created_at, published_at, next_attempt_at, last_error, dead_lettered_at
+         FROM outbox_events
+         WHERE status = 'failed'
+         ORDER BY created_at DESC
+         LIMIT $1`
+      : `SELECT id, aggregate_type, aggregate_id, topic, event_type, payload, status, attempts, created_at, published_at
+         FROM outbox_events
+         WHERE status = 'failed'
+         ORDER BY created_at DESC
+         LIMIT $1`;
+
+    const res = await this.db.query<{
+      id: string;
+      aggregate_type: string;
+      aggregate_id: string;
+      topic: KafkaTopic;
+      event_type: string;
+      payload: EventEnvelope;
+      status: 'pending' | 'published' | 'failed';
+      attempts: number;
+      created_at: string;
+      published_at: string | null;
+      next_attempt_at?: string | null;
+      last_error?: string | null;
+      dead_lettered_at?: string | null;
+    }>(sql, [limit]);
+
+    return res.rows.map((r) => ({
+      id: r.id,
+      aggregateType: r.aggregate_type,
+      aggregateId: r.aggregate_id,
+      topic: r.topic,
+      eventType: r.event_type,
+      payload: typeof r.payload === 'string' ? (JSON.parse(r.payload) as EventEnvelope) : r.payload,
+      status: r.status,
+      attempts: r.attempts,
+      createdAt: r.created_at,
+      publishedAt: r.published_at,
+      nextAttemptAt: r.next_attempt_at ?? null,
+      lastError: r.last_error ?? null,
+      deadLetteredAt: r.dead_lettered_at ?? null,
     }));
   }
 
   public async markPublished(id: string): Promise<void> {
+    if (this.supportsRetryMetadata) {
+      await this.db.query(
+        `UPDATE outbox_events SET status = 'published', published_at = NOW(), last_error = NULL WHERE id = $1`,
+        [id]
+      );
+      return;
+    }
     await this.db.query(
       `UPDATE outbox_events SET status = 'published', published_at = NOW() WHERE id = $1`,
       [id]
     );
   }
 
-  public async markAttemptFailed(id: string, maxAttempts: number): Promise<void> {
+  public async markAttemptFailed(
+    id: string,
+    maxAttempts: number,
+    meta: OutboxFailureMetadata = {}
+  ): Promise<void> {
+    if (this.supportsRetryMetadata) {
+      await this.db.query(
+        `UPDATE outbox_events
+         SET attempts = attempts + 1,
+             status = CASE WHEN attempts + 1 >= $2 THEN 'failed' ELSE 'pending' END,
+             last_error = $3,
+             next_attempt_at = COALESCE($4::timestamptz, NOW()),
+             dead_lettered_at = CASE WHEN attempts + 1 >= $2 THEN COALESCE($5::timestamptz, NOW()) ELSE dead_lettered_at END
+         WHERE id = $1`,
+        [
+          id,
+          maxAttempts,
+          meta.errorMessage ?? null,
+          meta.nextAttemptAt ?? new Date().toISOString(),
+          meta.deadLetteredAt ?? null,
+        ]
+      );
+      return;
+    }
+
     await this.db.query(
       `UPDATE outbox_events
        SET attempts = attempts + 1,
@@ -301,41 +634,156 @@ export class PostgresOutboxStore implements OutboxStore {
     );
     return Number(res.rows[0]?.count ?? 0);
   }
+
+  public async failedCount(): Promise<number> {
+    const res = await this.db.query<{ count: string }>(
+      `SELECT COUNT(*)::text AS count FROM outbox_events WHERE status = 'failed'`
+    );
+    return Number(res.rows[0]?.count ?? 0);
+  }
 }
 
 export interface EventBusPublisher {
   publish(topic: KafkaTopic, envelope: EventEnvelope): Promise<void>;
 }
 
+export interface OutboxRelayOptions {
+  readonly pollIntervalMs?: number;
+  readonly batchSize?: number;
+  readonly maxAttempts?: number;
+  readonly baseBackoffMs?: number;
+  readonly maxBackoffMs?: number;
+  readonly onDeadLetter?: (record: OutboxRecord, reason: string) => Promise<void> | void;
+  readonly logger?: {
+    info: (msg: string, fields?: Record<string, unknown>) => void;
+    warn: (msg: string, fields?: Record<string, unknown>) => void;
+    error: (msg: string, fields?: Record<string, unknown>) => void;
+  };
+}
+
+export interface OutboxFlushResult {
+  readonly published: number;
+  readonly failed: number;
+}
+
+export interface OutboxRelayStats {
+  readonly running: boolean;
+  readonly publishedTotal: number;
+  readonly failedAttemptsTotal: number;
+  readonly deadLetteredTotal: number;
+  readonly lastError: string | null;
+  readonly lastFlushAt: string | null;
+}
+
 export class OutboxRelayWorker {
   private timer: ReturnType<typeof setInterval> | null = null;
   private running = false;
+  private flushing: Promise<OutboxFlushResult> | null = null;
+  private publishedTotal = 0;
+  private failedAttemptsTotal = 0;
+  private deadLetteredTotal = 0;
+  private lastError: string | null = null;
+  private lastFlushAt: string | null = null;
 
   constructor(
     private readonly store: OutboxStore,
     private readonly publisher: EventBusPublisher,
-    private readonly options: { pollIntervalMs?: number; batchSize?: number; maxAttempts?: number } = {}
+    private readonly options: OutboxRelayOptions = {}
   ) {}
 
-  public async flushOnce(): Promise<{ published: number; failed: number }> {
-    const batchSize = this.options.batchSize ?? 25;
-    const maxAttempts = this.options.maxAttempts ?? 5;
-    const pending = await this.store.listPending(batchSize);
-    let published = 0;
-    let failed = 0;
+  public getStats(): OutboxRelayStats {
+    return {
+      running: this.running,
+      publishedTotal: this.publishedTotal,
+      failedAttemptsTotal: this.failedAttemptsTotal,
+      deadLetteredTotal: this.deadLetteredTotal,
+      lastError: this.lastError,
+      lastFlushAt: this.lastFlushAt,
+    };
+  }
 
-    for (const record of pending) {
-      try {
-        await this.publisher.publish(record.topic, record.payload);
-        await this.store.markPublished(record.id);
-        published += 1;
-      } catch {
-        await this.store.markAttemptFailed(record.id, maxAttempts);
-        failed += 1;
-      }
+  public async flushOnce(): Promise<OutboxFlushResult> {
+    if (this.flushing) {
+      return this.flushing;
     }
 
-    return { published, failed };
+    const run = async (): Promise<OutboxFlushResult> => {
+      const batchSize = this.options.batchSize ?? 25;
+      const maxAttempts = this.options.maxAttempts ?? 5;
+      const baseBackoffMs = Math.max(0, this.options.baseBackoffMs ?? 0);
+      const maxBackoffMs = Math.max(baseBackoffMs, this.options.maxBackoffMs ?? 30_000);
+
+      const pending = await this.store.listPending(batchSize);
+      let published = 0;
+      let failed = 0;
+
+      for (const record of pending) {
+        try {
+          await this.publisher.publish(record.topic, record.payload);
+          await this.store.markPublished(record.id);
+          published += 1;
+          this.publishedTotal += 1;
+        } catch (err) {
+          const reason = err instanceof Error ? err.message : String(err);
+          const nextAttemptNumber = record.attempts + 1;
+          const willDeadLetter = nextAttemptNumber >= maxAttempts;
+          const delayMs =
+            !willDeadLetter && baseBackoffMs > 0
+              ? Math.min(maxBackoffMs, baseBackoffMs * 2 ** record.attempts)
+              : 0;
+          const nextAttemptAt = new Date(Date.now() + delayMs).toISOString();
+          const deadLetteredAt = willDeadLetter ? new Date().toISOString() : null;
+
+          await this.store.markAttemptFailed(record.id, maxAttempts, {
+            errorMessage: reason,
+            nextAttemptAt,
+            deadLetteredAt,
+          });
+          failed += 1;
+          this.failedAttemptsTotal += 1;
+          this.lastError = reason;
+
+          if (willDeadLetter) {
+            this.deadLetteredTotal += 1;
+            this.options.logger?.error('Outbox event exhausted retries and moved to failed/DLQ state', {
+              outboxId: record.id,
+              topic: record.topic,
+              eventType: record.eventType,
+              attempts: nextAttemptNumber,
+              error: reason,
+            });
+            if (this.options.onDeadLetter) {
+              try {
+                await this.options.onDeadLetter(
+                  { ...record, attempts: nextAttemptNumber, status: 'failed', lastError: reason, deadLetteredAt },
+                  reason
+                );
+              } catch {
+                // Keep outbox row marked failed even if external DLQ sink is also unavailable
+              }
+            }
+          } else {
+            this.options.logger?.warn('Outbox publish failed; scheduled retry with backoff', {
+              outboxId: record.id,
+              topic: record.topic,
+              eventType: record.eventType,
+              attempt: nextAttemptNumber,
+              maxAttempts,
+              nextAttemptAt,
+              error: reason,
+            });
+          }
+        }
+      }
+
+      this.lastFlushAt = new Date().toISOString();
+      return { published, failed };
+    };
+
+    this.flushing = run().finally(() => {
+      this.flushing = null;
+    });
+    return this.flushing;
   }
 
   public start(): void {
@@ -371,4 +819,14 @@ CREATE TABLE IF NOT EXISTS outbox_events (
   published_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS idx_outbox_events_pending ON outbox_events (status, created_at) WHERE status = 'pending';
+`;
+
+export const OUTBOX_RETRY_AND_DLQ_MIGRATION_SQL = `
+ALTER TABLE outbox_events
+  ADD COLUMN IF NOT EXISTS next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  ADD COLUMN IF NOT EXISTS last_error TEXT,
+  ADD COLUMN IF NOT EXISTS dead_lettered_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_outbox_events_due
+  ON outbox_events (status, next_attempt_at, created_at)
+  WHERE status = 'pending';
 `;

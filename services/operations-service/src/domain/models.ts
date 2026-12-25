@@ -22,7 +22,7 @@ export type StoredAuditLog = AuditEventPayload & { id: string; recordedAt: strin
 
 export interface OperationsRepository {
   recordAudit(log: StoredAuditLog): Promise<StoredAuditLog>;
-  listAuditLogs(limit: number): Promise<StoredAuditLog[]>;
+  listAuditLogs(limit: number, cursor?: string | null): Promise<StoredAuditLog[]>;
   countAuditLogs(): Promise<number>;
   listFeatureFlags(): Promise<FeatureFlag[]>;
   upsertFeatureFlag(key: string, enabled: boolean, description?: string): Promise<FeatureFlag>;

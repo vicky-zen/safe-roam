@@ -198,6 +198,7 @@ export interface RateLimitResult {
   allowed: boolean;
   remaining: number;
   resetAtMs: number;
+  degraded?: boolean;
 }
 
 export interface RateLimiter {

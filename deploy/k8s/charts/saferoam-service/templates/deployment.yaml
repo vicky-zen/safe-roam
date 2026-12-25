@@ -73,7 +73,7 @@ spec:
           envFrom:
             - secretRef:
                 name: {{ include "saferoam.fullname" . }}-secrets
-                optional: true
+                optional: false
           {{- end }}
           lifecycle:
             preStop:

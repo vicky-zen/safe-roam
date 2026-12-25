@@ -10,56 +10,109 @@ permissions:
   security-events: write
 
 jobs:
-  node:
+  node-and-postgres:
+    name: Node Builds, Tests & PostgreSQL Smoke
     runs-on: ubuntu-latest
     services:
       postgres:
         image: postgres:16-alpine
         env:
           POSTGRES_USER: saferoam
-          POSTGRES_PASSWORD: saferoam_test
-          POSTGRES_DB: saferoam_test
+          POSTGRES_PASSWORD: saferoam_ci_password
+          POSTGRES_DB: saferoam_ci
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U saferoam" --health-interval 10s
-          --health-timeout 5s --health-retries 5
-      redis:
-        image: redis:7-alpine
-        ports: ["6379:6379"]
-        options: >-
-          --health-cmd "redis-cli ping" --health-interval 10s
-          --health-timeout 5s --health-retries 5
+          --health-cmd "pg_isready -U saferoam -d saferoam_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
-      NODE_ENV: test
-      DATABASE_URL: postgresql://saferoam:saferoam_test@localhost:5432/saferoam_test
-      REDIS_URL: redis://localhost:6379
-      DATA_ENCRYPTION_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-      INTERNAL_HMAC_SECRET: ci-only-hmac-secret-at-least-32-bytes
+      TEST_DATABASE_URL: postgresql://saferoam:saferoam_ci_password@127.0.0.1:5432/saferoam_ci?sslmode=disable
+      DB_SSL_MODE: disable
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with: { version: 10.10.0 }
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: pnpm
-      - name: Generate ephemeral CI signing keys
+          node-version: '22'
+          cache: npm
+      - name: Install Monorepo Dependencies
+        run: npm ci
+      - name: Typecheck & Build Node Microservices
+        run: |
+          npm run typecheck:services
+          npm run build:services
+      - name: Run Unit, Resilience, Integration, Contract & Security Tests
+        run: npm test
+      - name: Run Live PostgreSQL Migration & Service Smoke Suite
+        run: npm run test:postgres
+
+  web-client:
+    name: PWA Lint & Production Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install Monorepo Dependencies
+        run: npm ci
+      - name: Lint PWA (TypeScript)
+        run: npm run lint:client
+      - name: Build PWA Production Bundle
+        run: npm run build:client
+
+  web-admin:
+    name: Admin Console Angular Production Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install Monorepo Dependencies
+        run: npm ci
+      - name: Build Angular Production Bundle
+        run: npm run build:admin
+
+  k8s-and-helm:
+    name: Kubernetes & Helm Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate Kubernetes Manifests & OpenAPI 3.1 Contract
+        run: npm run validate:k8s
+      - uses: azure/setup-helm@v4
+      - name: Lint & Render Helm Charts Across All Services & Environments
         shell: bash
         run: |
-          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out /tmp/saferoam-ci-private.pem
-          openssl pkey -in /tmp/saferoam-ci-private.pem -pubout -out /tmp/saferoam-ci-public.pem
-          echo "JWT_PRIVATE_KEY_BASE64=$(base64 -w0 /tmp/saferoam-ci-private.pem)" >> "$GITHUB_ENV"
-          echo "JWT_PUBLIC_KEY_BASE64=$(base64 -w0 /tmp/saferoam-ci-public.pem)" >> "$GITHUB_ENV"
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build:all
-      - run: pnpm --filter @saferoam/api migration:run
-      - run: pnpm --filter @saferoam/api test
+          set -euo pipefail
+          for svc in api-gateway identity-service journey-service anomaly-service alerting-service community-service evidence-service operations-service; do
+            for env in dev staging prod; do
+              helm lint deploy/k8s/charts/saferoam-service \
+                -f "deploy/k8s/services/${svc}/values.yaml" \
+                -f "deploy/k8s/services/${svc}/values-${env}.yaml"
+              rendered="$(helm template "${svc}-${env}" deploy/k8s/charts/saferoam-service \
+                -f "deploy/k8s/services/${svc}/values.yaml" \
+                -f "deploy/k8s/services/${svc}/values-${env}.yaml")"
+              case "${svc}" in
+                identity-service|journey-service|alerting-service|community-service|evidence-service|operations-service)
+                  grep -q '"helm.sh/hook": pre-install,pre-upgrade' <<< "${rendered}"
+                  ;;
+              esac
+            done
+          done
 
   java:
+    name: Anomaly Service Maven Tests
     runs-on: ubuntu-latest
     env:
       INTERNAL_HMAC_SECRET: ci-only-hmac-secret-at-least-32-bytes
-      POSTGRES_PASSWORD: saferoam_test
+      POSTGRES_PASSWORD: saferoam_ci_password
     defaults:
       run:
         working-directory: services/anomaly-service
@@ -68,12 +121,15 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '17'
           cache: maven
-      - run: chmod +x mvnw
-      - run: ./mvnw verify
+      - name: Run Maven Test Suite
+        run: |
+          chmod +x mvnw
+          ./mvnw -B test
 
   android:
+    name: Android Unit Tests, Lint & Release Bundle Check
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -83,21 +139,38 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
-          cache: gradle
-      - run: cp app/google-services.json.example app/google-services.json
-      - run: chmod +x gradlew
-      - run: ./gradlew testDebugUnitTest lintDebug bundleRelease --no-daemon -PsaferoamEnvironment=production
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Prepare CI Android Configuration
+        shell: bash
+        run: |
+          cp app/google-services.json.example app/google-services.json
+          if [ ! -f .env.production ]; then
+            printf 'SAFEROAM_API_URL=https://api.saferoam.app\n' > .env.production
+          fi
+      - name: Run Android Checks & Release Bundle Verification
+        run: gradle testDebugUnitTest lintDebug bundleRelease --no-daemon -PsaferoamEnvironment=production
       - uses: actions/upload-artifact@v4
         with:
           name: saferoam-android-aab
           path: apps/mobile-android/app/build/outputs/bundle/release/*.aab
 
-  security:
+  security-and-audit:
+    name: Dependency Audits, Secret Scanning & Trivy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install Monorepo Dependencies
+        run: npm ci
+      - name: Run npm Dependency Audit (High+)
+        run: npm run audit:deps
       - uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

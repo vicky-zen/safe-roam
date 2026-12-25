@@ -47,3 +47,7 @@ externalSecrets:
     - secretKey: AWS_SECRET_ACCESS_KEY
       remoteKey: saferoam/evidence/s3
       property: secret_access_key
+    - secretKey: INTERNAL_SERVICE_TOKEN
+      remoteKey: saferoam/shared/internal-auth
+      property: service_token
+

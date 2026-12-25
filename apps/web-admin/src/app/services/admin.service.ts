@@ -98,9 +98,11 @@ export interface ApiResponse<T> {
 export interface PaginatedApiResponse<T> extends ApiResponse<T[]> {
   meta: {
     total: number;
-    page: number;
+    page?: number;
     limit: number;
     pages?: number;
+    nextCursor?: string | null;
+    hasMore?: boolean;
   };
 }
 
@@ -293,7 +295,7 @@ export class AdminService {
   }
 
   // Journey Endpoints
-  getJourneys(params: { page?: number; limit?: number }): Observable<any> {
+  getJourneys(params: { page?: number; limit?: number; cursor?: string }): Observable<any> {
     return this.http.get<any>('/api/admin/journeys', { params: params as any });
   }
 
@@ -302,7 +304,7 @@ export class AdminService {
   }
 
   // Alert Endpoints
-  getAlerts(params: { page?: number; limit?: number }): Observable<any> {
+  getAlerts(params: { page?: number; limit?: number; cursor?: string }): Observable<any> {
     return this.http.get<any>('/api/admin/alerts', { params: params as any });
   }
 
@@ -311,8 +313,8 @@ export class AdminService {
   }
 
   // Zone Endpoints
-  getZones(): Observable<any> {
-    return this.http.get<any>('/api/admin/zones');
+  getZones(params?: { limit?: number; cursor?: string }): Observable<any> {
+    return this.http.get<any>('/api/admin/zones', params ? { params: params as any } : undefined);
   }
 
   verifyZone(id: string, status: 'verified' | 'rejected'): Observable<any> {
@@ -337,7 +339,7 @@ export class AdminService {
   }
 
   // Audit Logs Endpoints
-  getAuditLogs(params: { page?: number; limit?: number }): Observable<PaginatedApiResponse<AdminAuditLog>> {
+  getAuditLogs(params: { page?: number; limit?: number; cursor?: string }): Observable<PaginatedApiResponse<AdminAuditLog>> {
     return this.http.get<PaginatedApiResponse<AdminAuditLog>>('/api/admin/audit-logs', { params: params as any });
   }
 

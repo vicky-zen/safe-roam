@@ -86,21 +86,21 @@
       </div>
 
       <!-- Pagination -->
-      @if (totalLogs() > 0) {
+      @if (totalLogs() > 0 || hasMore() || page() > 1) {
         <div class="logs-pagination">
           <button 
             [disabled]="page() === 1" 
-            (click)="page.set(page() - 1); loadLogs()" 
+            (click)="prevPage()" 
             class="sr-btn sr-btn-secondary pagination-btn"
           >
             <sr-icon name="angle-left" />
           </button>
           <span class="pagination-text">
-            Page {{ page() }} of {{ Math.ceil(totalLogs() / limit()) }}
+            Page {{ page() }}@if (totalLogs() > 0) { of {{ Math.ceil(totalLogs() / limit()) }}}
           </span>
           <button 
-            [disabled]="page() * limit() >= totalLogs()" 
-            (click)="page.set(page() + 1); loadLogs()" 
+            [disabled]="!hasMore() && page() * limit() >= totalLogs()" 
+            (click)="nextPage()" 
             class="sr-btn sr-btn-secondary pagination-btn"
           >
             <sr-icon name="angle-right" />

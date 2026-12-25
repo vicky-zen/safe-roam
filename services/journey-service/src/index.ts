@@ -4,11 +4,13 @@ import { PostgresJourneyRepository } from './infrastructure/repositories.js';
 
 async function bootstrap() {
   if (process.env.DATABASE_URL) {
-    const db = await createPostgresExecutor(process.env.DATABASE_URL);
+    const db = await createPostgresExecutor(process.env.DATABASE_URL, {
+      applicationName: 'journey-service',
+    });
     const app = createJourneyApp({
       db,
       repository: new PostgresJourneyRepository(db),
-      outbox: new PostgresOutboxStore(db),
+      outbox: new PostgresOutboxStore(db, { supportsRetryMetadata: true }),
     });
     app.start();
     return;
@@ -18,4 +20,15 @@ async function bootstrap() {
   app.start();
 }
 
-void bootstrap();
+void bootstrap().catch((err) => {
+  process.stderr.write(
+    `${JSON.stringify({
+      timestamp: new Date().toISOString(),
+      level: 'error',
+      service: 'journey-service',
+      msg: 'Fatal startup error',
+      error: err instanceof Error ? err.message : String(err),
+    })}\n`
+  );
+  process.exit(1);
+});

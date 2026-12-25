@@ -21,6 +21,10 @@ export class AuditLogsComponent implements OnInit {
   page = signal(1);
   limit = signal(10);
   isLoading = signal(false);
+  nextCursor = signal<string | null>(null);
+  hasMore = signal(false);
+  private currentCursor: string | null = null;
+  private cursorStack: Array<string | null> = [];
 
   loadingRows = Array(10).fill({ isSkeleton: true });
   displayLogs = computed(() => {
@@ -39,7 +43,7 @@ export class AuditLogsComponent implements OnInit {
       {
         label: 'Sync Log Stream',
         icon: 'refresh',
-        action: () => this.loadLogs(),
+        action: () => this.refreshFromStart(),
         ariaLabel: 'Refresh compliance logs'
       }
     ]);
@@ -47,24 +51,59 @@ export class AuditLogsComponent implements OnInit {
   }
 
   onLazyLoad(event: TableLazyLoadEvent): void {
-    const first = event.first ?? 0;
     const rows = event.rows ?? 10;
-    this.page.set(Math.floor(first / rows) + 1);
-    this.limit.set(rows);
+    if (rows !== this.limit()) {
+      this.limit.set(rows);
+      this.refreshFromStart();
+    }
+  }
+
+  refreshFromStart(): void {
+    this.page.set(1);
+    this.currentCursor = null;
+    this.cursorStack = [];
+    this.loadLogs();
+  }
+
+  nextPage(): void {
+    const cursor = this.nextCursor();
+    if (this.hasMore() && cursor) {
+      this.cursorStack.push(this.currentCursor);
+      this.currentCursor = cursor;
+      this.page.set(this.page() + 1);
+      this.loadLogs();
+      return;
+    }
+    if (this.page() * this.limit() < this.totalLogs()) {
+      this.page.set(this.page() + 1);
+      this.loadLogs();
+    }
+  }
+
+  prevPage(): void {
+    if (this.page() <= 1) return;
+    if (this.cursorStack.length > 0) {
+      this.currentCursor = this.cursorStack.pop() ?? null;
+    } else {
+      this.currentCursor = null;
+    }
+    this.page.set(this.page() - 1);
     this.loadLogs();
   }
 
   loadLogs(): void {
     this.isLoading.set(true);
-    this.adminService.getAuditLogs({
-      page: this.page(),
-      limit: this.limit()
-    }).subscribe({
+    const params: { page?: number; limit: number; cursor?: string } = this.currentCursor
+      ? { limit: this.limit(), cursor: this.currentCursor }
+      : { page: this.page(), limit: this.limit() };
+    this.adminService.getAuditLogs(params).subscribe({
       next: (res) => {
         this.isLoading.set(false);
         if (res.success) {
           this.logs.set(res.data);
-          this.totalLogs.set(res.meta.total);
+          this.totalLogs.set(res.meta.total ?? res.data.length);
+          this.nextCursor.set(res.meta.nextCursor ?? null);
+          this.hasMore.set(Boolean(res.meta.hasMore));
         }
       },
       error: () => this.isLoading.set(false)
