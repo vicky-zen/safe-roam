@@ -1,5 +1,6 @@
 import { decodeCursor, type DeadLetterEnvelope, type SqlExecutor } from '@saferoam/contracts';
 import type {
+  AdminListAlertsOptions,
   AlertDeliveryRecord,
   AlertDeliveryRepository,
   AlertRecord,
@@ -219,6 +220,88 @@ export class PostgresAlertRepository implements AlertRepository {
       params
     );
     return res.rows.map(mapAlertRow);
+  }
+
+  public async listAllAlerts(options?: AdminListAlertsOptions): Promise<AlertRecord[]> {
+    const limit = Math.min(Math.max(Math.trunc(options?.limit ?? 20) || 20, 1), 100);
+    const params: unknown[] = [];
+    const clauses: string[] = [];
+    if (!options?.includeCovert) {
+      clauses.push('is_covert = FALSE');
+    }
+    if (options?.userId) {
+      params.push(options.userId);
+      clauses.push(`user_id = $${params.length}`);
+    }
+    if (options?.status) {
+      params.push(options.status);
+      clauses.push(`status = $${params.length}`);
+    }
+    if (options?.cursor) {
+      const cur = decodeCursor(options.cursor);
+      params.push(cur.ts, cur.id);
+      clauses.push(`(created_at, id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`);
+    }
+    params.push(limit + 1);
+    const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    const res = await this.db.query<AlertRow>(
+      `SELECT * FROM alerts ${whereSql} ORDER BY created_at DESC, id DESC LIMIT $${params.length}`,
+      params
+    );
+    return res.rows.map(mapAlertRow);
+  }
+
+  public async countAlerts(options?: {
+    readonly status?: AlertStatus;
+    readonly userId?: string;
+    readonly includeCovert?: boolean;
+  }): Promise<number> {
+    const params: unknown[] = [];
+    const clauses: string[] = [];
+    if (!options?.includeCovert) {
+      clauses.push('is_covert = FALSE');
+    }
+    if (options?.userId) {
+      params.push(options.userId);
+      clauses.push(`user_id = $${params.length}`);
+    }
+    if (options?.status) {
+      params.push(options.status);
+      clauses.push(`status = $${params.length}`);
+    }
+    const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    const res = await this.db.query<{ total: string | number }>(
+      `SELECT COUNT(*)::int AS total FROM alerts ${whereSql}`,
+      params
+    );
+    return Number(res.rows[0]?.total ?? 0);
+  }
+
+  public async listActiveEscalations(options?: {
+    readonly limit?: number;
+    readonly cursor?: string | null;
+  }): Promise<AlertRecord[]> {
+    const limit = Math.min(Math.max(Math.trunc(options?.limit ?? 50) || 50, 1), 100);
+    const params: unknown[] = [];
+    const clauses: string[] = [`status IN ('active', 'acknowledged', 'manual_handoff_requested')`];
+    if (options?.cursor) {
+      const cur = decodeCursor(options.cursor);
+      params.push(cur.ts, cur.id);
+      clauses.push(`(created_at, id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`);
+    }
+    params.push(limit + 1);
+    const res = await this.db.query<AlertRow>(
+      `SELECT * FROM alerts WHERE ${clauses.join(' AND ')} ORDER BY created_at DESC, id DESC LIMIT $${params.length}`,
+      params
+    );
+    return res.rows.map(mapAlertRow);
+  }
+
+  public async countActiveEscalations(): Promise<number> {
+    const res = await this.db.query<{ total: string | number }>(
+      `SELECT COUNT(*)::int AS total FROM alerts WHERE status IN ('active', 'acknowledged', 'manual_handoff_requested')`
+    );
+    return Number(res.rows[0]?.total ?? 0);
   }
 
   public async create(a: AlertRecord): Promise<AlertRecord> {
@@ -471,6 +554,90 @@ export class InMemoryAlertRepository implements AlertRepository {
         })
       : sorted;
     return filtered.slice(0, limit + 1).map((a) => ({ ...a }));
+  }
+
+  public async listAllAlerts(options?: AdminListAlertsOptions): Promise<AlertRecord[]> {
+    const sorted = [...this.byId.values()]
+      .filter((a) => {
+        if (!options?.includeCovert && a.isCovert) return false;
+        if (options?.userId && a.userId !== options.userId) return false;
+        if (options?.status && a.status !== options.status) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const diff = Date.parse(b.createdAt) - Date.parse(a.createdAt);
+        return diff !== 0 ? diff : b.id.localeCompare(a.id);
+      });
+    const limit = Math.min(Math.max(Math.trunc(options?.limit ?? 20) || 20, 1), 100);
+    const cur = options?.cursor ? decodeCursor(options.cursor) : null;
+    const curEpoch = cur ? Date.parse(cur.ts) : null;
+    const filtered = cur
+      ? sorted.filter((a) => {
+          const ts = Date.parse(a.createdAt);
+          if (ts < curEpoch!) return true;
+          if (ts > curEpoch!) return false;
+          return a.id.localeCompare(cur.id) < 0;
+        })
+      : sorted;
+    return filtered.slice(0, limit + 1).map((a) => ({ ...a }));
+  }
+
+  public async countAlerts(options?: {
+    readonly status?: AlertStatus;
+    readonly userId?: string;
+    readonly includeCovert?: boolean;
+  }): Promise<number> {
+    let total = 0;
+    for (const a of this.byId.values()) {
+      if (!options?.includeCovert && a.isCovert) continue;
+      if (options?.userId && a.userId !== options.userId) continue;
+      if (options?.status && a.status !== options.status) continue;
+      total += 1;
+    }
+    return total;
+  }
+
+  public async listActiveEscalations(options?: {
+    readonly limit?: number;
+    readonly cursor?: string | null;
+  }): Promise<AlertRecord[]> {
+    const sorted = [...this.byId.values()]
+      .filter(
+        (a) =>
+          a.status === 'active' ||
+          a.status === 'acknowledged' ||
+          a.status === 'manual_handoff_requested'
+      )
+      .sort((a, b) => {
+        const diff = Date.parse(b.createdAt) - Date.parse(a.createdAt);
+        return diff !== 0 ? diff : b.id.localeCompare(a.id);
+      });
+    const limit = Math.min(Math.max(Math.trunc(options?.limit ?? 50) || 50, 1), 100);
+    const cur = options?.cursor ? decodeCursor(options.cursor) : null;
+    const curEpoch = cur ? Date.parse(cur.ts) : null;
+    const filtered = cur
+      ? sorted.filter((a) => {
+          const ts = Date.parse(a.createdAt);
+          if (ts < curEpoch!) return true;
+          if (ts > curEpoch!) return false;
+          return a.id.localeCompare(cur.id) < 0;
+        })
+      : sorted;
+    return filtered.slice(0, limit + 1).map((a) => ({ ...a }));
+  }
+
+  public async countActiveEscalations(): Promise<number> {
+    let total = 0;
+    for (const a of this.byId.values()) {
+      if (
+        a.status === 'active' ||
+        a.status === 'acknowledged' ||
+        a.status === 'manual_handoff_requested'
+      ) {
+        total += 1;
+      }
+    }
+    return total;
   }
 
   public async create(alert: AlertRecord): Promise<AlertRecord> {

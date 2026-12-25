@@ -48,7 +48,7 @@ data class ContactResponse(
 
 @Serializable
 data class ReorderContactsRequest(
-    @kotlinx.serialization.SerialName("orderedIds")
+    @kotlinx.serialization.SerialName("orderedContactIds")
     val orderedIds: List<String>
 )
 

@@ -10,6 +10,7 @@ import {
   createRedisClient,
   ForbiddenError,
   GATEWAY_IDENTITY_HEADERS,
+  isAdminRole,
   MAX_EVIDENCE_UPLOAD_BYTES,
   MfaRequiredError,
   parseCookies,
@@ -431,7 +432,7 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
         );
         ctx.res.setHeader(
           'Access-Control-Expose-Headers',
-          'Content-Disposition,X-Evidence-SHA256,X-RateLimit-Remaining,X-RateLimit-Reset,X-RateLimit-Degraded,Retry-After'
+          'Content-Disposition,X-Evidence-SHA256,X-SafeRoam-Cipher,X-SafeRoam-PQC-Key-Id,X-RateLimit-Remaining,X-RateLimit-Reset,X-RateLimit-Degraded,Retry-After'
         );
       }
 
@@ -566,9 +567,14 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
       // Cryptographically verify client session token and mint HMAC-signed gateway identity headers
       const clientToken = extractClientToken(ctx.req.headers, cookies);
       const verifiedClaims = clientToken ? verifySignedSessionToken(clientToken, signingSecret) : null;
-      const isAdminRoute = apiPath === '/admin' || apiPath.startsWith('/admin/');
+      const isPublicAdminAuthRoute =
+        apiPath === '/admin/login' ||
+        apiPath === '/admin/logout' ||
+        apiPath === '/admin/forgot-password';
+      const isAdminRoute = (apiPath === '/admin' || apiPath.startsWith('/admin/')) && !isPublicAdminAuthRoute;
       if (verifiedClaims) {
-        const isAdmin = Boolean(verifiedClaims.isAdmin || verifiedClaims.role === 'admin');
+        const role = verifiedClaims.role ?? (verifiedClaims.isAdmin ? 'admin' : 'user');
+        const isAdmin = Boolean(verifiedClaims.isAdmin || isAdminRole(role));
         const mfaVerified = Boolean(verifiedClaims.mfaVerified) && !Boolean(verifiedClaims.isDuress);
         if (isAdminRoute && isAdmin && !mfaVerified) {
           throw new MfaRequiredError(
@@ -583,6 +589,7 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
             isAdmin,
             isDuress: Boolean(verifiedClaims.isDuress),
             mfaVerified,
+            role,
           },
           internalAuthSecret
         );

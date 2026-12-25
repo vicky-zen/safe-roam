@@ -50,7 +50,7 @@ import {
 import { api, apiPage, ApiError, login, logout } from './lib/api';
 import { queuePing, queuedPings, removePing } from './lib/pingQueue';
 import type { LiveLocation } from './lib/tracking';
-import { encryptWithPqc } from './lib/quantumCrypto';
+import { encryptWithPqc, rotatePqcSession } from './lib/quantumCrypto';
 import {
   validateCheckinForm,
   validateContactForm,
@@ -149,8 +149,9 @@ type Evidence = {
   sha256Checksum?: string | null;
   originalFilename?: string | null;
   hasFile?: boolean;
-  cipherMode?: string;
+  cipherMode?: string | null;
   pqcKeyId?: string | null;
+  pqcVerified?: boolean;
   createdAt: string;
 };
 type Checkin = {
@@ -658,7 +659,12 @@ function Auth({
 
         <div className="relative z-10 max-w-xl space-y-6">
           <p className="text-sm font-semibold tracking-tight text-[#F7B2BE]">
-            Passive protection · Post-quantum encrypted
+            Passive protection ·{' '}
+            {pqc.status === 'active' && pqc.keyId
+              ? 'Quantum encrypted'
+              : pqc.status === 'negotiating'
+              ? 'Verifying encryption…'
+              : 'Standard TLS (not quantum-encrypted)'}
           </p>
           <h1 className="text-balance text-4xl font-extrabold tracking-tight text-white leading-[1.08] xl:text-5xl">
             Move freely.
@@ -722,7 +728,14 @@ function Auth({
               className="absolute inset-0 bg-gradient-to-t from-[#0B0E16]/92 via-[#0B0E16]/34 to-[#0B0E16]/20"
             />
             <div className="relative z-10 flex h-full flex-col justify-end p-5">
-              <p className="text-xs font-semibold text-[#F7B2BE]">Passive protection · Post-quantum ready</p>
+              <p className="text-xs font-semibold text-[#F7B2BE]">
+                Passive protection ·{' '}
+                {pqc.status === 'active' && pqc.keyId
+                  ? 'Quantum encrypted'
+                  : pqc.status === 'negotiating'
+                  ? 'Verifying encryption…'
+                  : 'Standard TLS (not quantum-encrypted)'}
+              </p>
               <h1 className="mt-1 text-balance text-xl font-extrabold tracking-tight text-white">
                 Move freely. Stay quietly connected.
               </h1>
@@ -1228,6 +1241,7 @@ function AuthenticatedApp({ config }: { config: ClientConfig }) {
       setUser(me);
       hadSessionRef.current = true;
       setSessionExpired(false);
+      void rotatePqcSession();
       await loadSession();
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 401) {
@@ -3282,30 +3296,28 @@ function Tools({
     setEvidenceBusy(true);
     try {
       const pqcEnvelope = await encryptWithPqc(evidence.trim());
-      await api('/evidence', {
+      if (!pqcEnvelope) {
+        const errMsg =
+          'Quantum-encrypted handshake did not complete. Retry the ML-KEM handshake in the top cipher badge before saving this note.';
+        setEvidenceError(errMsg);
+        setNotice(errMsg);
+        return;
+      }
+      const saved = await api<{ pqcVerified?: boolean; cipherMode?: string | null }>('/evidence', {
         method: 'POST',
-        body: JSON.stringify(
-          pqcEnvelope
-            ? {
-                type: 'text',
-                title: 'Safety note',
-                pqcEnvelope,
-                sessionId: active?.sessionId ?? null,
-              }
-            : {
-                type: 'text',
-                title: 'Safety note',
-                content: evidence.trim(),
-                sessionId: active?.sessionId ?? null,
-              }
-        ),
+        body: JSON.stringify({
+          type: 'text',
+          title: 'Safety note',
+          pqcEnvelope,
+          sessionId: active?.sessionId ?? null,
+        }),
       });
       setEvidence('');
       await evidenceEntries.reload();
       setNotice(
-        pqcEnvelope
-          ? `Evidence note sealed with ${pqc.cipherLabel} and saved to vault.`
-          : 'Encrypted evidence note saved to vault.'
+        saved?.pqcVerified && saved?.cipherMode
+          ? `Evidence note quantum encrypted with ${saved.cipherMode} and saved to vault.`
+          : 'Evidence note saved to vault.'
       );
     } catch (reason) {
       setNotice(message(reason));
@@ -3517,10 +3529,25 @@ function Tools({
       <article className="space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F] md:col-span-2 lg:col-span-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">Quantum-Resistant Evidence Vault</h3>
+            <h3 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">Evidence Vault</h3>
             <p className="text-xs text-[#5C6270] dark:text-[#949BA8]">
-              Notes, photos, and audio clips sealed client-side with{' '}
-              <span className="font-mono font-semibold text-[#111318] dark:text-[#F5F3EF]">{pqc.cipherLabel}</span> before storage.
+              {pqc.status === 'active' && pqc.keyId ? (
+                <>
+                  Quantum encrypted with{' '}
+                  <span className="font-mono font-semibold text-[#047857] dark:text-[#6EE7B7]">
+                    {pqc.cipherLabel}
+                  </span>{' '}
+                  after verified ML-KEM handshake.
+                </>
+              ) : (
+                <>
+                  Encryption status:{' '}
+                  <span className="font-mono font-semibold text-[#B45309] dark:text-[#FDE68A]">
+                    {pqc.cipherLabel}
+                  </span>
+                  . Notes refuse to downgrade silently if ML-KEM handshake has not succeeded.
+                </>
+              )}
             </p>
           </div>
           <span className="font-mono text-xs font-semibold text-[#5C6270] dark:text-[#949BA8] tabular">
@@ -3590,8 +3617,16 @@ function Tools({
                     <span className="truncate text-xs font-bold text-[#111318] dark:text-[#F5F3EF]">
                       {entry.title ?? entry.type}
                     </span>
-                    <span className="shrink-0 font-mono text-[10px] font-semibold text-[#047857] dark:text-[#6EE7B7]">
-                      {entry.cipherMode ?? pqc.mode}
+                    <span
+                      className={`shrink-0 font-mono text-[10px] font-semibold ${
+                        entry.pqcVerified && entry.cipherMode
+                          ? 'text-[#047857] dark:text-[#6EE7B7]'
+                          : 'text-[#7A818F] dark:text-[#949BA8]'
+                      }`}
+                    >
+                      {entry.pqcVerified && entry.cipherMode
+                        ? `Quantum encrypted · ${entry.cipherMode}`
+                        : 'Standard at-rest'}
                     </span>
                   </div>
                   <p className="mt-1 line-clamp-2 text-xs text-[#5C6270] dark:text-[#949BA8]">

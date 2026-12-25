@@ -110,14 +110,16 @@ export function QuantumCipherBadge({ compact = false }: { compact?: boolean }) {
     }
   }
 
-  const isActive = pqc.status === 'active';
+  const isActive = pqc.status === 'active' && Boolean(pqc.keyId) && Boolean(pqc.establishedAt);
   const isNegotiating = pqc.status === 'negotiating' || rotating;
   const showTooltip = hovered && !open;
   const activeSpecs = pqc.status === 'fallback' ? CIPHER_SPECS.fallback : CIPHER_SPECS[pqc.mode];
 
   const shortCipher =
-    pqc.status === 'fallback'
-      ? 'AES-256-GCM'
+    !isActive
+      ? isNegotiating
+        ? 'Handshaking…'
+        : 'Handshake failed'
       : pqc.mode === 'ML-KEM-1024+AES-256-GCM'
       ? 'ML-KEM-1024 · AES-256-GCM'
       : 'ML-KEM-768 · AES-256-GCM';
@@ -140,7 +142,7 @@ export function QuantumCipherBadge({ compact = false }: { compact?: boolean }) {
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-describedby={showTooltip ? tooltipId : undefined}
-        aria-label={`Session encryption status: ${isActive ? 'Active' : isNegotiating ? 'Negotiating' : 'Fallback'}, cipher mode ${pqc.cipherLabel}`}
+        aria-label={`Session encryption status: ${isActive ? 'Quantum Encrypted' : isNegotiating ? 'Negotiating' : 'Not Quantum-Safe'}, cipher mode ${pqc.cipherLabel}`}
         className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3 py-1.5 text-left transition-colors ${
           isActive
             ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46] hover:bg-[#D1FAE5] dark:border-[#22C58B]/30 dark:bg-[#22C58B]/12 dark:text-[#6EE7B7] dark:hover:bg-[#22C58B]/18'
@@ -161,7 +163,7 @@ export function QuantumCipherBadge({ compact = false }: { compact?: boolean }) {
 
         <span className="flex flex-col leading-tight">
           <span className="text-[11px] font-semibold tracking-tight whitespace-nowrap">
-            {isNegotiating ? 'Syncing cipher…' : isActive ? 'Quantum-Safe' : 'Standard TLS'}
+            {isNegotiating ? 'Verifying ML-KEM…' : isActive ? 'Quantum Encrypted' : 'Not Quantum-Safe'}
           </span>
           {!compact && (
             <span className="hidden font-mono text-[10px] font-medium opacity-80 md:inline tabular whitespace-nowrap">

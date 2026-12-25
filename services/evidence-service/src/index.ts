@@ -11,6 +11,7 @@ import {
   S3ObjectStorage,
   type ObjectStorage,
 } from './infrastructure/object-storage.js';
+import { PostgresPqcKeyStore } from './infrastructure/pqc-key-store.js';
 import { PostgresEvidenceRepository } from './infrastructure/repositories.js';
 
 async function resolveStorage(): Promise<ObjectStorage> {
@@ -48,6 +49,7 @@ async function bootstrap() {
       internalAuthSecret,
       storage,
       repository: new PostgresEvidenceRepository(db),
+      pqcKeyStore: new PostgresPqcKeyStore(db),
       outbox: new PostgresOutboxStore(db),
     });
     app.start();

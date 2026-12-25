@@ -11,6 +11,9 @@ import {
   parseQueryWithSchema,
   parseWithSchema,
   PayloadTooLargeError,
+  pqcHandshakeBodySchema,
+  pqcKeyQuerySchema,
+  pqcRotateBodySchema,
   resolveAes256KeyBase64,
   storeEvidenceBodySchema,
   UnauthorizedError,
@@ -23,11 +26,14 @@ import {
   UploadGrantCleanupWorker,
   type UploadEvidenceResult,
 } from './application/evidence.service.js';
+import { PqcApplicationService } from './application/pqc.service.js';
 import { VaultCipher, type EvidenceRepository } from './domain/models.js';
+import { PqcKeyWrapCipher, type PqcKeyStore } from './domain/pqc.js';
 import {
   InMemoryObjectStorage,
   type ObjectStorage,
 } from './infrastructure/object-storage.js';
+import { InMemoryPqcKeyStore } from './infrastructure/pqc-key-store.js';
 import { InMemoryEvidenceRepository } from './infrastructure/repositories.js';
 
 export interface EvidenceAppOptions {
@@ -36,6 +42,10 @@ export interface EvidenceAppOptions {
   readonly internalAuthSecret?: string;
   readonly vaultKey?: Buffer;
   readonly repository?: EvidenceRepository;
+  readonly pqcKeyStore?: PqcKeyStore;
+  readonly requirePqc?: boolean;
+  readonly pqcPendingKeyTtlSeconds?: number;
+  readonly pqcSessionKeyTtlSeconds?: number;
   readonly storage?: ObjectStorage;
   readonly outbox?: OutboxStore;
   readonly db?: SqlExecutor;
@@ -151,15 +161,24 @@ export function createEvidenceApp(options: EvidenceAppOptions = {}) {
     explicitKey: options.vaultKey,
   });
   const repository = options.repository ?? new InMemoryEvidenceRepository();
+  const pqcKeyStore = options.pqcKeyStore ?? new InMemoryPqcKeyStore();
   const storage = options.storage ?? new InMemoryObjectStorage();
   const outbox = options.outbox ?? new InMemoryOutbox();
   const cipher = new VaultCipher(vaultKey);
+  const pqcWrapCipher = new PqcKeyWrapCipher(vaultKey);
+  const pqcService = new PqcApplicationService(pqcKeyStore, pqcWrapCipher, {
+    now: options.now,
+    requirePqc: options.requirePqc,
+    pendingKeyTtlSeconds: options.pqcPendingKeyTtlSeconds,
+    sessionKeyTtlSeconds: options.pqcSessionKeyTtlSeconds,
+  });
   const maxUploadBytes = options.maxUploadBytes ?? MAX_EVIDENCE_UPLOAD_BYTES;
   const useCases = new EvidenceApplicationService(repository, outbox, cipher, storage, {
     now: options.now,
     uploadGrantTtlSeconds: options.uploadGrantTtlSeconds,
     downloadTokenTtlSeconds: options.downloadTokenTtlSeconds,
     maxUploadBytes,
+    pqcService,
   });
 
   const cleanupIntervalMs =
@@ -208,6 +227,60 @@ export function createEvidenceApp(options: EvidenceAppOptions = {}) {
         return true;
       }
 
+      if (ctx.method === 'POST' && ctx.pathname === '/internal/v1/crypto/pqc-keys/rotate') {
+        const body = parseWithSchema(pqcRotateBodySchema, await ctx.readJson(), 'PQC key rotation');
+        const rotated = await pqcService.rotateKeys({
+          rotatedBy: ctx.userId ?? 'internal-system',
+          reason: body.reason,
+          revokeActiveSessions: body.revokeActiveSessions,
+        });
+        ctx.sendJson(200, { success: true, data: rotated });
+        return true;
+      }
+
+      if (ctx.method === 'POST' && ctx.pathname === '/internal/v1/crypto/pqc-keys/cleanup') {
+        const cleaned = await pqcService.cleanupExpired();
+        ctx.sendJson(200, { success: true, data: cleaned });
+        return true;
+      }
+
+      const internalAdminEvidenceMatch = ctx.pathname.match(/^\/internal\/v1\/admin\/users\/([^/]+)\/evidence$/);
+      if (ctx.method === 'GET' && internalAdminEvidenceMatch) {
+        const query = parseQueryWithSchema(evidenceListQuerySchema, ctx.query, 'admin evidence list query');
+        const page = await useCases.listUserEvidenceMetadataForAdmin(
+          decodeURIComponent(internalAdminEvidenceMatch[1]!),
+          query
+        );
+        ctx.sendJson(200, { success: true, data: page.items, meta: page.meta });
+        return true;
+      }
+
+      // ── Post-Quantum Key Encapsulation (NIST FIPS 203 ML-KEM) ──
+      // Bound strictly to ctx.userId when signed in; unauthenticated pre-login
+      // keys cannot be used for authenticated evidence submission.
+      if (ctx.method === 'GET' && ctx.pathname === '/crypto/pqc-status') {
+        ctx.sendJson(200, { success: true, data: await pqcService.getStatus() });
+        return true;
+      }
+
+      if (ctx.method === 'GET' && ctx.pathname === '/crypto/pqc-key') {
+        const query = parseQueryWithSchema(pqcKeyQuerySchema, ctx.query, 'PQC key request');
+        const issued = await pqcService.issuePublicKey(query.mode, ctx.userId ?? null);
+        ctx.res.setHeader('X-SafeRoam-Cipher', issued.mode);
+        ctx.res.setHeader('X-SafeRoam-PQC-Key-Id', issued.keyId);
+        ctx.sendJson(200, { success: true, data: issued });
+        return true;
+      }
+
+      if (ctx.method === 'POST' && ctx.pathname === '/crypto/pqc-handshake') {
+        const body = parseWithSchema(pqcHandshakeBodySchema, await ctx.readJson(), 'PQC handshake');
+        const result = await pqcService.completeHandshake(body, ctx.userId ?? null);
+        ctx.res.setHeader('X-SafeRoam-Cipher', result.mode);
+        ctx.res.setHeader('X-SafeRoam-PQC-Key-Id', result.keyId);
+        ctx.sendJson(200, { success: true, data: result });
+        return true;
+      }
+
       // Authorized download supports either short-lived signed `?token=...` OR authenticated owner session
       const downloadMatch = ctx.pathname.match(/^\/evidence\/([^/]+)\/download$/);
       if (ctx.method === 'GET' && downloadMatch) {
@@ -245,6 +318,13 @@ export function createEvidenceApp(options: EvidenceAppOptions = {}) {
 
       if (!ctx.userId) {
         throw new UnauthorizedError('Authentication required.');
+      }
+
+      if (ctx.method === 'POST' && ctx.pathname === '/crypto/pqc-keys/rotate') {
+        const body = parseWithSchema(pqcRotateBodySchema, await ctx.readJson(), 'PQC key rotation');
+        const rotated = await pqcService.revokeUserKeys(ctx.userId, body.reason ?? 'user_rotation');
+        ctx.sendJson(200, { success: true, data: rotated });
+        return true;
       }
 
       if (ctx.method === 'GET' && ctx.pathname === '/evidence') {
@@ -307,5 +387,5 @@ export function createEvidenceApp(options: EvidenceAppOptions = {}) {
     cleanupWorker.start();
   }
 
-  return { ...server, useCases, storage, outbox, cleanupWorker };
+  return { ...server, useCases, pqcService, storage, outbox, cleanupWorker };
 }

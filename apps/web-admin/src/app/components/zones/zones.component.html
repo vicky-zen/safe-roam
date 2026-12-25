@@ -61,7 +61,7 @@
               </div>
 
               <div class="card-actions-row">
-                @if (z.verificationStatus === 'pending') {
+                @if (z.verificationStatus === 'pending' && canVerifyZone()) {
                   <button (click)="verifyZone(z.id, 'verified')" class="sr-btn sr-btn-sage action-btn-wide">
                     <sr-icon name="check" [size]="16" /> Verify
                   </button>
@@ -69,9 +69,11 @@
                     <sr-icon name="x" [size]="16" /> Reject
                   </button>
                 }
-                <button (click)="deleteZone(z.id)" class="sr-btn sr-btn-secondary action-btn-danger" title="Delete Zone Report">
-                  <sr-icon name="trash" [size]="16" />
-                </button>
+                @if (canDeleteZone()) {
+                  <button (click)="deleteZone(z.id)" class="sr-btn sr-btn-secondary action-btn-danger" title="Delete Zone Report">
+                    <sr-icon name="trash" [size]="16" />
+                  </button>
+                }
               </div>
             </div>
           }

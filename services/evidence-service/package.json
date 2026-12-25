@@ -12,6 +12,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1190.0",
     "@aws-sdk/lib-storage": "^3.1190.0",
+    "@noble/post-quantum": "^0.8.0",
     "@saferoam/contracts": "*",
     "@types/busboy": "^1.5.5",
     "busboy": "^1.6.0"

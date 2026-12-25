@@ -114,17 +114,21 @@
             >
               {{ user.isSuspended ? 'Suspended' : 'Active' }}
             </span>
-            <button
-              (click)="toggleSuspension(user)"
-              class="sr-btn action-btn"
-              [class.sr-btn-danger]="!user.isSuspended"
-              [class.sr-btn-sage]="user.isSuspended"
-            >
-              {{ user.isSuspended ? 'Unsuspend' : 'Suspend' }}
-            </button>
-            <button (click)="deleteUser(user)" class="sr-btn sr-btn-secondary action-btn delete-btn">
-              <sr-icon name="trash" [size]="16" />
-            </button>
+            @if (canSuspendUser()) {
+              <button
+                (click)="toggleSuspension(user)"
+                class="sr-btn action-btn"
+                [class.sr-btn-danger]="!user.isSuspended"
+                [class.sr-btn-sage]="user.isSuspended"
+              >
+                {{ user.isSuspended ? 'Unsuspend' : 'Suspend' }}
+              </button>
+            }
+            @if (canDeleteUser()) {
+              <button (click)="deleteUser(user)" class="sr-btn sr-btn-secondary action-btn delete-btn">
+                <sr-icon name="trash" [size]="16" />
+              </button>
+            }
           </div>
         </div>
 
@@ -204,19 +208,19 @@
                     <div class="section-title">Telemetry Records</div>
                     <div class="telemetry-grid-row">
                       <div class="telemetry-stat-tile">
-                        <div class="stat-tile-value">{{ stats.totalJourneys }}</div>
+                        <div class="stat-tile-value">{{ stats.journeyCount ?? stats.totalJourneys ?? 0 }}</div>
                         <div class="stat-tile-label">Journeys</div>
                       </div>
                       <div class="telemetry-stat-tile">
-                        <div class="stat-tile-value crimson-txt">{{ stats.totalAlerts }}</div>
+                        <div class="stat-tile-value crimson-txt">{{ stats.alertCount ?? stats.totalAlerts ?? 0 }}</div>
                         <div class="stat-tile-label">Alerts</div>
                       </div>
                       <div class="telemetry-stat-tile">
-                        <div class="stat-tile-value apricot-txt">{{ stats.totalZoneReports }}</div>
+                        <div class="stat-tile-value apricot-txt">{{ stats.zoneReportCount ?? stats.totalZoneReports ?? 0 }}</div>
                         <div class="stat-tile-label">Reports</div>
                       </div>
                       <div class="telemetry-stat-tile">
-                        <div class="stat-tile-value sage-txt">{{ stats.totalEvidence }}</div>
+                        <div class="stat-tile-value sage-txt">{{ stats.evidenceCount ?? stats.totalEvidence ?? 0 }}</div>
                         <div class="stat-tile-label">Evidence</div>
                       </div>
                     </div>
@@ -224,6 +228,7 @@
                 }
 
                 <!-- Admin Overrides -->
+                @if (canUpdateUser()) {
                 <div class="dossier-section">
                   <div class="section-title">Administrative Overrides</div>
                   @if (!isEditMode()) {
@@ -253,6 +258,7 @@
                     </div>
                   }
                 </div>
+                }
               </div>
             }
 
@@ -383,14 +389,14 @@
                   @for (ev of userEvidence(); track ev.id) {
                     <div class="evidence-card">
                       <div>
-                        <div class="evidence-filename">{{ ev.fileName || 'evidence_attachment.mp3' }}</div>
+                        <div class="evidence-filename">{{ ev.title || ev.type || 'Evidence record' }}</div>
                         <div class="evidence-details">
-                          {{ ev.fileType || 'Audio' }} · {{ ev.fileSize || 'N/A' }} · {{ ev.createdAt | date:'short' }}
+                          {{ ev.type | uppercase }} · {{ ev.mimeType || 'encrypted' }} · {{ ev.fileSizeBytes ? (ev.fileSizeBytes + ' B') : 'Text vault' }} · {{ ev.createdAt | date:'short' }}
                         </div>
                       </div>
-                      <a [href]="ev.fileUrl" target="_blank" class="sr-btn sr-btn-secondary evidence-action-btn">
-                        <sr-icon name="external-link" [size]="16" /> View
-                      </a>
+                      <span class="sr-badge graphite">
+                        {{ ev.pqcVerified ? 'Quantum encrypted' : 'Metadata only' }}
+                      </span>
                     </div>
                   }
                 } @else {

@@ -1,5 +1,9 @@
 import crypto from 'node:crypto';
 import {
+  adminLoginBodySchema,
+  adminSuspendUserBodySchema,
+  adminUpdateUserBodySchema,
+  adminUsersQuerySchema,
   changePasswordBodySchema,
   closeRedisClient,
   createContactBodySchema,
@@ -8,14 +12,19 @@ import {
   fcmTokenBodySchema,
   forgotPasswordBodySchema,
   InMemoryOutbox,
+  internalStepUpMfaBodySchema,
+  isAdminRole,
   KafkaEventPublisher,
+  listAdminPermissions,
   loginBodySchema,
   MemoryLoginLockoutStore,
   mfaConfirmBodySchema,
   mfaDisableBodySchema,
+  normalizeAdminRole,
   OutboxRelayWorker,
   parseCookies,
   parseKafkaBrokers,
+  parseQueryWithSchema,
   parseWithSchema,
   RedisLoginLockoutStore,
   registerBodySchema,
@@ -303,6 +312,168 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
         const failed = outbox.listFailed ? await outbox.listFailed(50) : [];
         ctx.sendJson(200, { success: true, data: failed });
         return true;
+      }
+
+      if (ctx.method === 'POST' && ctx.pathname === '/internal/v1/admin/login') {
+        const body = parseWithSchema(adminLoginBodySchema, await ctx.readJson(), 'admin login request');
+        const clientIp =
+          (ctx.req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ||
+          ctx.req.socket.remoteAddress;
+        const result = await useCases.adminLogin({
+          email: body.email,
+          password: body.password,
+          totpCode: body.totpCode,
+          recoveryCode: body.recoveryCode,
+          remoteAddress: clientIp,
+          traceparent: ctx.traceparent,
+        });
+        ctx.sendJson(200, { success: true, data: result });
+        return true;
+      }
+
+      if (ctx.method === 'POST' && ctx.pathname === '/internal/v1/admin/logout') {
+        const body = await ctx.readJson<{ token?: string }>();
+        await useCases.logout(typeof body.token === 'string' ? body.token : null);
+        ctx.sendJson(200, { success: true, data: { ok: true } });
+        return true;
+      }
+
+      if (ctx.method === 'POST' && ctx.pathname === '/internal/v1/admin/session/verify') {
+        const body = await ctx.readJson<{ token?: string }>();
+        const token = typeof body.token === 'string' ? body.token : '';
+        const claims = token ? await useCases.verifyAccessToken(token) : null;
+        if (!claims) {
+          throw new UnauthorizedError('Session expired or revoked.');
+        }
+        const rawUser = await useCases.getUserForAdmin(claims.sub);
+        if (rawUser.isSuspended || !isAdminRole(rawUser.role)) {
+          throw new UnauthorizedError('Administrator session is no longer active.');
+        }
+        const role = normalizeAdminRole(rawUser.role);
+        ctx.sendJson(200, {
+          success: true,
+          data: {
+            id: rawUser.id,
+            email: rawUser.email,
+            name: rawUser.name,
+            role,
+            mfaEnabled: Boolean(rawUser.mfaEnabled),
+            permissions: role ? [...listAdminPermissions(role)] : [],
+          },
+        });
+        return true;
+      }
+
+      if (ctx.method === 'POST' && ctx.pathname === '/internal/v1/admin/mfa/verify') {
+        const body = parseWithSchema(
+          internalStepUpMfaBodySchema,
+          await ctx.readJson(),
+          'step-up MFA verification'
+        );
+        const clientIp =
+          (ctx.req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ||
+          ctx.req.socket.remoteAddress;
+        const result = await useCases.verifyStepUpMfa(
+          body.userId,
+          { totpCode: body.totpCode, recoveryCode: body.recoveryCode },
+          clientIp,
+          ctx.traceparent
+        );
+        ctx.sendJson(200, { success: true, data: result });
+        return true;
+      }
+
+      if (ctx.method === 'GET' && ctx.pathname === '/internal/v1/admin/super-admins') {
+        const superAdmins = await useCases.listActiveSuperAdmins();
+        ctx.sendJson(200, { success: true, data: superAdmins });
+        return true;
+      }
+
+      const internalRevokeSessionsMatch = ctx.pathname.match(
+        /^\/internal\/v1\/admin\/users\/([^/]+)\/revoke-sessions$/
+      );
+      if (ctx.method === 'POST' && internalRevokeSessionsMatch) {
+        const targetUserId = decodeURIComponent(internalRevokeSessionsMatch[1]!);
+        const revoked = await useCases.revokeAllUserSessions(targetUserId);
+        ctx.sendJson(200, { success: true, data: revoked });
+        return true;
+      }
+
+      if (ctx.method === 'POST' && ctx.pathname === '/internal/v1/admin/forgot-password') {
+        const body = parseWithSchema(forgotPasswordBodySchema, await ctx.readJson(), 'admin password reset request');
+        await useCases.requestPasswordReset(body.email);
+        ctx.sendJson(200, {
+          success: true,
+          message: 'If an operator account matches that email, recovery instructions have been dispatched.',
+        });
+        return true;
+      }
+
+      if (ctx.method === 'GET' && ctx.pathname === '/internal/v1/admin/users/lookup') {
+        const rawIds = ctx.query.get('ids') ?? '';
+        const ids = rawIds.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 100);
+        const users = await useCases.lookupUsersForAdmin(ids);
+        ctx.sendJson(200, { success: true, data: users });
+        return true;
+      }
+
+      if (ctx.method === 'GET' && ctx.pathname === '/internal/v1/admin/users/export') {
+        const users = await useCases.exportUsersForAdmin();
+        ctx.sendJson(200, { success: true, data: users });
+        return true;
+      }
+
+      if (ctx.method === 'GET' && ctx.pathname === '/internal/v1/admin/users') {
+        const query = parseQueryWithSchema(adminUsersQuerySchema, ctx.query, 'admin users query');
+        const suspended =
+          query.suspended === undefined ? undefined : query.suspended === 'true';
+        const page = await useCases.listUsersForAdmin({
+          search: query.search,
+          suspended,
+          limit: query.limit,
+          cursor: query.cursor,
+        });
+        ctx.sendJson(200, { success: true, data: page.items, meta: page.meta });
+        return true;
+      }
+
+      const internalAdminUserContactsMatch = ctx.pathname.match(/^\/internal\/v1\/admin\/users\/([^/]+)\/contacts$/);
+      if (ctx.method === 'GET' && internalAdminUserContactsMatch) {
+        const contacts = await useCases.listContacts(decodeURIComponent(internalAdminUserContactsMatch[1]!));
+        ctx.sendJson(200, { success: true, data: contacts });
+        return true;
+      }
+
+      const internalAdminSuspendMatch = ctx.pathname.match(/^\/internal\/v1\/admin\/users\/([^/]+)\/suspend$/);
+      if (ctx.method === 'PUT' && internalAdminSuspendMatch) {
+        const body = parseWithSchema(adminSuspendUserBodySchema, await ctx.readJson(), 'admin suspend user');
+        const updated = await useCases.setUserSuspendedForAdmin(
+          decodeURIComponent(internalAdminSuspendMatch[1]!),
+          body.suspend,
+          body.reason
+        );
+        ctx.sendJson(200, { success: true, data: updated });
+        return true;
+      }
+
+      const internalAdminUserMatch = ctx.pathname.match(/^\/internal\/v1\/admin\/users\/([^/]+)$/);
+      if (internalAdminUserMatch) {
+        const targetUserId = decodeURIComponent(internalAdminUserMatch[1]!);
+        if (ctx.method === 'GET') {
+          ctx.sendJson(200, { success: true, data: await useCases.getUserForAdmin(targetUserId) });
+          return true;
+        }
+        if (ctx.method === 'PUT') {
+          const body = parseWithSchema(adminUpdateUserBodySchema, await ctx.readJson(), 'admin user update');
+          const updated = await useCases.updateUserProfileForAdmin(targetUserId, body);
+          ctx.sendJson(200, { success: true, data: updated });
+          return true;
+        }
+        if (ctx.method === 'DELETE') {
+          await useCases.softDeleteUserForAdmin(targetUserId);
+          ctx.sendJson(200, { success: true, data: { deleted: true } });
+          return true;
+        }
       }
 
       // ── Authenticated User, MFA & Contacts Endpoints ────────────

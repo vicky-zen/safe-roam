@@ -57,4 +57,60 @@ CREATE INDEX IF NOT EXISTS idx_evidence_records_user_created_id
   ON evidence_records (user_id, created_at DESC, id DESC);
 `,
   },
+  {
+    version: '004_add_pqc_key_management',
+    name: 'Add ML-KEM key generation, pending key, session key tables and PQC verification columns on evidence_records',
+    upSql: `
+CREATE TABLE IF NOT EXISTS pqc_key_generations (
+  generation_id TEXT PRIMARY KEY,
+  is_active BOOLEAN NOT NULL DEFAULT FALSE,
+  rotated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  rotated_by TEXT NOT NULL,
+  reason TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_pqc_key_generations_single_active
+  ON pqc_key_generations (is_active)
+  WHERE is_active = TRUE;
+
+CREATE TABLE IF NOT EXISTS pqc_kem_keys (
+  key_id TEXT PRIMARY KEY,
+  generation_id TEXT NOT NULL REFERENCES pqc_key_generations (generation_id),
+  mode TEXT NOT NULL CHECK (mode IN ('ML-KEM-768+AES-256-GCM', 'ML-KEM-1024+AES-256-GCM')),
+  algorithm TEXT NOT NULL CHECK (algorithm IN ('ML-KEM-768', 'ML-KEM-1024')),
+  owner_user_id UUID,
+  public_key_base64 TEXT NOT NULL,
+  encrypted_secret_key JSONB,
+  fingerprint TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'consumed', 'rotated', 'expired', 'revoked')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at TIMESTAMPTZ NOT NULL,
+  consumed_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_pqc_kem_keys_expires_status
+  ON pqc_kem_keys (status, expires_at);
+
+CREATE TABLE IF NOT EXISTS pqc_session_keys (
+  key_id TEXT PRIMARY KEY,
+  generation_id TEXT NOT NULL REFERENCES pqc_key_generations (generation_id),
+  mode TEXT NOT NULL CHECK (mode IN ('ML-KEM-768+AES-256-GCM', 'ML-KEM-1024+AES-256-GCM')),
+  algorithm TEXT NOT NULL CHECK (algorithm IN ('ML-KEM-768', 'ML-KEM-1024')),
+  owner_user_id UUID,
+  encrypted_session_key JSONB NOT NULL,
+  fingerprint TEXT NOT NULL,
+  established_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at TIMESTAMPTZ NOT NULL,
+  revoked_at TIMESTAMPTZ,
+  revocation_reason TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_pqc_session_keys_owner_expires
+  ON pqc_session_keys (owner_user_id, expires_at);
+CREATE INDEX IF NOT EXISTS idx_pqc_session_keys_expires_at
+  ON pqc_session_keys (expires_at);
+
+ALTER TABLE evidence_records
+  ADD COLUMN IF NOT EXISTS pqc_key_id TEXT,
+  ADD COLUMN IF NOT EXISTS pqc_cipher_mode TEXT,
+  ADD COLUMN IF NOT EXISTS pqc_verified BOOLEAN NOT NULL DEFAULT FALSE;
+`,
+  },
 ];

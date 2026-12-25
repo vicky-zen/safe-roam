@@ -1,17 +1,55 @@
 <div class="page-container">
-
   <!-- Main Grants Board Card -->
   <div class="gov-card">
-    <h3 class="card-title">Clearance Logs & Requests</h3>
-    
-    <div class="table-scroll-container">
+    <div class="card-header-row">
+      <div>
+        <h3 class="card-title">Clearance Logs &amp; Requests</h3>
+        <span class="sub-text" *ngIf="!loadError()">
+          {{ totalCount() }} grant record(s) · Temporary role-only elevation with step-up MFA
+        </span>
+      </div>
+
+      <div class="filter-row">
+        <select
+          class="sr-input filter-select"
+          [ngModel]="statusFilter()"
+          (ngModelChange)="statusFilter.set($event); applyFilters()"
+          aria-label="Filter grants by status"
+        >
+          <option value="">All statuses</option>
+          <option *ngFor="let opt of statusOptions()" [value]="opt.value">{{ opt.label }}</option>
+        </select>
+
+        <select
+          class="sr-input filter-select"
+          [ngModel]="roleFilter()"
+          (ngModelChange)="roleFilter.set($event); applyFilters()"
+          aria-label="Filter grants by target role"
+        >
+          <option value="">All roles</option>
+          <option *ngFor="let opt of roleChoices()" [value]="opt.value">{{ opt.label }}</option>
+        </select>
+
+        <button class="sr-btn secondary small" (click)="loadGrants(false)" [disabled]="isLoading()">
+          Refresh
+        </button>
+      </div>
+    </div>
+
+    <div class="unavailable-banner" *ngIf="loadError()">
+      <strong>Not available</strong>
+      <p>{{ loadError() }}</p>
+    </div>
+
+    <div class="table-scroll-container" *ngIf="!loadError()">
       <p-table [value]="grants()" [loading]="isLoading()" responsiveLayout="scroll" class="sr-table">
         <ng-template pTemplate="header">
           <tr>
-            <th>Requester</th>
+            <th>Requester / Target</th>
             <th>Target Role</th>
+            <th>Approvals</th>
             <th>Reason</th>
-            <th>Expires At / Duration</th>
+            <th>Duration / Expiry</th>
             <th>Status</th>
             <th>Actions</th>
           </tr>
@@ -19,82 +57,291 @@
         <ng-template pTemplate="body" let-item>
           <tr>
             <td>
-              <strong>{{ item.adminUser?.name || 'Requester unavailable' }}</strong>
-              <span class="sub-text">{{ item.adminUser?.email }}</span>
+              <strong>{{ item.requester?.name || item.requesterId }}</strong>
+              <span class="sub-text">
+                Target: {{ item.targetAdmin?.name || item.targetAdminId }}
+                <ng-container *ngIf="item.targetAdmin?.email"> ({{ item.targetAdmin.email }})</ng-container>
+              </span>
             </td>
             <td>
               <span class="role-badge">{{ roleName(item) }}</span>
+              <span class="sub-text">v{{ item.version }}</span>
+            </td>
+            <td>
+              <span class="approval-count">
+                {{ approvalCount(item) }}/{{ item.requiredApprovals }}
+              </span>
+              <span class="sub-text" *ngIf="item.approver">1st: {{ item.approver.name }}</span>
+              <span class="sub-text" *ngIf="item.secondApprover">2nd: {{ item.secondApprover.name }}</span>
             </td>
             <td>
               <span class="reason-text" [title]="item.reason">{{ item.reason }}</span>
             </td>
             <td>
-              <span class="expire-time">{{ item.expiresAt | date:'medium' }}</span>
+              <span class="expire-time">{{ item.durationHours }}h requested</span>
+              <span class="sub-text">{{ expiryLabel(item) }}: {{ item.expiresAt | date:'medium' }}</span>
             </td>
             <td>
-              <span class="sr-badge" 
-                [class.warning]="item.status === 'pending'"
+              <span
+                class="sr-badge"
+                [class.warning]="item.status === 'pending' || item.status === 'pending_second_approval'"
                 [class.success]="item.status === 'approved'"
-                [class.danger]="item.status === 'rejected'"
+                [class.danger]="item.status === 'rejected' || item.status === 'revoked'"
                 [class.gray]="item.status === 'expired'"
               >
-                {{ item.status | uppercase }}
+                {{ statusLabel(item.status) }}
               </span>
             </td>
             <td>
-              <div class="action-buttons" *ngIf="item.status === 'pending'">
-                <button (click)="approveGrant(item.id)" class="sr-btn success-btn small">
-                  <sr-icon name="check" [size]="16" /> Grant
+              <div class="action-buttons">
+                <button
+                  *ngIf="canApproveItem(item)"
+                  (click)="openDecisionDialog(item, 'approved')"
+                  class="sr-btn success-btn small"
+                >
+                  <sr-icon name="check" [size]="14" />
+                  {{ item.status === 'pending_second_approval' ? 'Approve 2/2' : (item.requiredApprovals > 1 ? 'Approve 1/2' : 'Approve') }}
                 </button>
-                <button (click)="rejectGrant(item.id)" class="sr-btn danger-btn small">
-                  <sr-icon name="x" [size]="16" /> Deny
+                <button
+                  *ngIf="canRejectItem(item)"
+                  (click)="openDecisionDialog(item, 'rejected')"
+                  class="sr-btn danger-btn small"
+                >
+                  <sr-icon name="x" [size]="14" /> Reject
+                </button>
+                <button
+                  *ngIf="canRevokeItem(item)"
+                  (click)="openDecisionDialog(item, 'revoked')"
+                  class="sr-btn danger-btn small"
+                >
+                  Revoke
+                </button>
+                <button
+                  *ngIf="canWithdrawItem(item)"
+                  (click)="openDecisionDialog(item, 'revoked', true)"
+                  class="sr-btn secondary small"
+                >
+                  Withdraw
+                </button>
+                <button
+                  (click)="openEventsDialog(item)"
+                  class="sr-btn secondary small"
+                >
+                  History
                 </button>
               </div>
-              <span class="completed-label" *ngIf="item.status !== 'pending'">
-                Resolved by system
-              </span>
             </td>
           </tr>
         </ng-template>
+        <ng-template pTemplate="emptymessage">
+          <tr>
+            <td colspan="7" class="empty-cell">No governance grants match the current filters.</td>
+          </tr>
+        </ng-template>
       </p-table>
+
+      <div class="pagination-row" *ngIf="nextCursor()">
+        <button class="sr-btn secondary small" (click)="loadGrants(true)" [disabled]="isLoadingMore()">
+          {{ isLoadingMore() ? 'Loading…' : 'Load more' }}
+        </button>
+      </div>
     </div>
   </div>
 
   <!-- Request Dialog -->
-  <p-dialog 
-    [(visible)]="isRequestDialogOpen" 
-    [modal]="true" 
-    header="Request Temporary Access Elevation" 
-    [style]="{ width: '480px' }"
+  <p-dialog
+    [(visible)]="isRequestDialogOpen"
+    [modal]="true"
+    header="Request Temporary Access Elevation"
+    [style]="{ width: '500px' }"
     [draggable]="false"
     [resizable]="false"
     [closable]="true"
   >
     <div class="dialog-body">
       <div class="dialog-form-group">
-        <label for="roleSelect" class="dialog-label">Requested Target Role</label>
-        <select id="roleSelect" [(ngModel)]="selectedRoleId" class="sr-input" [disabled]="rolesLoading() || availableRoles().length === 0">
-          <option value="" disabled>{{ rolesLoading() ? 'Loading roles…' : 'No roles available' }}</option>
-          <option *ngFor="let role of availableRoles()" [value]="role.id">{{ role.name }}</option>
+        <label for="roleSelect" class="dialog-label">Requested Target Role (role-only)</label>
+        <select
+          id="roleSelect"
+          [ngModel]="selectedTargetRole()"
+          (ngModelChange)="selectedTargetRole.set($event)"
+          class="sr-input"
+          [disabled]="rolesLoading() || roleChoices().length === 0"
+        >
+          <option value="" disabled>
+            {{ rolesLoading() ? 'Loading roles…' : 'No grantable roles available' }}
+          </option>
+          <option *ngFor="let role of roleChoices()" [value]="role.value">
+            {{ role.label }} ({{ role.requiredApprovals }} approval{{ role.requiredApprovals > 1 ? 's' : '' }} required)
+          </option>
         </select>
+        <span class="field-hint">
+          super_admin and sensitive permissions (including live GPS) can never be granted here.
+        </span>
+      </div>
+
+      <div class="dialog-form-group" *ngIf="isSuperAdmin()">
+        <label for="targetAdminInput" class="dialog-label">Target Admin ID (optional — defaults to yourself)</label>
+        <input
+          id="targetAdminInput"
+          type="text"
+          [ngModel]="requestTargetAdminId()"
+          (ngModelChange)="requestTargetAdminId.set($event)"
+          placeholder="Leave blank to request for another active non-super_admin ID"
+          class="sr-input"
+        />
       </div>
 
       <div class="dialog-form-group">
-        <label for="durationSelect" class="dialog-label">Clearance Duration</label>
-        <select id="durationSelect" [(ngModel)]="requestDurationHours" class="sr-input" [disabled]="durationOptions().length === 0">
+        <label for="durationSelect" class="dialog-label">Active Duration (starts at final approval)</label>
+        <select
+          id="durationSelect"
+          [ngModel]="requestDurationHours()"
+          (ngModelChange)="requestDurationHours.set(+$event)"
+          class="sr-input"
+          [disabled]="durationOptions().length === 0"
+        >
           <option *ngFor="let option of durationOptions()" [value]="option.value">{{ option.label }}</option>
         </select>
       </div>
 
       <div class="dialog-form-group">
-        <label for="reasonInput" class="dialog-label">Justification & Ticket Reference</label>
-        <textarea id="reasonInput" [(ngModel)]="requestReason" placeholder="Explain why you need these temporary permissions..." class="sr-input dialog-textarea"></textarea>
+        <label for="reasonInput" class="dialog-label">Justification &amp; Ticket Reference (min 10 chars)</label>
+        <textarea
+          id="reasonInput"
+          [ngModel]="requestReason()"
+          (ngModelChange)="requestReason.set($event)"
+          placeholder="Explain why this temporary role is needed..."
+          class="sr-input dialog-textarea"
+        ></textarea>
+      </div>
+
+      <div class="dialog-form-group mfa-box">
+        <div class="mfa-label-row">
+          <label for="reqMfaInput" class="dialog-label">
+            Fresh Step-Up MFA ({{ requestUseRecovery() ? 'Recovery Code' : '6-digit TOTP' }})
+          </label>
+          <button type="button" class="link-btn" (click)="requestUseRecovery.set(!requestUseRecovery()); requestMfaCode.set('')">
+            Use {{ requestUseRecovery() ? 'authenticator code' : 'recovery code' }}
+          </button>
+        </div>
+        <input
+          id="reqMfaInput"
+          type="text"
+          autocomplete="one-time-code"
+          [ngModel]="requestMfaCode()"
+          (ngModelChange)="requestMfaCode.set($event)"
+          [placeholder]="requestUseRecovery() ? 'Enter unused recovery code' : 'Enter fresh 6-digit code'"
+          class="sr-input"
+        />
       </div>
 
       <div class="dialog-actions">
         <button (click)="isRequestDialogOpen.set(false)" class="sr-btn secondary">Cancel</button>
-        <button (click)="submitRequest()" class="sr-btn primary" [disabled]="rolesLoading() || !selectedRoleId()">Submit Request</button>
+        <button
+          (click)="submitRequest()"
+          class="sr-btn primary"
+          [disabled]="isSubmitting() || rolesLoading() || !selectedTargetRole() || !requestDurationHours()"
+        >
+          {{ isSubmitting() ? 'Submitting…' : 'Submit Request' }}
+        </button>
       </div>
+    </div>
+  </p-dialog>
+
+  <!-- Decision Dialog (Approve / Reject / Revoke / Withdraw) -->
+  <p-dialog
+    [(visible)]="isDecisionDialogOpen"
+    [modal]="true"
+    [header]="decisionDialogHeader()"
+    [style]="{ width: '480px' }"
+    [draggable]="false"
+    [resizable]="false"
+    [closable]="true"
+  >
+    <div class="dialog-body" *ngIf="decisionGrant() as grant">
+      <div class="summary-box">
+        <div><strong>Role:</strong> {{ roleName(grant) }} ({{ grant.durationHours }}h, v{{ grant.version }})</div>
+        <div><strong>Target:</strong> {{ grant.targetAdmin?.name || grant.targetAdminId }}</div>
+        <div><strong>Requester:</strong> {{ grant.requester?.name || grant.requesterId }}</div>
+      </div>
+
+      <div class="revoke-warning" *ngIf="decisionAction() === 'revoked' && grant.status === 'approved'">
+        Revoking an active approved grant will immediately invalidate all active sessions for the target administrator.
+      </div>
+
+      <div class="dialog-form-group" *ngIf="!decisionIsWithdraw()">
+        <label for="decisionNoteInput" class="dialog-label">Decision Note (optional, never emailed or logged verbatim)</label>
+        <textarea
+          id="decisionNoteInput"
+          [ngModel]="decisionNote()"
+          (ngModelChange)="decisionNote.set($event)"
+          placeholder="Optional note stored on the grant record..."
+          class="sr-input dialog-textarea"
+        ></textarea>
+      </div>
+
+      <div class="dialog-form-group mfa-box">
+        <div class="mfa-label-row">
+          <label for="decMfaInput" class="dialog-label">
+            Fresh Step-Up MFA ({{ decisionUseRecovery() ? 'Recovery Code' : '6-digit TOTP' }})
+          </label>
+          <button type="button" class="link-btn" (click)="decisionUseRecovery.set(!decisionUseRecovery()); decisionMfaCode.set('')">
+            Use {{ decisionUseRecovery() ? 'authenticator code' : 'recovery code' }}
+          </button>
+        </div>
+        <input
+          id="decMfaInput"
+          type="text"
+          autocomplete="one-time-code"
+          [ngModel]="decisionMfaCode()"
+          (ngModelChange)="decisionMfaCode.set($event)"
+          [placeholder]="decisionUseRecovery() ? 'Enter unused recovery code' : 'Enter fresh 6-digit code'"
+          class="sr-input"
+        />
+      </div>
+
+      <div class="dialog-actions">
+        <button (click)="isDecisionDialogOpen.set(false)" class="sr-btn secondary">Cancel</button>
+        <button
+          (click)="submitDecision()"
+          class="sr-btn"
+          [class.success-btn]="decisionAction() === 'approved'"
+          [class.danger-btn]="decisionAction() !== 'approved'"
+          [disabled]="isSubmitting()"
+        >
+          {{ isSubmitting() ? 'Processing…' : 'Confirm' }}
+        </button>
+      </div>
+    </div>
+  </p-dialog>
+
+  <!-- Insert-only Grant History Dialog -->
+  <p-dialog
+    [(visible)]="isEventsDialogOpen"
+    [modal]="true"
+    header="Grant History (Insert-Only)"
+    [style]="{ width: '540px' }"
+    [draggable]="false"
+    [resizable]="false"
+    [closable]="true"
+  >
+    <div class="dialog-body" *ngIf="selectedGrantForEvents() as grant">
+      <div class="summary-box">
+        <div><strong>Grant ID:</strong> {{ grant.id }}</div>
+        <div><strong>Status:</strong> {{ statusLabel(grant.status) }} (v{{ grant.version }})</div>
+        <div *ngIf="grant.decisionNote"><strong>Decision Note:</strong> {{ grant.decisionNote }}</div>
+      </div>
+
+      <ul class="timeline-list">
+        <li *ngFor="let ev of grant.events" class="timeline-item">
+          <div class="timeline-event">{{ ev.event }}</div>
+          <div class="timeline-meta">
+            {{ ev.actorName || ev.actorId }} ({{ ev.actorRole }}) · {{ ev.recordedAt | date:'medium' }}
+          </div>
+        </li>
+      </ul>
+      <div class="empty-cell" *ngIf="!grant.events.length">No recorded history events.</div>
     </div>
   </p-dialog>
 </div>

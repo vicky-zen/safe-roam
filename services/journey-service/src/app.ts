@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import {
+  adminJourneysQuerySchema,
   batchPingsBodySchema,
   createCheckinBodySchema,
   createMicroserviceServer,
@@ -168,6 +169,44 @@ export function createJourneyApp(options: JourneyAppOptions = {}) {
       // ── Internal mTLS endpoints ─────────────────────────────────
       if (ctx.method === 'GET' && ctx.pathname === '/internal/v1/sessions/active') {
         ctx.sendJson(200, { success: true, data: await useCases.listInternalActiveSessions() });
+        return true;
+      }
+
+      if (ctx.method === 'GET' && ctx.pathname === '/internal/v1/admin/journeys') {
+        const query = parseQueryWithSchema(adminJourneysQuerySchema, ctx.query, 'admin journeys query');
+        const userId = ctx.query.get('userId')?.trim() || undefined;
+        const includeLocation = ctx.query.get('includeLocation') === 'true';
+        const page = await useCases.listSessionsForAdmin({
+          status: query.status,
+          userId,
+          limit: query.limit,
+          cursor: query.cursor,
+          includeLocation,
+        });
+        ctx.sendJson(200, { success: true, data: page.items, meta: page.meta });
+        return true;
+      }
+
+      const internalAdminGetJourneyMatch = ctx.pathname.match(/^\/internal\/v1\/admin\/journeys\/([^/]+)$/);
+      if (ctx.method === 'GET' && internalAdminGetJourneyMatch) {
+        const includeLocation = ctx.query.get('includeLocation') === 'true';
+        const data = await useCases.getSessionForAdmin(
+          decodeURIComponent(internalAdminGetJourneyMatch[1]!),
+          includeLocation
+        );
+        ctx.sendJson(200, { success: true, data });
+        return true;
+      }
+
+      const internalAdminEndJourneyMatch = ctx.pathname.match(/^\/internal\/v1\/admin\/journeys\/([^/]+)\/end$/);
+      if (ctx.method === 'POST' && internalAdminEndJourneyMatch) {
+        const actorId = ctx.userId || (ctx.req.headers['x-saferoam-actor-id'] as string | undefined) || 'admin';
+        const result = await useCases.endSessionAsAdmin(
+          decodeURIComponent(internalAdminEndJourneyMatch[1]!),
+          actorId,
+          ctx.traceparent
+        );
+        ctx.sendJson(200, { success: true, data: result });
         return true;
       }
 

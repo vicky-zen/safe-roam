@@ -87,23 +87,36 @@ export class UsersComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
-    this.headerService.actions.set([
-      {
-        label: 'Export Database',
-        icon: 'download',
-        action: () => this.exportUsers(),
-        ariaLabel: 'Export citizen database records'
-      }
+    if (this.adminService.hasPermission('users:export')) {
+      this.headerService.actions.set([
+        {
+          label: 'Export CSV',
+          icon: 'download',
+          action: () => this.exportUsers(),
+          ariaLabel: 'Export citizen database records as CSV'
+        }
+      ]);
+    } else {
+      this.headerService.actions.set([]);
+    }
+    this.filterOptions.set([
+      { value: 'all', label: 'All Accounts' },
+      { value: 'false', label: 'Active' },
+      { value: 'true', label: 'Suspended' },
     ]);
-    this.loadMetadata();
     this.loadUsers();
   }
 
-  loadMetadata(): void {
-    this.adminService.getUiMetadata().subscribe({
-      next: (res) => this.filterOptions.set(res.data.userStandingFilters),
-      error: () => this.messageService.add({ severity: 'error', summary: 'Configuration Error', detail: 'Failed to load account standing filters.' })
-    });
+  canUpdateUser(): boolean {
+    return this.adminService.hasPermission('users:update');
+  }
+
+  canSuspendUser(): boolean {
+    return this.adminService.hasPermission('users:suspend');
+  }
+
+  canDeleteUser(): boolean {
+    return this.adminService.hasPermission('users:delete');
   }
 
   onLazyLoad(event: TableLazyLoadEvent): void {
@@ -166,18 +179,23 @@ export class UsersComponent implements OnInit {
 
   exportUsers(): void {
     this.adminService.exportUsers().subscribe({
-      next: (res) => {
-        if (res.success) {
-          const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(res.data, null, 2));
-          const downloadAnchor = document.createElement('a');
-          downloadAnchor.setAttribute("href", dataStr);
-          downloadAnchor.setAttribute("download", `saferoam_users_export_${new Date().toISOString().slice(0,10)}.json`);
-          document.body.appendChild(downloadAnchor);
-          downloadAnchor.click();
-          downloadAnchor.remove();
-        }
+      next: (csvText) => {
+        const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const downloadAnchor = document.createElement('a');
+        downloadAnchor.setAttribute('href', url);
+        downloadAnchor.setAttribute('download', `saferoam_users_export_${new Date().toISOString().slice(0, 10)}.csv`);
+        document.body.appendChild(downloadAnchor);
+        downloadAnchor.click();
+        downloadAnchor.remove();
+        URL.revokeObjectURL(url);
       },
-      error: () => alert('Failed to export users.')
+      error: (err) =>
+        this.messageService.add({
+          severity: 'error',
+          summary: 'Export failed',
+          detail: err?.error?.message || 'Unable to export users for your role.',
+        })
     });
   }
 
@@ -217,32 +235,47 @@ export class UsersComponent implements OnInit {
     switch (tab) {
       case 'journeys':
         this.adminService.getUserJourneys(user.id).subscribe({
-          next: (res) => { this.userJourneys.set(res.data); this.isLoadingTab.set(false); },
-          error: () => this.isLoadingTab.set(false)
+          next: (res) => { this.userJourneys.set(res.data ?? []); this.isLoadingTab.set(false); },
+          error: (err) => {
+            this.isLoadingTab.set(false);
+            this.messageService.add({ severity: 'error', summary: 'Access denied', detail: err?.error?.message || 'Unable to load journeys.' });
+          }
         });
         break;
       case 'alerts':
         this.adminService.getUserAlerts(user.id).subscribe({
-          next: (res) => { this.userAlerts.set(res.data); this.isLoadingTab.set(false); },
-          error: () => this.isLoadingTab.set(false)
+          next: (res) => { this.userAlerts.set(res.data ?? []); this.isLoadingTab.set(false); },
+          error: (err) => {
+            this.isLoadingTab.set(false);
+            this.messageService.add({ severity: 'error', summary: 'Access denied', detail: err?.error?.message || 'Unable to load alerts.' });
+          }
         });
         break;
       case 'contacts':
         this.adminService.getUserContacts(user.id).subscribe({
-          next: (res) => { this.userContacts.set(res.data); this.isLoadingTab.set(false); },
-          error: () => this.isLoadingTab.set(false)
+          next: (res) => { this.userContacts.set(res.data ?? []); this.isLoadingTab.set(false); },
+          error: (err) => {
+            this.isLoadingTab.set(false);
+            this.messageService.add({ severity: 'error', summary: 'Access denied', detail: err?.error?.message || 'Unable to load contacts.' });
+          }
         });
         break;
       case 'zones':
         this.adminService.getUserZoneReports(user.id).subscribe({
-          next: (res) => { this.userZones.set(res.data); this.isLoadingTab.set(false); },
-          error: () => this.isLoadingTab.set(false)
+          next: (res) => { this.userZones.set(res.data ?? []); this.isLoadingTab.set(false); },
+          error: (err) => {
+            this.isLoadingTab.set(false);
+            this.messageService.add({ severity: 'error', summary: 'Access denied', detail: err?.error?.message || 'Unable to load zone reports.' });
+          }
         });
         break;
       case 'evidence':
         this.adminService.getUserEvidence(user.id).subscribe({
-          next: (res) => { this.userEvidence.set(res.data); this.isLoadingTab.set(false); },
-          error: () => this.isLoadingTab.set(false)
+          next: (res) => { this.userEvidence.set(res.data ?? []); this.isLoadingTab.set(false); },
+          error: (err) => {
+            this.isLoadingTab.set(false);
+            this.messageService.add({ severity: 'error', summary: 'Access denied', detail: err?.error?.message || 'Unable to load evidence metadata.' });
+          }
         });
         break;
       default:

@@ -98,5 +98,43 @@ END $$;
 ${OUTBOX_RETRY_AND_DLQ_MIGRATION_SQL}
 `,
   },
+  {
+    version: '004_add_admin_roles_and_suspension',
+    name: 'Expand users.role check constraint for granular admin roles and add suspension/soft-delete columns',
+    upSql: `
+ALTER TABLE users
+  ADD COLUMN IF NOT EXISTS is_suspended BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS suspension_reason TEXT,
+  ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+
+CREATE INDEX IF NOT EXISTS idx_users_created_id
+  ON users (created_at DESC, id DESC) WHERE deleted_at IS NULL;
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'chk_users_role_valid'
+      AND conrelid = 'users'::regclass
+  ) THEN
+    ALTER TABLE users DROP CONSTRAINT chk_users_role_valid;
+  END IF;
+  ALTER TABLE users
+    ADD CONSTRAINT chk_users_role_valid
+    CHECK (role IN ('user', 'admin', 'super_admin', 'safety_operator', 'moderator', 'auditor'));
+END $$;
+`,
+  },
+  {
+    version: '005_add_session_revoked_before_and_mfa_step',
+    name: 'Add session_revoked_before and last_totp_step columns to users for instant session invalidation and shared TOTP replay protection',
+    upSql: `
+ALTER TABLE users
+  ADD COLUMN IF NOT EXISTS session_revoked_before TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS last_totp_step BIGINT;
+`,
+  },
 ];
+
 

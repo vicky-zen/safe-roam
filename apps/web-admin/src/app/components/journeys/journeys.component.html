@@ -57,13 +57,25 @@
                       <label>Escalation Index</label>
                       <span class="escalation-val">Tier {{ j.escalationLevel ?? '—' }}</span>
                     </div>
+                    <div class="meta-row">
+                      <label>Last Coordinates</label>
+                      @if (j.locationRedacted) {
+                        <span class="time-stamp">Restricted by role</span>
+                      } @else if (j.lastLat != null && j.lastLng != null) {
+                        <span class="time-stamp"><code>{{ j.lastLat }}, {{ j.lastLng }}</code></span>
+                      } @else {
+                        <span class="time-stamp">No ping recorded</span>
+                      }
+                    </div>
                   </div>
 
-                  <div class="patrol-card-actions">
-                    <button (click)="forceEnd(j.id)" class="force-end-btn" aria-label="Force shutdown traveler tracking session">
-                      Force Shutdown Guard
-                    </button>
-                  </div>
+                  @if (canEndJourney()) {
+                    <div class="patrol-card-actions">
+                      <button (click)="forceEnd(j.id)" class="force-end-btn" aria-label="Force shutdown traveler tracking session">
+                        Force Shutdown Guard
+                      </button>
+                    </div>
+                  }
                 </div>
               }
             }

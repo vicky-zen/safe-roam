@@ -7,7 +7,7 @@
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3.5-6DB33F?logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0%20%7C%20Compose-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
 [![Post-Quantum](https://img.shields.io/badge/PQC-NIST%20FIPS%20203%20ML--KEM-1E293B)](https://csrc.nist.gov/pubs/fips/203/final)
-[![OpenAPI](https://img.shields.io/badge/OpenAPI-3.1.0-6BA539?logo=openapiinitiative&logoColor=white)](packages/contracts/openapi.yaml)
+[![OpenAPI](https://img.shields.io/badge/OpenAPI-3.1.0-6BA539?logo=openapiinitiative&logoColor=white)](docs/openapi/v1.yaml)
 
 SafeRoam is a full-stack, cloud-native **passive personal safety and real-time anomaly intelligence platform** engineered as an India-first (`+91` / `112` human-led handoff) monorepo. It brings together a **React 19 Progressive Web App (PWA)**, an **Angular 21 Enterprise Operations Console**, a **native Kotlin Jetpack Compose Android application**, **seven TypeScript/Node.js microservices**, and a **Java 17 / Spring Boot 3.3 anomaly detection engine** backed by PostgreSQL, Redis, Kafka, and Kubernetes GitOps delivery.
 
@@ -187,6 +187,7 @@ saferoam/
 │   ├── ARCHITECTURE.md                    # Domain boundaries & workspace architecture
 │   ├── DOCKER_DEVELOPMENT.md              # Local Docker Compose workflow
 │   ├── KUBERNETES_MICROSERVICES_ARCHITECTURE.md
+│   ├── openapi/v1.yaml                    # Canonical OpenAPI 3.1.0 API specification
 │   ├── PLAY_DATA_SAFETY.md                # Google Play Data Safety declarations
 │   ├── PLAY_RELEASE_CHECKLIST.md          # Play Store release checklist
 │   ├── PRIVACY_POLICY.md                  # SafeRoam privacy policy
@@ -196,7 +197,6 @@ saferoam/
 │   └── docker/postgres/init-anomaly-db.sql # Creates `saferoam_anomaly` DB on Postgres container bootstrap
 ├── packages/
 │   └── contracts/                         # @saferoam/contracts shared service kit
-│       ├── openapi.yaml                   # Canonical OpenAPI 3.1.0 API specification
 │       └── src/
 │           ├── database.ts                # SqlExecutor, MigrationRunner (SHA-256 drift checks), OutboxRelayWorker
 │           ├── errors.ts                  # Typed HTTP error hierarchy & ErrorResponse serializer
@@ -483,7 +483,7 @@ The API Gateway strips all untrusted client-supplied `x-saferoam-*` headers befo
 
 ## API Documentation & Integrations
 
-The canonical API contract is maintained in **[`packages/contracts/openapi.yaml`](packages/contracts/openapi.yaml)** (OpenAPI `3.1.0`) and automatically validated by `npm run test:contract` and `npm run validate:k8s`.
+The canonical API contract is maintained in **[`docs/openapi/v1.yaml`](docs/openapi/v1.yaml)** (OpenAPI `3.1.0`) and automatically validated by `npm run test:contract`, `npm run check:api-types`, and `npm run validate:k8s`.
 
 ### Versioning & Base URLs
 - **Primary Base Path**: `/api/v1` (e.g., `http://localhost:4000/api/v1`, `https://api.saferoam.app/api/v1`)
@@ -704,7 +704,7 @@ Ensure `apps/mobile-android/.env.local` (or `.env.production` for production bui
 
 ### Contribution Workflow
 1. Create a feature branch from `main` (`git checkout -b feat/<short-description>`).
-2. Keep changes scoped to their owning domain workspace (`apps/*`, `packages/contracts`, or `services/*`) and update `packages/contracts/openapi.yaml` whenever adding or modifying public API routes.
+2. Keep changes scoped to their owning domain workspace (`apps/*`, `packages/contracts`, or `services/*`) and update `docs/openapi/v1.yaml` (then run `npm run generate:api-types`) whenever adding or modifying public API routes.
 3. Run the full verification suite before opening a Pull Request:
    ```bash
    npm run build && npm run lint

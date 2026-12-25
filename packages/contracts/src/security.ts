@@ -165,27 +165,186 @@ export const GATEWAY_IDENTITY_HEADERS = [
   'x-saferoam-is-admin',
   'x-saferoam-is-duress',
   'x-saferoam-mfa-verified',
+  'x-saferoam-role',
   'x-saferoam-gateway-ts',
   'x-saferoam-gateway-sig',
   'x-saferoam-internal-token',
 ] as const;
+
+export const ADMIN_ROLES = [
+  'super_admin',
+  'safety_operator',
+  'moderator',
+  'auditor',
+] as const;
+
+export type AdminRole = (typeof ADMIN_ROLES)[number];
+export type UserRole = 'user' | 'admin' | AdminRole;
+
+export type AdminPermission =
+  | 'dashboard:read'
+  | 'users:read'
+  | 'users:update'
+  | 'users:suspend'
+  | 'users:delete'
+  | 'users:export'
+  | 'users:contacts:read'
+  | 'users:evidence:read'
+  | 'journeys:read'
+  | 'journeys:end'
+  | 'alerts:read'
+  | 'alerts:resolve'
+  | 'zones:read'
+  | 'zones:verify'
+  | 'zones:delete'
+  | 'escalations:read'
+  | 'escalations:escalate'
+  | 'escalations:resolve'
+  | 'locations:read_sensitive'
+  | 'audit:read'
+  | 'flags:read'
+  | 'flags:write'
+  | 'webhooks:read'
+  | 'webhooks:write'
+  | 'incidents:read'
+  | 'incidents:write'
+  | 'support_tickets:read'
+  | 'support_tickets:write'
+  | 'governance:read'
+  | 'governance:request'
+  | 'governance:approve'
+  | 'governance:revoke';
+
+const ALL_ADMIN_PERMISSIONS: readonly AdminPermission[] = [
+  'dashboard:read',
+  'users:read',
+  'users:update',
+  'users:suspend',
+  'users:delete',
+  'users:export',
+  'users:contacts:read',
+  'users:evidence:read',
+  'journeys:read',
+  'journeys:end',
+  'alerts:read',
+  'alerts:resolve',
+  'zones:read',
+  'zones:verify',
+  'zones:delete',
+  'escalations:read',
+  'escalations:escalate',
+  'escalations:resolve',
+  'locations:read_sensitive',
+  'audit:read',
+  'flags:read',
+  'flags:write',
+  'webhooks:read',
+  'webhooks:write',
+  'incidents:read',
+  'incidents:write',
+  'support_tickets:read',
+  'support_tickets:write',
+  'governance:read',
+  'governance:request',
+  'governance:approve',
+  'governance:revoke',
+];
+
+export const ADMIN_ROLE_PERMISSIONS: Readonly<Record<AdminRole, readonly AdminPermission[]>> = {
+  super_admin: ALL_ADMIN_PERMISSIONS,
+  safety_operator: [
+    'dashboard:read',
+    'users:read',
+    'users:contacts:read',
+    'journeys:read',
+    'journeys:end',
+    'alerts:read',
+    'alerts:resolve',
+    'zones:read',
+    'zones:verify',
+    'escalations:read',
+    'escalations:escalate',
+    'escalations:resolve',
+    'locations:read_sensitive',
+    'incidents:read',
+    'incidents:write',
+    'support_tickets:read',
+    'support_tickets:write',
+    'governance:read',
+    'governance:request',
+  ],
+  moderator: [
+    'dashboard:read',
+    'users:read',
+    'journeys:read',
+    'alerts:read',
+    'zones:read',
+    'zones:verify',
+    'zones:delete',
+    'governance:read',
+    'governance:request',
+  ],
+  auditor: [
+    'dashboard:read',
+    'users:read',
+    'journeys:read',
+    'alerts:read',
+    'zones:read',
+    'escalations:read',
+    'audit:read',
+    'flags:read',
+    'webhooks:read',
+    'incidents:read',
+    'support_tickets:read',
+    'governance:read',
+  ],
+};
+
+export function isAdminRole(role: string | null | undefined): boolean {
+  if (!role) return false;
+  return role === 'admin' || (ADMIN_ROLES as readonly string[]).includes(role);
+}
+
+export function normalizeAdminRole(role: string | null | undefined): AdminRole | null {
+  if (!role) return null;
+  if (role === 'admin') return 'super_admin';
+  return (ADMIN_ROLES as readonly string[]).includes(role) ? (role as AdminRole) : null;
+}
+
+export function listAdminPermissions(role: string | null | undefined): AdminPermission[] {
+  const normalized = normalizeAdminRole(role);
+  if (!normalized) return [];
+  return [...ADMIN_ROLE_PERMISSIONS[normalized]];
+}
+
+export function hasAdminPermission(
+  role: string | null | undefined,
+  permission: AdminPermission
+): boolean {
+  const normalized = normalizeAdminRole(role);
+  if (!normalized) return false;
+  return ADMIN_ROLE_PERMISSIONS[normalized].includes(permission);
+}
 
 export interface GatewayIdentity {
   readonly userId: string;
   readonly isAdmin: boolean;
   readonly isDuress: boolean;
   readonly mfaVerified?: boolean;
+  readonly role?: string;
 }
 
 export interface SessionClaims {
   sub: string;
   email: string;
   name: string;
-  role?: 'user' | 'admin';
+  role?: UserRole;
   isAdmin?: boolean;
   isDuress: boolean;
   mfaVerified?: boolean;
   jti: string;
+  iat: number;
+  iatMs?: number;
   exp: number;
 }
 
@@ -219,7 +378,7 @@ export function parseCookies(cookieHeader: string | undefined): Record<string, s
 }
 
 function gatewaySignaturePayload(ts: number, identity: GatewayIdentity): string {
-  return `${ts}:${identity.userId}:${identity.isAdmin ? '1' : '0'}:${identity.isDuress ? '1' : '0'}:${identity.mfaVerified ? '1' : '0'}`;
+  return `${ts}:${identity.userId}:${identity.isAdmin ? '1' : '0'}:${identity.isDuress ? '1' : '0'}:${identity.mfaVerified ? '1' : '0'}:${identity.role ?? ''}`;
 }
 
 export function signGatewayIdentityHeaders(
@@ -227,11 +386,13 @@ export function signGatewayIdentityHeaders(
   secret: string,
   nowSec = Math.floor(Date.now() / 1000)
 ): Record<string, string> {
+  const normalizedRole = identity.role ? String(identity.role).trim() : '';
   const normalized: GatewayIdentity = {
     userId: identity.userId,
     isAdmin: Boolean(identity.isAdmin),
     isDuress: Boolean(identity.isDuress),
     mfaVerified: Boolean(identity.mfaVerified),
+    role: normalizedRole,
   };
   const payload = gatewaySignaturePayload(nowSec, normalized);
   const sig = crypto.createHmac('sha256', secret).update(payload).digest('hex');
@@ -240,6 +401,7 @@ export function signGatewayIdentityHeaders(
     'x-saferoam-is-admin': normalized.isAdmin ? 'true' : 'false',
     'x-saferoam-is-duress': normalized.isDuress ? 'true' : 'false',
     'x-saferoam-mfa-verified': normalized.mfaVerified ? 'true' : 'false',
+    'x-saferoam-role': normalizedRole,
     'x-saferoam-gateway-ts': String(nowSec),
     'x-saferoam-gateway-sig': sig,
   };
@@ -261,11 +423,13 @@ export function verifyGatewayIdentityHeaders(
   const nowSec = Math.floor(Date.now() / 1000);
   if (Math.abs(nowSec - ts) > maxSkewSec) return null;
 
+  const rawRole = typeof headers['x-saferoam-role'] === 'string' ? headers['x-saferoam-role'].trim() : '';
   const identity: GatewayIdentity = {
     userId: rawUserId.trim(),
     isAdmin: headers['x-saferoam-is-admin'] === 'true',
     isDuress: headers['x-saferoam-is-duress'] === 'true',
     mfaVerified: headers['x-saferoam-mfa-verified'] === 'true',
+    role: rawRole,
   };
   const expected = crypto
     .createHmac('sha256', secret)
@@ -302,12 +466,14 @@ export function applyApiSecurityHeaders(res: ServerResponse): void {
 }
 
 export function signSessionToken(
-  payload: Omit<SessionClaims, 'exp'>,
+  payload: Omit<SessionClaims, 'exp' | 'iat' | 'iatMs'>,
   signingSecret: string,
-  ttlSeconds = 900
+  ttlSeconds = 900,
+  nowMs = Date.now()
 ): string {
+  const iat = Math.floor(nowMs / 1000);
   const body = Buffer.from(
-    JSON.stringify({ ...payload, exp: Math.floor(Date.now() / 1000) + ttlSeconds })
+    JSON.stringify({ ...payload, iat, iatMs: nowMs, exp: iat + ttlSeconds })
   ).toString('base64url');
   const sig = crypto.createHmac('sha256', signingSecret).update(body).digest('base64url');
   return `${body}.${sig}`;
@@ -315,7 +481,8 @@ export function signSessionToken(
 
 export function verifySignedSessionToken(
   token: string,
-  signingSecret: string
+  signingSecret: string,
+  nowMs = Date.now()
 ): SessionClaims | null {
   const parts = token.split('.');
   if (parts.length !== 2) return null;
@@ -328,7 +495,11 @@ export function verifySignedSessionToken(
   try {
     const parsed = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as SessionClaims;
     if (!parsed || typeof parsed.sub !== 'string' || typeof parsed.exp !== 'number') return null;
-    if (parsed.exp < Math.floor(Date.now() / 1000)) return null;
+    // Reject any token missing a valid numeric iat (required for session_revoked_before enforcement).
+    if (typeof parsed.iat !== 'number' || !Number.isFinite(parsed.iat) || parsed.iat <= 0) {
+      return null;
+    }
+    if (parsed.exp < Math.floor(nowMs / 1000)) return null;
     return parsed;
   } catch {
     return null;
@@ -402,6 +573,30 @@ export function generateTotpCode(
   return String(otp).padStart(digits, '0');
 }
 
+export function findMatchingTotpStep(
+  secret: string,
+  code: string,
+  window = 1,
+  timeMs = Date.now(),
+  stepSeconds = 30,
+  digits = 6
+): number | null {
+  const normalized = code.replace(/\s+/g, '');
+  if (!new RegExp(`^\\d{${digits}}$`).test(normalized)) {
+    return null;
+  }
+  const baseStep = Math.floor(timeMs / 1000 / stepSeconds);
+  let matchedStep: number | null = null;
+  for (let delta = -window; delta <= window; delta += 1) {
+    const candidateStep = baseStep + delta;
+    const candidate = generateTotpCode(secret, candidateStep * stepSeconds * 1000, stepSeconds, digits);
+    if (timingSafeEqualString(normalized, candidate)) {
+      matchedStep = candidateStep;
+    }
+  }
+  return matchedStep;
+}
+
 export function verifyTotpCode(
   secret: string,
   code: string,
@@ -410,17 +605,7 @@ export function verifyTotpCode(
   stepSeconds = 30,
   digits = 6
 ): boolean {
-  const normalized = code.replace(/\s+/g, '');
-  if (!new RegExp(`^\\d{${digits}}$`).test(normalized)) {
-    return false;
-  }
-  for (let delta = -window; delta <= window; delta += 1) {
-    const candidate = generateTotpCode(secret, timeMs + delta * stepSeconds * 1000, stepSeconds, digits);
-    if (timingSafeEqualString(normalized, candidate)) {
-      return true;
-    }
-  }
-  return false;
+  return findMatchingTotpStep(secret, code, window, timeMs, stepSeconds, digits) !== null;
 }
 
 export function buildOtpAuthUri(issuer: string, accountName: string, secret: string): string {

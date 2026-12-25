@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { ConflictError, decodeCursor, type SqlExecutor } from '@saferoam/contracts';
 import type {
+  AdminListSessionsOptions,
   Checkin,
   CheckinStatus,
   EncryptedEnvelope,
@@ -190,6 +191,55 @@ export class PostgresJourneyRepository implements JourneyRepository {
       params
     );
     return res.rows.map(mapSessionRow);
+  }
+
+  public async listAllSessions(options?: AdminListSessionsOptions): Promise<TravelSession[]> {
+    const limit = Math.min(Math.max(Math.trunc(options?.limit ?? 20) || 20, 1), 100);
+    const clauses: string[] = [];
+    const params: unknown[] = [];
+
+    if (options?.status) {
+      params.push(options.status);
+      clauses.push(`status = $${params.length}`);
+    }
+    if (options?.userId) {
+      params.push(options.userId);
+      clauses.push(`user_id = $${params.length}`);
+    }
+    if (options?.cursor) {
+      const cur = decodeCursor(options.cursor);
+      params.push(cur.ts, cur.id);
+      clauses.push(`(started_at, session_id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`);
+    }
+    params.push(limit + 1);
+    const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    const res = await this.db.query<SessionRow>(
+      `SELECT * FROM travel_sessions ${whereSql} ORDER BY started_at DESC, session_id DESC LIMIT $${params.length}`,
+      params
+    );
+    return res.rows.map(mapSessionRow);
+  }
+
+  public async countSessions(options?: {
+    readonly status?: 'active' | 'completed';
+    readonly userId?: string;
+  }): Promise<number> {
+    const clauses: string[] = [];
+    const params: unknown[] = [];
+    if (options?.status) {
+      params.push(options.status);
+      clauses.push(`status = $${params.length}`);
+    }
+    if (options?.userId) {
+      params.push(options.userId);
+      clauses.push(`user_id = $${params.length}`);
+    }
+    const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    const res = await this.db.query<{ total: string | number }>(
+      `SELECT COUNT(*)::int AS total FROM travel_sessions ${whereSql}`,
+      params
+    );
+    return Number(res.rows[0]?.total ?? 0);
   }
 
   public async updateSession(s: TravelSession): Promise<void> {
@@ -437,6 +487,44 @@ export class InMemoryJourneyRepository implements JourneyRepository {
         })
       : sorted;
     return filtered.slice(0, limit + 1).map((s) => ({ ...s }));
+  }
+
+  public async listAllSessions(options?: AdminListSessionsOptions): Promise<TravelSession[]> {
+    const sorted = [...this.sessions.values()]
+      .filter((s) => {
+        if (options?.status && s.status !== options.status) return false;
+        if (options?.userId && s.userId !== options.userId) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const diff = Date.parse(b.startedAt) - Date.parse(a.startedAt);
+        return diff !== 0 ? diff : b.sessionId.localeCompare(a.sessionId);
+      });
+    const limit = Math.min(Math.max(Math.trunc(options?.limit ?? 20) || 20, 1), 100);
+    const cur = options?.cursor ? decodeCursor(options.cursor) : null;
+    const curEpoch = cur ? Date.parse(cur.ts) : null;
+    const filtered = cur
+      ? sorted.filter((s) => {
+          const ts = Date.parse(s.startedAt);
+          if (ts < curEpoch!) return true;
+          if (ts > curEpoch!) return false;
+          return s.sessionId.localeCompare(cur.id) < 0;
+        })
+      : sorted;
+    return filtered.slice(0, limit + 1).map((s) => ({ ...s }));
+  }
+
+  public async countSessions(options?: {
+    readonly status?: 'active' | 'completed';
+    readonly userId?: string;
+  }): Promise<number> {
+    let total = 0;
+    for (const s of this.sessions.values()) {
+      if (options?.status && s.status !== options.status) continue;
+      if (options?.userId && s.userId !== options.userId) continue;
+      total += 1;
+    }
+    return total;
   }
 
   public async updateSession(session: TravelSession): Promise<void> {

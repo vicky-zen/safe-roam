@@ -334,7 +334,13 @@ test('Unit: MfaSecretCipher encrypts TOTP secrets at rest with AES-256-GCM and u
 test('Unit: PostgresIdentityRepository aligns with migration 002 and enforces encrypted MFA & duress_salt', async () => {
   assert.deepEqual(
     IDENTITY_MIGRATIONS.map((m) => m.version),
-    ['001_init_identity_schema', '002_add_role_mfa_and_duress_salt', '003_add_outbox_retry_and_dlq']
+    [
+      '001_init_identity_schema',
+      '002_add_role_mfa_and_duress_salt',
+      '003_add_outbox_retry_and_dlq',
+      '004_add_admin_roles_and_suspension',
+      '005_add_session_revoked_before_and_mfa_step',
+    ]
   );
 
   const db = createFakeSqlExecutor();

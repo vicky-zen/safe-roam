@@ -9,6 +9,7 @@ import {
   MAX_EVIDENCE_UPLOAD_BYTES,
   NotFoundError,
   PayloadTooLargeError,
+  PqcRequiredError,
   UnauthorizedError,
   validateUploadMetadata,
   ValidationError,
@@ -25,7 +26,9 @@ import {
   type EvidenceRepository,
   type ListEvidenceOptions,
 } from '../domain/models.js';
+import type { PqcEnvelope } from '../domain/pqc.js';
 import type { ObjectStorage } from '../infrastructure/object-storage.js';
+import type { PqcApplicationService } from './pqc.service.js';
 
 export const DEFAULT_UPLOAD_GRANT_TTL_SECONDS = 600; // 10 minutes
 export const DEFAULT_DOWNLOAD_TOKEN_TTL_SECONDS = 60; // 60 seconds
@@ -36,6 +39,7 @@ export interface EvidenceServiceHooks {
   readonly uploadGrantTtlSeconds?: number;
   readonly downloadTokenTtlSeconds?: number;
   readonly maxUploadBytes?: number;
+  readonly pqcService?: PqcApplicationService;
 }
 
 export interface UploadEvidenceStreamInput {
@@ -85,6 +89,7 @@ export class EvidenceApplicationService {
   private readonly uploadGrantTtlMs: number;
   private readonly downloadTokenTtlMs: number;
   private readonly maxUploadBytes: number;
+  private readonly pqcService: PqcApplicationService | null;
 
   constructor(
     private readonly repo: EvidenceRepository,
@@ -105,6 +110,7 @@ export class EvidenceApplicationService {
     this.downloadTokenTtlMs =
       Math.max(1, Number.isFinite(downloadTtlS) ? downloadTtlS : DEFAULT_DOWNLOAD_TOKEN_TTL_SECONDS) * 1000;
     this.maxUploadBytes = hooks.maxUploadBytes ?? MAX_EVIDENCE_UPLOAD_BYTES;
+    this.pqcService = hooks.pqcService ?? null;
   }
 
   public async listUserEvidence(userId: string, options?: ListEvidenceOptions) {
@@ -120,9 +126,43 @@ export class EvidenceApplicationService {
       sha256Checksum: r.sha256Checksum,
       originalFilename: r.originalFilename,
       hasFile: Boolean(r.objectKey),
+      pqcKeyId: r.pqcKeyId ?? null,
+      cipherMode: r.pqcCipherMode ?? null,
+      pqcVerified: Boolean(r.pqcVerified),
       createdAt: r.createdAt,
     }));
     return buildCursorPage(projected, limit, (r) => ({ ts: r.createdAt, id: r.id }));
+  }
+
+  /**
+   * Returns metadata-only evidence summaries for authorized admins.
+   * Encrypted note contents, object storage keys, and download grants are never exposed.
+   */
+  public async listUserEvidenceMetadataForAdmin(userId: string, options?: ListEvidenceOptions) {
+    const limit = Math.min(Math.max(Math.trunc(options?.limit ?? 25) || 25, 1), 100);
+    const [owned, total] = await Promise.all([
+      this.repo.listByUser(userId, { ...options, limit }),
+      this.repo.countByUser(userId),
+    ]);
+    const page = buildCursorPage(owned, limit, (r) => ({ ts: r.createdAt, id: r.id }));
+    return {
+      items: page.items.map((r) => ({
+        id: r.id,
+        sessionId: r.sessionId,
+        type: r.type,
+        title: r.title,
+        mimeType: r.mimeType,
+        fileSizeBytes: r.fileSizeBytes,
+        hasFile: Boolean(r.objectKey),
+        cipherMode: r.pqcCipherMode ?? null,
+        pqcVerified: Boolean(r.pqcVerified),
+        createdAt: r.createdAt,
+      })),
+      meta: {
+        ...page.meta,
+        total,
+      },
+    };
   }
 
   /**
@@ -290,6 +330,7 @@ export class EvidenceApplicationService {
       type?: 'text' | 'photo' | 'audio';
       title?: string | null;
       content?: string | null;
+      pqcEnvelope?: PqcEnvelope | null;
       sessionId?: string | null;
       uploadToken?: string;
     },
@@ -302,6 +343,30 @@ export class EvidenceApplicationService {
     let sha256Checksum: string | null = null;
     let originalFilename: string | null = null;
     let encryptionKeyId: string | null = null;
+    let pqcKeyId: string | null = null;
+    let pqcCipherMode: string | null = null;
+    let pqcVerified = false;
+    let resolvedContent: string | null = input.content ? String(input.content) : null;
+
+    if (input.pqcEnvelope) {
+      if (!this.pqcService) {
+        throw new PqcRequiredError('Post-quantum verification service is unavailable.', 403, {
+          pqcRequired: true,
+        });
+      }
+      // Strict no-downgrade: never fall back to plaintext if pqcEnvelope verification fails
+      const verified = await this.pqcService.decryptAndVerifyEnvelope(userId, input.pqcEnvelope);
+      resolvedContent = verified.plaintext;
+      pqcKeyId = verified.keyId;
+      pqcCipherMode = verified.mode;
+      pqcVerified = true;
+    } else if (type === 'text' && this.pqcService?.isPqcRequired()) {
+      throw new PqcRequiredError(
+        'Post-quantum ML-KEM encryption is required for text evidence submissions. Complete the ML-KEM handshake and retry.',
+        403,
+        { pqcRequired: true }
+      );
+    }
 
     if (type !== 'text') {
       const grant = input.uploadToken
@@ -338,13 +403,16 @@ export class EvidenceApplicationService {
       sessionId: input.sessionId ?? null,
       type,
       title: input.title ? String(input.title).slice(0, 120) : null,
-      encryptedContent: input.content ? this.cipher.encrypt(String(input.content)) : null,
+      encryptedContent: resolvedContent ? this.cipher.encrypt(resolvedContent) : null,
       objectKey,
       mimeType,
       fileSizeBytes,
       sha256Checksum,
       originalFilename,
       encryptionKeyId,
+      pqcKeyId,
+      pqcCipherMode,
+      pqcVerified,
       createdAt: new Date(this.now()).toISOString(),
     };
 
@@ -370,6 +438,8 @@ export class EvidenceApplicationService {
         resourceType: 'evidence',
         resourceId: id,
         outcome: 'success',
+        pqcVerified,
+        pqcCipherMode,
       },
       `evidence:${id}`,
       traceparent
@@ -384,6 +454,9 @@ export class EvidenceApplicationService {
       sha256Checksum: rec.sha256Checksum,
       originalFilename: rec.originalFilename,
       hasFile: Boolean(rec.objectKey),
+      pqcKeyId: rec.pqcKeyId ?? null,
+      cipherMode: rec.pqcCipherMode ?? null,
+      pqcVerified: Boolean(rec.pqcVerified),
       createdAt: rec.createdAt,
     };
   }

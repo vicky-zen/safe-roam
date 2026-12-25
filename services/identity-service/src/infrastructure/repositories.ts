@@ -1,10 +1,12 @@
-import type { SqlExecutor } from '@saferoam/contracts';
+import { decodeCursor, isAdminRole, type SqlExecutor } from '@saferoam/contracts';
 import {
   MfaSecretCipher,
   type IdentityRepository,
   type IdentityUser,
+  type ListUsersOptions,
   type PasswordResetRecord,
   type TrustedContact,
+  type UserRole,
 } from '../domain/models.js';
 
 interface UserRow {
@@ -12,7 +14,10 @@ interface UserRow {
   name: string;
   email: string;
   phone: string;
-  role?: 'user' | 'admin';
+  role?: string;
+  is_suspended?: boolean;
+  suspension_reason?: string | null;
+  deleted_at?: string | null;
   salt: string;
   password_hash: string;
   duress_salt?: string | null;
@@ -20,6 +25,8 @@ interface UserRow {
   mfa_enabled?: boolean;
   mfa_secret?: string | null;
   mfa_recovery_hashes?: string[] | string | null;
+  session_revoked_before?: string | null;
+  last_totp_step?: string | number | null;
   fcm_token: string | null;
   created_at: string;
   updated_at: string;
@@ -52,12 +59,16 @@ function assertEncryptedMfaSecret(mfaSecret: string | null | undefined): void {
 }
 
 function mapUserRow(r: UserRow): IdentityUser {
+  const role: UserRole = r.role && isAdminRole(r.role) ? (r.role as UserRole) : 'user';
   return {
     id: r.id,
     name: r.name,
     email: r.email,
     phone: r.phone,
-    role: r.role === 'admin' ? 'admin' : 'user',
+    role,
+    isSuspended: Boolean(r.is_suspended),
+    suspensionReason: r.suspension_reason ?? null,
+    deletedAt: r.deleted_at ?? null,
     salt: r.salt,
     passwordHash: r.password_hash,
     duressSalt: r.duress_salt ?? (r.duress_hash ? r.salt : null),
@@ -65,6 +76,9 @@ function mapUserRow(r: UserRow): IdentityUser {
     mfaEnabled: Boolean(r.mfa_enabled),
     mfaSecret: r.mfa_secret ?? null,
     mfaRecoveryCodeHashes: parseRecoveryHashes(r.mfa_recovery_hashes),
+    sessionRevokedBefore: r.session_revoked_before ?? null,
+    lastTotpStep:
+      r.last_totp_step !== null && r.last_totp_step !== undefined ? Number(r.last_totp_step) : null,
     fcmToken: r.fcm_token,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
@@ -88,19 +102,117 @@ export class PostgresIdentityRepository implements IdentityRepository {
   constructor(private readonly db: SqlExecutor) {}
 
   public async findUserByEmail(email: string): Promise<IdentityUser | null> {
-    const res = await this.db.query<UserRow>(`SELECT * FROM users WHERE email = $1 LIMIT 1`, [email]);
+    const res = await this.db.query<UserRow>(
+      `SELECT * FROM users WHERE email = $1 AND deleted_at IS NULL LIMIT 1`,
+      [email]
+    );
     return res.rows[0] ? mapUserRow(res.rows[0]) : null;
   }
 
   public async findUserById(userId: string): Promise<IdentityUser | null> {
-    const res = await this.db.query<UserRow>(`SELECT * FROM users WHERE id = $1 LIMIT 1`, [userId]);
+    const res = await this.db.query<UserRow>(
+      `SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+      [userId]
+    );
     return res.rows[0] ? mapUserRow(res.rows[0]) : null;
+  }
+
+  public async findUsersByIds(userIds: readonly string[]): Promise<IdentityUser[]> {
+    const unique = [...new Set(userIds.filter(Boolean))];
+    if (unique.length === 0) return [];
+    const res = await this.db.query<UserRow>(
+      `SELECT * FROM users WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`,
+      [unique]
+    );
+    return res.rows.map(mapUserRow);
+  }
+
+  public async listUsers(options?: ListUsersOptions): Promise<IdentityUser[]> {
+    const limit = Math.min(Math.max(Math.trunc(options?.limit ?? 20) || 20, 1), 100);
+    const clauses: string[] = ['deleted_at IS NULL'];
+    const params: unknown[] = [];
+
+    if (options?.search && options.search.trim()) {
+      params.push(`%${options.search.trim().toLowerCase()}%`);
+      clauses.push(`(LOWER(name) LIKE $${params.length} OR LOWER(email) LIKE $${params.length} OR LOWER(phone) LIKE $${params.length})`);
+    }
+    if (options?.suspended !== undefined) {
+      params.push(options.suspended);
+      clauses.push(`is_suspended = $${params.length}`);
+    }
+    if (options?.cursor) {
+      const cur = decodeCursor(options.cursor);
+      params.push(cur.ts, cur.id);
+      clauses.push(`(created_at, id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`);
+    }
+    params.push(limit + 1);
+    const res = await this.db.query<UserRow>(
+      `SELECT * FROM users WHERE ${clauses.join(' AND ')} ORDER BY created_at DESC, id DESC LIMIT $${params.length}`,
+      params
+    );
+    return res.rows.map(mapUserRow);
+  }
+
+  public async countUsers(options?: Pick<ListUsersOptions, 'search' | 'suspended'>): Promise<number> {
+    const clauses: string[] = ['deleted_at IS NULL'];
+    const params: unknown[] = [];
+    if (options?.search && options.search.trim()) {
+      params.push(`%${options.search.trim().toLowerCase()}%`);
+      clauses.push(`(LOWER(name) LIKE $${params.length} OR LOWER(email) LIKE $${params.length} OR LOWER(phone) LIKE $${params.length})`);
+    }
+    if (options?.suspended !== undefined) {
+      params.push(options.suspended);
+      clauses.push(`is_suspended = $${params.length}`);
+    }
+    const res = await this.db.query<{ count: string }>(
+      `SELECT COUNT(*)::text AS count FROM users WHERE ${clauses.join(' AND ')}`,
+      params
+    );
+    return Number(res.rows[0]?.count ?? 0);
+  }
+
+  public async updateUserProfile(
+    userId: string,
+    patch: { name?: string; email?: string; phone?: string }
+  ): Promise<IdentityUser | null> {
+    const existing = await this.findUserById(userId);
+    if (!existing) return null;
+    const res = await this.db.query<UserRow>(
+      `UPDATE users SET name = $2, email = $3, phone = $4, updated_at = NOW()
+       WHERE id = $1 AND deleted_at IS NULL RETURNING *`,
+      [userId, patch.name ?? existing.name, patch.email ?? existing.email, patch.phone ?? existing.phone]
+    );
+    return res.rows[0] ? mapUserRow(res.rows[0]) : null;
+  }
+
+  public async setUserSuspended(
+    userId: string,
+    suspended: boolean,
+    reason: string | null
+  ): Promise<IdentityUser | null> {
+    const res = await this.db.query<UserRow>(
+      `UPDATE users
+       SET is_suspended = $2, suspension_reason = $3, updated_at = NOW()
+       WHERE id = $1 AND deleted_at IS NULL
+       RETURNING *`,
+      [userId, suspended, suspended ? reason : null]
+    );
+    return res.rows[0] ? mapUserRow(res.rows[0]) : null;
+  }
+
+  public async softDeleteUser(userId: string): Promise<boolean> {
+    const res = await this.db.query(
+      `UPDATE users SET deleted_at = NOW(), is_suspended = TRUE, updated_at = NOW()
+       WHERE id = $1 AND deleted_at IS NULL`,
+      [userId]
+    );
+    return res.rowCount > 0;
   }
 
   public async createUser(user: IdentityUser): Promise<IdentityUser> {
     assertEncryptedMfaSecret(user.mfaSecret);
     const duressSalt = user.duressHash ? (user.duressSalt ?? user.salt) : null;
-    const role: 'user' | 'admin' = user.role === 'admin' ? 'admin' : 'user';
+    const role: UserRole = user.role && isAdminRole(user.role) ? user.role : 'user';
     await this.db.query(
       `INSERT INTO users
         (id, name, email, phone, role, salt, password_hash, duress_salt, duress_hash,
@@ -220,6 +332,44 @@ export class PostgresIdentityRepository implements IdentityRepository {
     return res.rows.length > 0;
   }
 
+  public async setSessionRevokedBefore(
+    userId: string,
+    revokedBeforeIso: string
+  ): Promise<string | null> {
+    const res = await this.db.query<{ session_revoked_before: string }>(
+      `UPDATE users
+       SET session_revoked_before = GREATEST(COALESCE(session_revoked_before, $2::timestamptz), $2::timestamptz),
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING session_revoked_before`,
+      [userId, revokedBeforeIso]
+    );
+    return res.rows[0]?.session_revoked_before ?? null;
+  }
+
+  public async consumeTotpStep(userId: string, step: number): Promise<boolean> {
+    // Atomic replay protection in shared PostgreSQL storage across all replicas.
+    const res = await this.db.query<{ last_totp_step: string }>(
+      `UPDATE users
+       SET last_totp_step = $2, updated_at = NOW()
+       WHERE id = $1 AND deleted_at IS NULL AND (last_totp_step IS NULL OR last_totp_step < $2)
+       RETURNING last_totp_step`,
+      [userId, step]
+    );
+    return res.rowCount > 0;
+  }
+
+  public async listActiveAdminsByRoles(roles: readonly string[]): Promise<IdentityUser[]> {
+    if (roles.length === 0) return [];
+    const res = await this.db.query<UserRow>(
+      `SELECT * FROM users
+       WHERE deleted_at IS NULL AND is_suspended = FALSE AND role = ANY($1::text[])
+       ORDER BY created_at ASC`,
+      [[...roles]]
+    );
+    return res.rows.map(mapUserRow);
+  }
+
   public async createPasswordResetToken(record: PasswordResetRecord): Promise<void> {
     await this.db.query(
       `INSERT INTO password_reset_tokens (token_hash, user_id, expires_at, used_at)
@@ -335,11 +485,97 @@ export class InMemoryIdentityRepository implements IdentityRepository {
   private readonly resetTokens = new Map<string, PasswordResetRecord>();
 
   public async findUserByEmail(email: string): Promise<IdentityUser | null> {
-    return this.usersByEmail.get(email) ?? null;
+    const u = this.usersByEmail.get(email) ?? null;
+    return u && !u.deletedAt ? u : null;
   }
 
   public async findUserById(userId: string): Promise<IdentityUser | null> {
-    return this.usersById.get(userId) ?? null;
+    const u = this.usersById.get(userId) ?? null;
+    return u && !u.deletedAt ? u : null;
+  }
+
+  public async findUsersByIds(userIds: readonly string[]): Promise<IdentityUser[]> {
+    const out: IdentityUser[] = [];
+    for (const id of new Set(userIds)) {
+      const u = this.usersById.get(id);
+      if (u && !u.deletedAt) out.push(u);
+    }
+    return out;
+  }
+
+  private filterUsers(options?: Pick<ListUsersOptions, 'search' | 'suspended'>): IdentityUser[] {
+    const q = options?.search?.trim().toLowerCase() ?? '';
+    return [...this.usersById.values()].filter((u) => {
+      if (u.deletedAt) return false;
+      if (options?.suspended !== undefined && Boolean(u.isSuspended) !== options.suspended) return false;
+      if (q) {
+        const hay = `${u.name} ${u.email} ${u.phone}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  public async listUsers(options?: ListUsersOptions): Promise<IdentityUser[]> {
+    const limit = Math.min(Math.max(Math.trunc(options?.limit ?? 20) || 20, 1), 100);
+    const sorted = this.filterUsers(options).sort((a, b) => {
+      const diff = Date.parse(b.createdAt) - Date.parse(a.createdAt);
+      return diff !== 0 ? diff : b.id.localeCompare(a.id);
+    });
+    const cur = options?.cursor ? decodeCursor(options.cursor) : null;
+    const curEpoch = cur ? Date.parse(cur.ts) : null;
+    const sliced = cur
+      ? sorted.filter((u) => {
+          const ts = Date.parse(u.createdAt);
+          if (ts < curEpoch!) return true;
+          if (ts > curEpoch!) return false;
+          return u.id.localeCompare(cur.id) < 0;
+        })
+      : sorted;
+    return sliced.slice(0, limit + 1);
+  }
+
+  public async countUsers(options?: Pick<ListUsersOptions, 'search' | 'suspended'>): Promise<number> {
+    return this.filterUsers(options).length;
+  }
+
+  public async updateUserProfile(
+    userId: string,
+    patch: { name?: string; email?: string; phone?: string }
+  ): Promise<IdentityUser | null> {
+    const u = this.usersById.get(userId);
+    if (!u || u.deletedAt) return null;
+    if (patch.email && patch.email !== u.email) {
+      this.usersByEmail.delete(u.email);
+      u.email = patch.email;
+      this.usersByEmail.set(u.email, u);
+    }
+    if (patch.name !== undefined) u.name = patch.name;
+    if (patch.phone !== undefined) u.phone = patch.phone;
+    u.updatedAt = new Date().toISOString();
+    return u;
+  }
+
+  public async setUserSuspended(
+    userId: string,
+    suspended: boolean,
+    reason: string | null
+  ): Promise<IdentityUser | null> {
+    const u = this.usersById.get(userId);
+    if (!u || u.deletedAt) return null;
+    u.isSuspended = suspended;
+    u.suspensionReason = suspended ? reason : null;
+    u.updatedAt = new Date().toISOString();
+    return u;
+  }
+
+  public async softDeleteUser(userId: string): Promise<boolean> {
+    const u = this.usersById.get(userId);
+    if (!u || u.deletedAt) return false;
+    u.deletedAt = new Date().toISOString();
+    u.isSuspended = true;
+    u.updatedAt = u.deletedAt;
+    return true;
   }
 
   public async createUser(user: IdentityUser): Promise<IdentityUser> {
@@ -406,6 +642,37 @@ export class InMemoryIdentityRepository implements IdentityRepository {
 
   public async isSessionRevoked(jti: string): Promise<boolean> {
     return this.revoked.has(jti);
+  }
+
+  public async setSessionRevokedBefore(
+    userId: string,
+    revokedBeforeIso: string
+  ): Promise<string | null> {
+    const user = this.usersById.get(userId);
+    if (!user) return null;
+    const prevMs = user.sessionRevokedBefore ? Date.parse(user.sessionRevokedBefore) : 0;
+    const nextMs = Date.parse(revokedBeforeIso);
+    user.sessionRevokedBefore = nextMs >= prevMs ? revokedBeforeIso : user.sessionRevokedBefore;
+    user.updatedAt = new Date().toISOString();
+    return user.sessionRevokedBefore ?? null;
+  }
+
+  public async consumeTotpStep(userId: string, step: number): Promise<boolean> {
+    const user = this.usersById.get(userId);
+    if (!user || user.deletedAt) return false;
+    if (typeof user.lastTotpStep === 'number' && user.lastTotpStep >= step) {
+      return false;
+    }
+    user.lastTotpStep = step;
+    user.updatedAt = new Date().toISOString();
+    return true;
+  }
+
+  public async listActiveAdminsByRoles(roles: readonly string[]): Promise<IdentityUser[]> {
+    const allowed = new Set(roles);
+    return [...this.usersById.values()].filter(
+      (u) => !u.deletedAt && !u.isSuspended && u.role && allowed.has(u.role)
+    );
   }
 
   public async createPasswordResetToken(record: PasswordResetRecord): Promise<void> {

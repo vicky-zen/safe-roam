@@ -153,6 +153,31 @@
               }
             </div>
 
+            @if (mfaRequired()) {
+              <div class="form-group">
+                <div class="label-row">
+                  <label [for]="useRecoveryCode() ? 'loginRecoveryCodeInput' : 'loginTotpInput'" class="form-label">
+                    {{ useRecoveryCode() ? 'Recovery code' : 'Authenticator code' }}
+                  </label>
+                  <a href="#" (click)="toggleMfaInputMode(); $event.preventDefault()" class="text-link">
+                    {{ useRecoveryCode() ? 'Use 6-digit code' : 'Use recovery code' }}
+                  </a>
+                </div>
+                <div class="input-shell">
+                  <sr-icon name="lock" class="input-leading" [size]="17" />
+                  @if (!useRecoveryCode()) {
+                    <input id="loginTotpInput" type="text" formControlName="totpCode"
+                           placeholder="123456" autocomplete="one-time-code" inputmode="numeric" maxlength="10"
+                           class="sr-input login-input" />
+                  } @else {
+                    <input id="loginRecoveryCodeInput" type="text" formControlName="recoveryCode"
+                           placeholder="XXXX-XXXX" autocomplete="off"
+                           class="sr-input login-input" />
+                  }
+                </div>
+              </div>
+            }
+
             <label class="remember-row">
               <input type="checkbox" formControlName="rememberEmail" />
               <span>Remember work email on this browser</span>

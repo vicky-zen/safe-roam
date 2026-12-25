@@ -5,16 +5,20 @@ import {
   ValidationError,
   verifySignedSessionToken,
   type SessionClaims,
+  type UserRole,
 } from '@saferoam/contracts';
 
-export { signSessionToken, verifySignedSessionToken, type SessionClaims };
+export { signSessionToken, verifySignedSessionToken, type SessionClaims, type UserRole };
 
 export interface IdentityUser {
   id: string;
   name: string;
   email: string;
   phone: string;
-  role?: 'user' | 'admin';
+  role?: UserRole;
+  isSuspended?: boolean;
+  suspensionReason?: string | null;
+  deletedAt?: string | null;
   salt: string;
   passwordHash: string;
   duressSalt?: string | null;
@@ -22,9 +26,31 @@ export interface IdentityUser {
   mfaEnabled?: boolean;
   mfaSecret?: string | null;
   mfaRecoveryCodeHashes?: string[];
+  sessionRevokedBefore?: string | null;
+  lastTotpStep?: number | null;
   fcmToken: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AdminUserProjection {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: UserRole;
+  isSuspended: boolean;
+  suspensionReason: string | null;
+  mfaEnabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ListUsersOptions {
+  readonly search?: string;
+  readonly suspended?: boolean;
+  readonly limit?: number;
+  readonly cursor?: string | null;
 }
 
 export interface TrustedContact {
@@ -48,7 +74,16 @@ export interface PasswordResetRecord {
 export interface IdentityRepository {
   findUserByEmail(email: string): Promise<IdentityUser | null>;
   findUserById(userId: string): Promise<IdentityUser | null>;
+  findUsersByIds(userIds: readonly string[]): Promise<IdentityUser[]>;
+  listUsers(options?: ListUsersOptions): Promise<IdentityUser[]>;
+  countUsers(options?: Pick<ListUsersOptions, 'search' | 'suspended'>): Promise<number>;
   createUser(user: IdentityUser): Promise<IdentityUser>;
+  updateUserProfile(
+    userId: string,
+    patch: { name?: string; email?: string; phone?: string }
+  ): Promise<IdentityUser | null>;
+  setUserSuspended(userId: string, suspended: boolean, reason: string | null): Promise<IdentityUser | null>;
+  softDeleteUser(userId: string): Promise<boolean>;
   updateUserPasswords(
     userId: string,
     salt: string,
@@ -64,6 +99,9 @@ export interface IdentityRepository {
   updateFcmToken(userId: string, fcmToken: string | null): Promise<void>;
   revokeSession(jti: string, expiresAt: string): Promise<void>;
   isSessionRevoked(jti: string): Promise<boolean>;
+  setSessionRevokedBefore(userId: string, revokedBeforeIso: string): Promise<string | null>;
+  consumeTotpStep(userId: string, step: number): Promise<boolean>;
+  listActiveAdminsByRoles(roles: readonly string[]): Promise<IdentityUser[]>;
   createPasswordResetToken(record: PasswordResetRecord): Promise<void>;
   consumePasswordResetToken(tokenHash: string): Promise<PasswordResetRecord | null>;
   listActiveContacts(userId: string): Promise<TrustedContact[]>;

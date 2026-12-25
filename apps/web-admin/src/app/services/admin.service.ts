@@ -7,6 +7,8 @@ export interface Admin {
   email: string;
   name: string;
   role: string;
+  mfaEnabled?: boolean;
+  permissions?: string[];
 }
 
 export interface User {
@@ -22,21 +24,33 @@ export interface User {
 
 export interface TravelSession {
   id: string;
+  sessionId?: string;
   userId: string;
+  userName?: string | null;
+  userEmail?: string | null;
   status: 'active' | 'completed' | 'sos' | 'expired';
   startedAt: string;
   endedAt: string | null;
+  expectedEndAt?: string | null;
   durationMinutes: number;
   escalationLevel?: number;
-  user?: User;
+  pingCount?: number;
+  lastLat?: string | null;
+  lastLng?: string | null;
+  locationRedacted?: boolean;
+  locationAccessDeniedReason?: string;
+  user?: Partial<User>;
 }
 
 export interface Alert {
   id: string;
   userId: string;
+  userName?: string | null;
+  userEmail?: string | null;
   sessionId: string | null;
   status:
     | 'active'
+    | 'acknowledged'
     | 'pending'
     | 'escalating'
     | 'resolved'
@@ -49,11 +63,16 @@ export interface Alert {
   triggerType?: string;
   severity?: 'soft' | 'medium' | 'high' | 'critical';
   severityScore?: number;
+  escalationLevel?: number;
+  lastLat?: string | null;
+  lastLng?: string | null;
+  locationRedacted?: boolean;
+  locationAccessDeniedReason?: string;
   resolvedAt: string | null;
   resolutionNote: string | null;
   createdAt: string;
-  user?: User;
-  session?: TravelSession;
+  user?: Partial<User>;
+  session?: Partial<TravelSession>;
 }
 
 export interface UnsafeZone {
@@ -73,18 +92,25 @@ export interface UnsafeZone {
 
 export interface EscalationLog {
   id: string;
-  sessionId: string;
   alertId: string;
+  sessionId: string | null;
   attemptedAt: string;
   outcome: 'pending' | 'delivered' | 'responded' | 'failed';
-  session?: TravelSession;
-  alert?: Alert;
-  contact?: any;
+  escalationLevel?: number;
+  lastLat?: string | null;
+  lastLng?: string | null;
+  locationRedacted?: boolean;
+  session?: Partial<TravelSession>;
+  alert?: Partial<Alert>;
+  contact?: { name?: string; phone?: string };
 }
 
 export interface AdminRole {
   id: string;
+  role?: string;
   name: string;
+  grantable?: boolean;
+  permissions?: string[];
   description?: string | null;
 }
 
@@ -156,18 +182,136 @@ export interface AdminUiOption<T = string> {
   label: string;
 }
 
+export interface AdminGrantableRoleOption {
+  value: string;
+  label: string;
+  requiredApprovals: number;
+}
+
 export interface AdminUiMetadata {
-  fraudCaseStatuses: AdminUiOption[];
   incidentStatuses: AdminUiOption[];
+  incidentSeverities: AdminUiOption[];
   supportTicketStatuses: AdminUiOption[];
-  accessGrantDurations: AdminUiOption<number>[];
+  supportTicketPriorities: AdminUiOption[];
   userStandingFilters: AdminUiOption[];
   webhookMethods: AdminUiOption[];
-  automation: {
+  accessGrantStatuses?: AdminUiOption[];
+  accessGrantDurations?: AdminUiOption<number>[];
+  grantableRoles?: AdminGrantableRoleOption[];
+  /** Deferred sections (not yet implemented by operations-service). */
+  fraudCaseStatuses?: AdminUiOption[];
+  automation?: {
     triggers: AdminUiOption[];
     conditionFields: AdminUiOption[];
     actions: AdminUiOption[];
   };
+}
+
+export interface AccessGrantPerson {
+  id: string;
+  name: string;
+  email: string;
+}
+
+export interface AccessGrantEvent {
+  id: string;
+  grantId: string;
+  event: string;
+  actorId: string;
+  actorRole: string;
+  actorName?: string;
+  recordedAt: string;
+}
+
+export interface AccessGrant {
+  id: string;
+  requesterId: string;
+  targetAdminId: string;
+  targetRole: string;
+  role?: { id: string; name: string };
+  durationHours: number;
+  reason: string;
+  status: 'pending' | 'pending_second_approval' | 'approved' | 'rejected' | 'revoked' | 'expired';
+  requestedAt: string;
+  expiresAt: string;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  secondApprovedBy: string | null;
+  secondApprovedAt: string | null;
+  rejectedBy: string | null;
+  rejectedAt: string | null;
+  revokedBy: string | null;
+  revokedAt: string | null;
+  decisionNote: string | null;
+  version: number;
+  updatedAt: string;
+  requiredApprovals: number;
+  requester: AccessGrantPerson | null;
+  targetAdmin: AccessGrantPerson | null;
+  approver: AccessGrantPerson | null;
+  secondApprover: AccessGrantPerson | null;
+  rejector: AccessGrantPerson | null;
+  revoker: AccessGrantPerson | null;
+  events: AccessGrantEvent[];
+  notificationStatus?: string;
+  sessionsRevoked?: boolean;
+}
+
+export interface AdminIncidentEvent {
+  id: string;
+  incidentId: string;
+  event: string;
+  actorId: string;
+  actorRole: string;
+  actorName?: string;
+  recordedAt: string;
+}
+
+export interface AdminIncident {
+  id: string;
+  title: string;
+  description: string;
+  severity: 'P1' | 'P2' | 'P3' | 'P4';
+  status: 'open' | 'investigating' | 'mitigated' | 'resolved' | 'closed';
+  linkedAlertId: string | null;
+  linkedSessionId: string | null;
+  userId: string | null;
+  responders: string[];
+  responderDetails?: Array<{ id: string; name: string }>;
+  rootCause: string | null;
+  postmortem: string | null;
+  version: number;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt: string | null;
+  events: AdminIncidentEvent[];
+  linkedAlertStatus: 'none' | 'available' | 'unavailable';
+  linkedSessionStatus: 'none' | 'available' | 'unavailable';
+  lastLat: string | null;
+  lastLng: string | null;
+  locationRedacted: boolean;
+}
+
+export interface SupportTicket {
+  id: string;
+  subject: string;
+  description: string;
+  priority: 'low' | 'medium' | 'high' | 'urgent';
+  status: 'open' | 'in_progress' | 'waiting_on_user' | 'resolved' | 'closed';
+  userId: string | null;
+  assignedTo: string | null;
+  resolutionNote: string | null;
+  slaDeadline: string;
+  slaBreached: boolean;
+  version: number;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt: string | null;
+  user: { id: string; name: string; accountStatus: 'active' | 'suspended' } | null;
+  userLinkStatus: 'none' | 'available' | 'unavailable';
+  assignee: { id: string; name: string } | null;
 }
 
 export interface AdminAuditLog {
@@ -189,8 +333,18 @@ export class AdminService {
   readonly admin = computed(() => this._admin());
   readonly isAuthenticated = computed(() => !!this._admin());
   readonly sessionChecked = computed(() => this._sessionChecked());
+  readonly permissions = computed(() => this._admin()?.permissions ?? []);
 
   constructor(private http: HttpClient) {}
+
+  hasPermission(permission: string): boolean {
+    const admin = this._admin();
+    if (!admin) return false;
+    if (Array.isArray(admin.permissions) && admin.permissions.length > 0) {
+      return admin.permissions.includes(permission);
+    }
+    return admin.role === 'super_admin' || admin.role === 'admin';
+  }
 
   restoreSession(): Observable<boolean> {
     if (this._sessionChecked()) return of(this.isAuthenticated());
@@ -201,7 +355,7 @@ export class AdminService {
     );
   }
 
-  login(credentials: any): Observable<any> {
+  login(credentials: { email: string; password: string; totpCode?: string; recoveryCode?: string }): Observable<any> {
     return this.http.post<any>('/api/admin/login', credentials).pipe(
       tap(res => {
         if (res.success && res.data?.admin) {
@@ -290,13 +444,37 @@ export class AdminService {
     return this.http.delete<any>(`/api/admin/users/${id}`);
   }
 
-  exportUsers(): Observable<any> {
-    return this.http.get<any>('/api/admin/users/export');
+  exportUsers(): Observable<string> {
+    return this.http.get('/api/admin/users/export', { responseType: 'text' });
   }
 
   // Journey Endpoints
   getJourneys(params: { page?: number; limit?: number; cursor?: string }): Observable<any> {
-    return this.http.get<any>('/api/admin/journeys', { params: params as any });
+    const query: Record<string, string | number> = {};
+    if (params.limit != null) query['limit'] = params.limit;
+    if (params.cursor) query['cursor'] = params.cursor;
+    return this.http.get<any>('/api/admin/journeys', { params: query }).pipe(
+      map((res) => ({
+        ...res,
+        data: (res.data ?? []).map((j: any) => {
+          const startedMs = j.startedAt ? Date.parse(j.startedAt) : 0;
+          const endMs = j.expectedEndAt ? Date.parse(j.expectedEndAt) : 0;
+          const durationMinutes =
+            j.durationMinutes ?? (startedMs && endMs && endMs > startedMs ? Math.round((endMs - startedMs) / 60000) : 0);
+          return {
+            ...j,
+            id: j.id ?? j.sessionId,
+            endedAt: j.endedAt ?? (j.status === 'completed' ? j.lastPingAt ?? null : null),
+            durationMinutes,
+            user: j.user ?? {
+              id: j.userId,
+              name: j.userName ?? 'Identity unavailable',
+              email: j.userEmail ?? '',
+            },
+          };
+        }),
+      }))
+    );
   }
 
   endJourney(id: string): Observable<any> {
@@ -305,7 +483,30 @@ export class AdminService {
 
   // Alert Endpoints
   getAlerts(params: { page?: number; limit?: number; cursor?: string }): Observable<any> {
-    return this.http.get<any>('/api/admin/alerts', { params: params as any });
+    const query: Record<string, string | number> = {};
+    if (params.limit != null) query['limit'] = params.limit;
+    if (params.cursor) query['cursor'] = params.cursor;
+    return this.http.get<any>('/api/admin/alerts', { params: query }).pipe(
+      map((res) => ({
+        ...res,
+        data: (res.data ?? []).map((a: any) => ({
+          ...a,
+          triggerType: a.triggerType ?? a.alertType,
+          resolutionNote: a.resolutionNote ?? null,
+          user: a.user ?? {
+            id: a.userId,
+            name: a.userName ?? 'Identity unavailable',
+            email: a.userEmail ?? '',
+          },
+          session: a.session ?? (a.sessionId ? {
+            id: a.sessionId,
+            status: a.status === 'resolved' ? 'completed' : 'active',
+            durationMinutes: 0,
+            escalationLevel: a.escalationLevel,
+          } : undefined),
+        })),
+      }))
+    );
   }
 
   resolveAlert(id: string, note?: string): Observable<any> {
@@ -327,7 +528,46 @@ export class AdminService {
 
   // Escalation Endpoints
   getActiveEscalations(): Observable<any> {
-    return this.http.get<any>('/api/admin/escalations/active');
+    return this.http.get<any>('/api/admin/escalations/active').pipe(
+      map((res) => ({
+        ...res,
+        data: (res.data ?? []).map((e: any) => {
+          const deliveryStatus = String(e.deliveryStatus ?? '').toLowerCase();
+          const outcome: EscalationLog['outcome'] =
+            deliveryStatus === 'delivered'
+              ? 'delivered'
+              : deliveryStatus === 'sent'
+                ? 'responded'
+                : deliveryStatus === 'failed' || deliveryStatus === 'bounced'
+                  ? 'failed'
+                  : 'pending';
+          return {
+            ...e,
+            id: e.id ?? e.alertId,
+            alertId: e.alertId ?? e.id,
+            attemptedAt: e.lastEscalatedAt ?? e.createdAt,
+            outcome,
+            alert: e.alert ?? {
+              id: e.alertId ?? e.id,
+              triggerType: e.alertType ?? 'manual_sos',
+            },
+            session: e.session ?? {
+              id: e.sessionId,
+              escalationLevel: e.escalationLevel ?? e.level ?? 1,
+              user: {
+                id: e.userId,
+                name: e.userName ?? 'Identity unavailable',
+                email: e.userEmail ?? '',
+              },
+            },
+            contact: e.contact ?? {
+              name: e.channel ? `${String(e.channel).toUpperCase()} dispatch` : 'Trusted contacts',
+              phone: e.deliveryStatus ?? 'pending',
+            },
+          };
+        }),
+      }))
+    );
   }
 
   forceEscalate(id: string): Observable<any> {
@@ -381,28 +621,91 @@ export class AdminService {
     return this.http.patch<any>(`/api/admin/fraud/cases/${id}`, data);
   }
 
-  getSupportTickets(params: { page?: number; limit?: number }): Observable<any> {
-    return this.http.get<any>('/api/admin/support/tickets', { params: params as any });
+  getSupportTickets(params: {
+    limit?: number;
+    cursor?: string;
+    status?: string;
+    priority?: string;
+    assignedTo?: string;
+  }): Observable<PaginatedApiResponse<SupportTicket>> {
+    const query: Record<string, string | number> = {};
+    if (params.limit != null) query['limit'] = params.limit;
+    if (params.cursor) query['cursor'] = params.cursor;
+    if (params.status) query['status'] = params.status;
+    if (params.priority) query['priority'] = params.priority;
+    if (params.assignedTo) query['assignedTo'] = params.assignedTo;
+    return this.http.get<PaginatedApiResponse<SupportTicket>>('/api/admin/support/tickets', { params: query });
   }
 
-  createSupportTicket(data: any): Observable<any> {
-    return this.http.post<any>('/api/admin/support/tickets', data);
+  createSupportTicket(data: {
+    subject: string;
+    description?: string;
+    priority: string;
+    userId?: string;
+    assignedTo?: string;
+  }): Observable<ApiResponse<SupportTicket>> {
+    return this.http.post<ApiResponse<SupportTicket>>('/api/admin/support/tickets', data);
   }
 
-  patchSupportTicket(id: string, data: any): Observable<any> {
-    return this.http.patch<any>(`/api/admin/support/tickets/${id}`, data);
+  patchSupportTicket(
+    id: string,
+    data: {
+      version: number;
+      subject?: string;
+      description?: string;
+      priority?: string;
+      status?: string;
+      assignedTo?: string | null;
+      resolutionNote?: string | null;
+    }
+  ): Observable<ApiResponse<SupportTicket>> {
+    return this.http.patch<ApiResponse<SupportTicket>>(`/api/admin/support/tickets/${id}`, data);
   }
 
-  getIncidents(params: { page?: number; limit?: number }): Observable<any> {
-    return this.http.get<any>('/api/admin/incidents', { params: params as any });
+  getIncidents(params: {
+    limit?: number;
+    cursor?: string;
+    status?: string;
+    severity?: string;
+    responder?: string;
+  }): Observable<PaginatedApiResponse<AdminIncident>> {
+    const query: Record<string, string | number> = {};
+    if (params.limit != null) query['limit'] = params.limit;
+    if (params.cursor) query['cursor'] = params.cursor;
+    if (params.status) query['status'] = params.status;
+    if (params.severity) query['severity'] = params.severity;
+    if (params.responder) query['responder'] = params.responder;
+    return this.http.get<PaginatedApiResponse<AdminIncident>>('/api/admin/incidents', { params: query });
   }
 
-  createIncident(data: any): Observable<any> {
-    return this.http.post<any>('/api/admin/incidents', data);
+  createIncident(data: {
+    title: string;
+    description?: string;
+    severity: string;
+    linkedAlertId?: string;
+    linkedSessionId?: string;
+    userId?: string;
+    responders?: string[];
+    timelineEvent?: string;
+  }): Observable<ApiResponse<AdminIncident>> {
+    return this.http.post<ApiResponse<AdminIncident>>('/api/admin/incidents', data);
   }
 
-  patchIncident(id: string, data: any): Observable<any> {
-    return this.http.patch<any>(`/api/admin/incidents/${id}`, data);
+  patchIncident(
+    id: string,
+    data: {
+      version: number;
+      title?: string;
+      description?: string;
+      severity?: string;
+      status?: string;
+      responders?: string[];
+      rootCause?: string | null;
+      postmortem?: string | null;
+      timelineEvent?: string;
+    }
+  ): Observable<ApiResponse<AdminIncident>> {
+    return this.http.patch<ApiResponse<AdminIncident>>(`/api/admin/incidents/${id}`, data);
   }
 
   getAuditLogsExpanded(params: { page?: number; limit?: number; adminId?: string; action?: string; target?: string }): Observable<any> {
@@ -433,16 +736,46 @@ export class AdminService {
     return this.http.get<any>(`/api/admin/campaigns/${id}/analytics`);
   }
 
-  getAccessGrants(params: { page?: number; limit?: number }): Observable<any> {
-    return this.http.get<any>('/api/admin/governance/grants', { params: params as any });
+  getAccessGrants(params: {
+    limit?: number;
+    cursor?: string;
+    status?: string;
+    targetRole?: string;
+    requesterId?: string;
+    targetAdminId?: string;
+  }): Observable<PaginatedApiResponse<AccessGrant>> {
+    const query: Record<string, string | number> = {};
+    if (params.limit != null) query['limit'] = params.limit;
+    if (params.cursor) query['cursor'] = params.cursor;
+    if (params.status) query['status'] = params.status;
+    if (params.targetRole) query['targetRole'] = params.targetRole;
+    if (params.requesterId) query['requesterId'] = params.requesterId;
+    if (params.targetAdminId) query['targetAdminId'] = params.targetAdminId;
+    return this.http.get<PaginatedApiResponse<AccessGrant>>('/api/admin/governance/grants', { params: query });
   }
 
-  createAccessGrant(data: any): Observable<any> {
-    return this.http.post<any>('/api/admin/governance/grants', data);
+  createAccessGrant(data: {
+    targetAdminId?: string;
+    targetRole: string;
+    durationHours: number;
+    reason: string;
+    totpCode?: string;
+    recoveryCode?: string;
+  }): Observable<ApiResponse<AccessGrant>> {
+    return this.http.post<ApiResponse<AccessGrant>>('/api/admin/governance/grants', data);
   }
 
-  patchAccessGrant(id: string, data: any): Observable<any> {
-    return this.http.patch<any>(`/api/admin/governance/grants/${id}`, data);
+  patchAccessGrant(
+    id: string,
+    data: {
+      version: number;
+      status: 'approved' | 'rejected' | 'revoked';
+      decisionNote?: string;
+      totpCode?: string;
+      recoveryCode?: string;
+    }
+  ): Observable<ApiResponse<AccessGrant>> {
+    return this.http.patch<ApiResponse<AccessGrant>>(`/api/admin/governance/grants/${id}`, data);
   }
 
   executeExplorerQuery(data: any): Observable<any> {

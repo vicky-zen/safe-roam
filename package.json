@@ -32,6 +32,8 @@
     "build:services": "npm run build:contracts && npm run build --workspace=services/api-gateway --workspace=services/identity-service --workspace=services/journey-service --workspace=services/alerting-service --workspace=services/community-service --workspace=services/evidence-service --workspace=services/operations-service",
     "typecheck:services": "npm run build:contracts && npm run typecheck --workspace=services/api-gateway --workspace=services/identity-service --workspace=services/journey-service --workspace=services/alerting-service --workspace=services/community-service --workspace=services/evidence-service --workspace=services/operations-service",
     "build:all": "npm run build:services && npm run build:client && npm run build:admin",
+    "generate:api-types": "node scripts/generate-api-types.mjs",
+    "check:api-types": "node scripts/generate-api-types.mjs --check",
     "validate:k8s": "node scripts/validate-k8s-manifests.mjs",
     "audit:deps": "npm audit --audit-level=high",
     "test:unit": "node --test tests/unit.test.mjs",
@@ -53,5 +55,10 @@
     "@types/qrcode": "^1.5.6",
     "jspdf": "^4.2.1",
     "qrcode": "^1.5.4"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.14.7",
+    "semver": "^7.8.6",
+    "beasties": "^0.5.5"
   }
 }

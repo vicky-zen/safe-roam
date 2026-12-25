@@ -95,11 +95,19 @@ export interface ListAlertsOptions {
   readonly cursor?: string | null;
 }
 
+export interface AdminListAlertsOptions extends ListAlertsOptions {
+  readonly userId?: string;
+}
+
 export interface AlertRepository {
   findByIdempotencyKey(key: string): Promise<AlertRecord | null>;
   findById(id: string): Promise<AlertRecord | null>;
   findByResponseTokenHash(tokenHash: string): Promise<AlertRecord | null>;
   listByUser(userId: string, options?: ListAlertsOptions): Promise<AlertRecord[]>;
+  listAllAlerts(options?: AdminListAlertsOptions): Promise<AlertRecord[]>;
+  countAlerts(options?: { readonly status?: AlertStatus; readonly userId?: string; readonly includeCovert?: boolean }): Promise<number>;
+  listActiveEscalations(options?: { readonly limit?: number; readonly cursor?: string | null }): Promise<AlertRecord[]>;
+  countActiveEscalations(): Promise<number>;
   create(alert: AlertRecord): Promise<AlertRecord>;
   createIdempotent(alert: AlertRecord): Promise<{ alert: AlertRecord; created: boolean }>;
   update(alert: AlertRecord): Promise<void>;

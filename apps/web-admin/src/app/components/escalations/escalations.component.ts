@@ -47,6 +47,14 @@ export class EscalationsComponent implements OnInit {
     this.loadEscalations();
   }
 
+  canEscalate(): boolean {
+    return this.adminService.hasPermission('escalations:escalate');
+  }
+
+  canResolveEscalation(): boolean {
+    return this.adminService.hasPermission('escalations:resolve');
+  }
+
   loadEscalations(): void {
     this.isLoading.set(true);
     this.adminService.getActiveEscalations().subscribe({
@@ -56,7 +64,10 @@ export class EscalationsComponent implements OnInit {
           this.escalations.set(res.data);
         }
       },
-      error: () => this.isLoading.set(false)
+      error: (err) => {
+        this.isLoading.set(false);
+        this.messageService.add({ severity: 'error', summary: 'Access error', detail: err?.error?.message || 'Unable to load escalations.' });
+      }
     });
   }
 

@@ -7,3 +7,5 @@ export * from './kafka.js';
 export * from './security.js';
 export * from './service-kit.js';
 export * from './validation.js';
+export * from './incidents.js';
+export * from './governance.js';

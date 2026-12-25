@@ -21,6 +21,7 @@ import {
   DEFAULT_RESPONSE_TOKEN_TTL_SECONDS,
   hashResponseToken,
   summarizeAlertDeliveries,
+  type AdminListAlertsOptions,
   type AlertDeliveryRecord,
   type AlertDeliveryRepository,
   type AlertRecord,
@@ -798,5 +799,270 @@ export class AlertingApplicationService {
   public async deleteAlert(userId: string, alertId: string) {
     const deleted = await this.repo.deleteByIdForUser(userId, alertId);
     if (!deleted) throw new NotFoundError('Alert not found.');
+  }
+
+  public async listAlertsForAdmin(
+    options: AdminListAlertsOptions & { readonly includeLocation?: boolean } = {}
+  ) {
+    const limit = Math.min(Math.max(Math.trunc(options.limit ?? 20) || 20, 1), 100);
+    const includeLocation = Boolean(options.includeLocation);
+    const [rows, total] = await Promise.all([
+      this.repo.listAllAlerts({
+        status: options.status,
+        userId: options.userId,
+        includeCovert: options.includeCovert ?? true,
+        limit,
+        cursor: options.cursor,
+      }),
+      this.repo.countAlerts({
+        status: options.status,
+        userId: options.userId,
+        includeCovert: options.includeCovert ?? true,
+      }),
+    ]);
+    const page = buildCursorPage(rows, limit, (a) => ({ ts: a.createdAt, id: a.id }));
+    const enriched = await this.attachDeliveries(page.items);
+    const items = enriched.map((a) => ({
+      id: a.id,
+      userId: a.userId,
+      userName: a.userName,
+      sessionId: a.sessionId,
+      alertType: a.alertType,
+      triggerType: a.alertType,
+      severity: a.severity,
+      status: a.status,
+      escalationLevel: a.escalationLevel,
+      maxEscalationLevel: a.maxEscalationLevel,
+      nextEscalationAt: a.nextEscalationAt,
+      lastEscalatedAt: a.lastEscalatedAt,
+      isCovert: a.isCovert,
+      isRead: a.isRead,
+      createdAt: a.createdAt,
+      resolvedAt: a.resolvedAt,
+      lastLat: includeLocation ? a.lastLat : null,
+      lastLng: includeLocation ? a.lastLng : null,
+      locationRedacted: !includeLocation,
+      ...(!includeLocation ? { locationAccessDeniedReason: 'role_restricted' } : {}),
+      deliveries: a.deliveries,
+      deliverySummary: a.deliverySummary,
+    }));
+    return {
+      items,
+      meta: {
+        ...page.meta,
+        total,
+      },
+    };
+  }
+
+  public async getAlertForAdmin(alertId: string, includeLocation = false) {
+    const a = await this.repo.findById(alertId);
+    if (!a) {
+      throw new NotFoundError('Alert not found.');
+    }
+    return {
+      id: a.id,
+      userId: a.userId,
+      sessionId: a.sessionId,
+      alertType: a.alertType,
+      severity: a.severity,
+      status: a.status,
+      createdAt: a.createdAt,
+      lastLat: includeLocation ? a.lastLat : null,
+      lastLng: includeLocation ? a.lastLng : null,
+      locationRedacted: !includeLocation,
+    };
+  }
+
+  public async resolveAlertForAdmin(
+    alertId: string,
+    actorId: string,
+    note?: string,
+    traceparent?: string
+  ) {
+    const existing = await this.repo.findById(alertId);
+    if (!existing) throw new NotFoundError('Alert not found.');
+    const nowIso = new Date(this.nowMs()).toISOString();
+
+    const applyResolve = async (
+      repo: AlertRepository,
+      outbox: OutboxStore
+    ): Promise<AlertRecord> => {
+      const resolved = await repo.resolveAlertState(existing.id, nowIso);
+      if (!resolved) throw new NotFoundError('Alert not found.');
+      await outbox.enqueue(
+        'alerting-service',
+        KAFKA_TOPICS.ALERT_ESCALATED,
+        'alert.resolved',
+        'alert',
+        resolved.id,
+        {
+          alertId: resolved.id,
+          userId: resolved.userId,
+          sessionId: resolved.sessionId,
+          alertType: resolved.alertType,
+          severity: resolved.severity,
+          escalationLevel: resolved.escalationLevel,
+          status: 'resolved',
+          resolvedByAdminId: actorId,
+          note: note ?? null,
+        },
+        `alert:admin-resolve:${resolved.id}`,
+        traceparent
+      );
+      return resolved;
+    };
+
+    const resolved = this.hooks.db
+      ? await this.hooks.db.withTransaction(async (tx) => {
+          const txRepo = new PostgresAlertRepository(tx);
+          const txOutbox = new PostgresOutboxStore(tx, { supportsRetryMetadata: true });
+          return applyResolve(txRepo, txOutbox);
+        })
+      : await applyResolve(this.repo, this.outbox);
+
+    const deliveries = this.hooks.deliveryRepo
+      ? await this.hooks.deliveryRepo.listByAlertId(resolved.id)
+      : [];
+    return {
+      id: resolved.id,
+      userId: resolved.userId,
+      userName: resolved.userName,
+      sessionId: resolved.sessionId,
+      alertType: resolved.alertType,
+      triggerType: resolved.alertType,
+      severity: resolved.severity,
+      status: resolved.status,
+      escalationLevel: resolved.escalationLevel,
+      maxEscalationLevel: resolved.maxEscalationLevel,
+      isCovert: resolved.isCovert,
+      isRead: resolved.isRead,
+      createdAt: resolved.createdAt,
+      resolvedAt: resolved.resolvedAt,
+      deliveries,
+      deliverySummary: summarizeAlertDeliveries(deliveries),
+    };
+  }
+
+  public async listActiveEscalationsForAdmin(
+    options: { readonly limit?: number; readonly cursor?: string | null; readonly includeLocation?: boolean } = {}
+  ) {
+    const limit = Math.min(Math.max(Math.trunc(options.limit ?? 50) || 50, 1), 100);
+    const includeLocation = Boolean(options.includeLocation);
+    const [rows, total] = await Promise.all([
+      this.repo.listActiveEscalations({ limit, cursor: options.cursor }),
+      this.repo.countActiveEscalations(),
+    ]);
+    const page = buildCursorPage(rows, limit, (a) => ({ ts: a.createdAt, id: a.id }));
+    const enriched = await this.attachDeliveries(page.items);
+    const items = enriched.map((a) => {
+      const latestDelivery =
+        a.deliveries.length > 0 ? a.deliveries[a.deliveries.length - 1]! : null;
+      return {
+        id: a.id,
+        alertId: a.id,
+        userId: a.userId,
+        userName: a.userName,
+        sessionId: a.sessionId,
+        alertType: a.alertType,
+        severity: a.severity,
+        status: a.status,
+        level: a.escalationLevel,
+        escalationLevel: a.escalationLevel,
+        maxEscalationLevel: a.maxEscalationLevel,
+        nextEscalationAt: a.nextEscalationAt,
+        lastEscalatedAt: a.lastEscalatedAt,
+        channel: latestDelivery?.channel ?? null,
+        deliveryStatus: latestDelivery?.status ?? a.deliverySummary.overallStatus,
+        createdAt: a.createdAt,
+        lastLat: includeLocation ? a.lastLat : null,
+        lastLng: includeLocation ? a.lastLng : null,
+        locationRedacted: !includeLocation,
+        ...(!includeLocation ? { locationAccessDeniedReason: 'role_restricted' } : {}),
+        deliverySummary: a.deliverySummary,
+      };
+    });
+    return {
+      items,
+      meta: {
+        ...page.meta,
+        total,
+      },
+    };
+  }
+
+  public async forceEscalateAlertForAdmin(
+    alertId: string,
+    actorId: string,
+    traceparent?: string
+  ) {
+    const existing = await this.repo.findById(alertId);
+    if (!existing) throw new NotFoundError('Alert not found.');
+    if (existing.status === 'resolved') {
+      throw new ConflictError('Cannot escalate a resolved alert.');
+    }
+    const nowIso = new Date(this.nowMs()).toISOString();
+    const nextLevel = Math.min(existing.escalationLevel + 1, Math.max(existing.maxEscalationLevel, existing.escalationLevel + 1));
+    const intervals = existing.escalationIntervalsSeconds;
+    const nextIntervalSec =
+      nextLevel < existing.maxEscalationLevel
+        ? (intervals[nextLevel - 1] ?? intervals[intervals.length - 1] ?? null)
+        : null;
+    const nextEscalationAt =
+      nextIntervalSec && nextIntervalSec > 0
+        ? new Date(this.nowMs() + nextIntervalSec * 1000).toISOString()
+        : null;
+
+    const updated: AlertRecord = {
+      ...existing,
+      status: 'active',
+      escalationLevel: nextLevel,
+      maxEscalationLevel: Math.max(existing.maxEscalationLevel, nextLevel),
+      lastEscalatedAt: nowIso,
+      nextEscalationAt,
+    };
+
+    const persistEscalation = async (repo: AlertRepository, outbox: OutboxStore) => {
+      await repo.update(updated);
+      await outbox.enqueue(
+        'alerting-service',
+        KAFKA_TOPICS.ALERT_ESCALATED,
+        'alert.escalated',
+        'alert',
+        updated.id,
+        {
+          alertId: updated.id,
+          userId: updated.userId,
+          sessionId: updated.sessionId,
+          alertType: updated.alertType,
+          severity: updated.severity,
+          escalationLevel: updated.escalationLevel,
+          status: updated.status,
+          escalatedByAdminId: actorId,
+        },
+        `alert:admin-esc:${updated.id}:${updated.escalationLevel}:${Date.parse(nowIso)}`,
+        traceparent
+      );
+    };
+
+    if (this.hooks.db) {
+      await this.hooks.db.withTransaction(async (tx) => {
+        const txRepo = new PostgresAlertRepository(tx);
+        const txOutbox = new PostgresOutboxStore(tx, { supportsRetryMetadata: true });
+        await persistEscalation(txRepo, txOutbox);
+      });
+    } else {
+      await persistEscalation(this.repo, this.outbox);
+    }
+
+    return {
+      alertId: updated.id,
+      userId: updated.userId,
+      status: updated.status,
+      escalationLevel: updated.escalationLevel,
+      maxEscalationLevel: updated.maxEscalationLevel,
+      lastEscalatedAt: updated.lastEscalatedAt,
+      nextEscalationAt: updated.nextEscalationAt,
+    };
   }
 }

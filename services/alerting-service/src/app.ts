@@ -1,12 +1,16 @@
 import crypto from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import {
+  adminAlertsQuerySchema,
+  adminEscalationsQuerySchema,
+  adminResolveAlertBodySchema,
   alertsListQuerySchema,
   createMicroserviceServer,
   deliveryReceiptBodySchema,
   emergencyAcknowledgeBodySchema,
   escalationPolicyBodySchema,
   InMemoryOutbox,
+  internalAdminAlertEmailBodySchema,
   KAFKA_TOPICS,
   KafkaEventConsumer,
   KafkaEventPublisher,
@@ -340,6 +344,165 @@ export function createAlertingApp(options: AlertingAppOptions = {}) {
           status: query.status,
         });
         ctx.sendJson(200, { success: true, data: page.items, meta: page.meta });
+        return true;
+      }
+
+      if (ctx.method === 'GET' && ctx.pathname === '/internal/v1/admin/alerts') {
+        const query = parseQueryWithSchema(adminAlertsQuerySchema, ctx.query, 'admin alerts query');
+        const userId = ctx.query.get('userId')?.trim() || undefined;
+        const includeLocation = ctx.query.get('includeLocation') === 'true';
+        const page = await useCases.listAlertsForAdmin({
+          status: query.status,
+          userId,
+          includeCovert: true,
+          limit: query.limit,
+          cursor: query.cursor,
+          includeLocation,
+        });
+        ctx.sendJson(200, { success: true, data: page.items, meta: page.meta });
+        return true;
+      }
+
+      const internalAdminGetAlertMatch = ctx.pathname.match(/^\/internal\/v1\/admin\/alerts\/([^/]+)$/);
+      if (ctx.method === 'GET' && internalAdminGetAlertMatch) {
+        const includeLocation = ctx.query.get('includeLocation') === 'true';
+        const data = await useCases.getAlertForAdmin(
+          decodeURIComponent(internalAdminGetAlertMatch[1]!),
+          includeLocation
+        );
+        ctx.sendJson(200, { success: true, data });
+        return true;
+      }
+
+      const internalAdminResolveAlertMatch = ctx.pathname.match(
+        /^\/internal\/v1\/admin\/alerts\/([^/]+)\/resolve$/
+      );
+      if (ctx.method === 'PUT' && internalAdminResolveAlertMatch) {
+        const body = parseWithSchema(
+          adminResolveAlertBodySchema,
+          await ctx.readJson().catch(() => ({})),
+          'admin resolve alert'
+        );
+        const actorId = ctx.userId || (ctx.req.headers['x-saferoam-actor-id'] as string | undefined) || 'admin';
+        const resolved = await useCases.resolveAlertForAdmin(
+          decodeURIComponent(internalAdminResolveAlertMatch[1]!),
+          actorId,
+          body.note,
+          ctx.traceparent
+        );
+        ctx.sendJson(200, { success: true, data: resolved });
+        return true;
+      }
+
+      if (ctx.method === 'GET' && ctx.pathname === '/internal/v1/admin/escalations/active') {
+        const query = parseQueryWithSchema(
+          adminEscalationsQuerySchema,
+          ctx.query,
+          'admin escalations query'
+        );
+        const includeLocation = ctx.query.get('includeLocation') === 'true';
+        const page = await useCases.listActiveEscalationsForAdmin({
+          limit: query.limit,
+          cursor: query.cursor,
+          includeLocation,
+        });
+        ctx.sendJson(200, { success: true, data: page.items, meta: page.meta });
+        return true;
+      }
+
+      const internalAdminEscalateMatch = ctx.pathname.match(
+        /^\/internal\/v1\/admin\/escalations\/([^/]+)\/escalate$/
+      );
+      if (ctx.method === 'POST' && internalAdminEscalateMatch) {
+        const actorId = ctx.userId || (ctx.req.headers['x-saferoam-actor-id'] as string | undefined) || 'admin';
+        const escalated = await useCases.forceEscalateAlertForAdmin(
+          decodeURIComponent(internalAdminEscalateMatch[1]!),
+          actorId,
+          ctx.traceparent
+        );
+        ctx.sendJson(200, { success: true, data: escalated });
+        return true;
+      }
+
+      const internalAdminEscResolveMatch = ctx.pathname.match(
+        /^\/internal\/v1\/admin\/escalations\/([^/]+)\/resolve$/
+      );
+      if (ctx.method === 'POST' && internalAdminEscResolveMatch) {
+        const body = parseWithSchema(
+          adminResolveAlertBodySchema,
+          await ctx.readJson().catch(() => ({})),
+          'admin resolve escalation'
+        );
+        const actorId = ctx.userId || (ctx.req.headers['x-saferoam-actor-id'] as string | undefined) || 'admin';
+        const resolved = await useCases.resolveAlertForAdmin(
+          decodeURIComponent(internalAdminEscResolveMatch[1]!),
+          actorId,
+          body.note,
+          ctx.traceparent
+        );
+        ctx.sendJson(200, { success: true, data: resolved });
+        return true;
+      }
+
+      // ── Isolated Internal Admin Email Alert (never touches SOS delivery queues) ──
+      if (ctx.method === 'POST' && ctx.pathname === '/internal/v1/notifications/admin-alert') {
+        const body = parseWithSchema(
+          internalAdminAlertEmailBodySchema,
+          await ctx.readJson(),
+          'admin alert email'
+        );
+        const emailProvider = providers.email;
+        if (!emailProvider || !emailProvider.isConfigured()) {
+          ctx.sendJson(200, {
+            success: true,
+            data: {
+              status: 'not_configured',
+              provider: emailProvider?.providerName ?? 'none',
+              attemptedCount: body.recipients.length,
+              sentCount: 0,
+              failedCount: 0,
+            },
+          });
+          return true;
+        }
+
+        let sentCount = 0;
+        let failedCount = 0;
+        await Promise.all(
+          body.recipients.map(async (recipient) => {
+            try {
+              await emailProvider.send({
+                deliveryId: `admin-alert-${body.eventKey}-${crypto.randomUUID()}`,
+                alertId: body.eventKey,
+                destination: recipient.email,
+                contactName: recipient.name ?? 'Administrator',
+                subject: body.subject,
+                body: body.textBody,
+                responseUrl: '',
+              });
+              sentCount += 1;
+            } catch {
+              failedCount += 1;
+            }
+          })
+        );
+
+        const status =
+          failedCount === 0
+            ? 'sent'
+            : sentCount > 0
+              ? 'partial_failure'
+              : 'failed';
+        ctx.sendJson(200, {
+          success: true,
+          data: {
+            status,
+            provider: emailProvider.providerName,
+            attemptedCount: body.recipients.length,
+            sentCount,
+            failedCount,
+          },
+        });
         return true;
       }
 

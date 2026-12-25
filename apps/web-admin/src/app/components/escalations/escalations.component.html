@@ -90,12 +90,19 @@
 
             <!-- Actions -->
             <div class="actions-row">
-              <button (click)="forceEscalate(e.id)" class="sr-btn sr-btn-secondary action-btn-secondary" [disabled]="(e.session?.escalationLevel || 1) >= 3">
-                <sr-icon name="angle-double-up" /> Force Upgrade
-              </button>
-              <button (click)="resolveEscalation(e.id)" class="sr-btn sr-btn-sage action-btn-sage">
-                <sr-icon name="check-circle" /> Clear Alarm
-              </button>
+              @if (canEscalate()) {
+                <button (click)="forceEscalate(e.id)" class="sr-btn sr-btn-secondary action-btn-secondary" [disabled]="(e.session?.escalationLevel || 1) >= 3">
+                  <sr-icon name="angle-double-up" /> Force Upgrade
+                </button>
+              }
+              @if (canResolveEscalation()) {
+                <button (click)="resolveEscalation(e.id)" class="sr-btn sr-btn-sage action-btn-sage">
+                  <sr-icon name="check-circle" /> Clear Alarm
+                </button>
+              }
+              @if (!canEscalate() && !canResolveEscalation()) {
+                <span class="sr-badge graphite">Read-only access</span>
+              }
             </div>
 
           </div>

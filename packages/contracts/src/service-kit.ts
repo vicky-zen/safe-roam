@@ -40,6 +40,7 @@ export interface RouteContext {
   readonly isAdmin: boolean;
   readonly isDuress: boolean;
   readonly mfaVerified: boolean;
+  readonly role: string | null;
   readJson: <T = Record<string, unknown>>() => Promise<T>;
   sendJson: (status: number, body: unknown) => void;
 }
@@ -347,6 +348,7 @@ export function createMicroserviceServer(config: ServiceConfig, handleRoute: Rou
       isAdmin: verifiedIdentity?.isAdmin ?? false,
       isDuress: verifiedIdentity?.isDuress ?? false,
       mfaVerified: verifiedIdentity?.mfaVerified ?? false,
+      role: verifiedIdentity?.role || null,
       readJson,
       sendJson: (status, body) => sendJson(res, status, body, requestId, traceparent),
     };

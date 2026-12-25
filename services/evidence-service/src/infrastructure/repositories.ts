@@ -20,6 +20,9 @@ interface EvidenceRow {
   sha256_checksum: string | null;
   original_filename: string | null;
   encryption_key_id: string | null;
+  pqc_key_id?: string | null;
+  pqc_cipher_mode?: string | null;
+  pqc_verified?: boolean | null;
   created_at: string;
 }
 
@@ -53,6 +56,9 @@ function mapEvidenceRow(r: EvidenceRow): EvidenceRecord {
     sha256Checksum: r.sha256_checksum ?? null,
     originalFilename: r.original_filename ?? null,
     encryptionKeyId: r.encryption_key_id ?? null,
+    pqcKeyId: r.pqc_key_id ?? null,
+    pqcCipherMode: r.pqc_cipher_mode ?? null,
+    pqcVerified: Boolean(r.pqc_verified),
     createdAt: r.created_at,
   };
 }
@@ -91,6 +97,14 @@ export class PostgresEvidenceRepository implements EvidenceRepository {
     return res.rows.map(mapEvidenceRow);
   }
 
+  public async countByUser(userId: string): Promise<number> {
+    const res = await this.db.query<{ total: string | number }>(
+      `SELECT COUNT(*)::int AS total FROM evidence_records WHERE user_id = $1`,
+      [userId]
+    );
+    return Number(res.rows[0]?.total ?? 0);
+  }
+
   public async findById(evidenceId: string): Promise<EvidenceRecord | null> {
     const res = await this.db.query<EvidenceRow>(
       `SELECT * FROM evidence_records WHERE id = $1`,
@@ -111,9 +125,10 @@ export class PostgresEvidenceRepository implements EvidenceRepository {
     await this.db.query(
       `INSERT INTO evidence_records (
          id, user_id, session_id, type, title, encrypted_content, object_key,
-         mime_type, file_size_bytes, sha256_checksum, original_filename, encryption_key_id, created_at
+         mime_type, file_size_bytes, sha256_checksum, original_filename, encryption_key_id,
+         pqc_key_id, pqc_cipher_mode, pqc_verified, created_at
        )
-       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11, $12, $13)`,
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
       [
         rec.id,
         rec.userId,
@@ -127,6 +142,9 @@ export class PostgresEvidenceRepository implements EvidenceRepository {
         rec.sha256Checksum,
         rec.originalFilename,
         rec.encryptionKeyId,
+        rec.pqcKeyId ?? null,
+        rec.pqcCipherMode ?? null,
+        Boolean(rec.pqcVerified),
         rec.createdAt,
       ]
     );
@@ -219,6 +237,14 @@ export class InMemoryEvidenceRepository implements EvidenceRepository {
         })
       : sorted;
     return filtered.slice(0, limit + 1).map((r) => ({ ...r }));
+  }
+
+  public async countByUser(userId: string): Promise<number> {
+    let total = 0;
+    for (const r of this.records) {
+      if (r.userId === userId) total += 1;
+    }
+    return total;
   }
 
   public async findById(evidenceId: string): Promise<EvidenceRecord | null> {

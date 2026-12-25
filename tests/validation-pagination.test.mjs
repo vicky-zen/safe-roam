@@ -674,8 +674,8 @@ test('Pagination SQL: Postgres repositories issue parameterized keyset queries w
   assert.equal(captured[1].params.at(-1), 11);
 
   // Community
-  assert.match(captured[2].text, /\(created_at, id\) < \(\$\d+::timestamptz, \$\d+::uuid\)/i);
-  assert.match(captured[2].text, /ORDER BY created_at DESC, id DESC\s+LIMIT \$\d+/i);
+  assert.match(captured[2].text, /\((?:z\.)?created_at, (?:z\.)?id\) < \(\$\d+::timestamptz, \$\d+::uuid\)/i);
+  assert.match(captured[2].text, /ORDER BY (?:z\.)?created_at DESC, (?:z\.)?id DESC\s+LIMIT \$\d+/i);
   assert.equal(captured[2].params.at(-1), 11);
 
   // Evidence
@@ -712,19 +712,23 @@ test('Indexes: audit section 11.2 and pagination migrations match real table nam
   assert.match(communitySql, /CREATE INDEX IF NOT EXISTS idx_unsafe_zones_created_id\s+ON unsafe_zones \(created_at DESC, id DESC\)/i);
   assert.match(communitySql, /CREATE INDEX IF NOT EXISTS idx_unsafe_zones_verification_created_id\s+ON unsafe_zones \(verification_status, created_at DESC, id DESC\)/i);
 
-  // Evidence: migration 003
-  assert.equal(EVIDENCE_MIGRATIONS.at(-1)?.version, '003_add_evidence_pagination_index');
+  // Evidence: migration 003 (and 004 adds ML-KEM key management)
+  const evidence003 = EVIDENCE_MIGRATIONS.find((m) => m.version === '003_add_evidence_pagination_index');
+  assert.ok(evidence003, 'Missing 003_add_evidence_pagination_index');
   assert.match(
-    EVIDENCE_MIGRATIONS.at(-1).upSql,
+    evidence003.upSql,
     /CREATE INDEX IF NOT EXISTS idx_evidence_records_user_created_id\s+ON evidence_records \(user_id, created_at DESC, id DESC\)/i
   );
+  assert.equal(EVIDENCE_MIGRATIONS.at(-1)?.version, '004_add_pqc_key_management');
 
-  // Operations: migration 002
-  assert.equal(OPERATIONS_MIGRATIONS.at(-1)?.version, '002_add_audit_logs_pagination_index');
+  // Operations: migration 002 (003 adds incidents/tickets, 004 adds governance grants)
+  const ops002 = OPERATIONS_MIGRATIONS.find((m) => m.version === '002_add_audit_logs_pagination_index');
+  assert.ok(ops002, 'Missing 002_add_audit_logs_pagination_index');
   assert.match(
-    OPERATIONS_MIGRATIONS.at(-1).upSql,
+    ops002.upSql,
     /CREATE INDEX IF NOT EXISTS idx_audit_logs_recorded_id\s+ON audit_logs \(recorded_at DESC, id DESC\)/i
   );
+  assert.equal(OPERATIONS_MIGRATIONS.at(-1)?.version, '004_add_governance_grants');
 });
 
 test('Clients: web-client and web-admin implement cursor pagination helpers and controls', () => {

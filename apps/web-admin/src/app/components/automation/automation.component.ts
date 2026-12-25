@@ -56,6 +56,10 @@ export class AutomationComponent implements OnInit {
     this.adminService.getUiMetadata().subscribe({
       next: (res) => {
         const options = res.data.automation;
+        if (!options) {
+          this.messageService.add({ severity: 'warn', summary: 'Not Available', detail: 'Automation options are not available yet.' });
+          return;
+        }
         this.triggerOptions.set(options.triggers);
         this.conditionOptions.set(options.conditionFields);
         this.actionOptions.set(options.actions);

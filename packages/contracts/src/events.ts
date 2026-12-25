@@ -133,7 +133,15 @@ export interface AlertEscalatedPayload {
 
 export interface AuditEventPayload {
   actorId: string;
-  actorRole: 'user' | 'admin' | 'system';
+  actorRole:
+    | 'user'
+    | 'admin'
+    | 'system'
+    | 'super_admin'
+    | 'safety_operator'
+    | 'moderator'
+    | 'auditor'
+    | 'unknown';
   action: string;
   resourceType: string;
   resourceId: string;

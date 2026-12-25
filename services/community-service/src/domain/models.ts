@@ -17,12 +17,16 @@ export interface ListZonesOptions {
   readonly limit?: number;
   readonly cursor?: string | null;
   readonly status?: ZoneVerificationStatus;
+  readonly reporterUserId?: string;
 }
 
 export interface CommunityRepository {
   listZones(options?: ListZonesOptions): Promise<PublicZoneProjection[]>;
+  countZones(options?: { readonly status?: ZoneVerificationStatus; readonly reporterUserId?: string }): Promise<number>;
   findZoneById(zoneId: string): Promise<PublicZoneProjection | null>;
   createZone(zone: PublicZoneProjection, reporterUserId: string): Promise<PublicZoneProjection>;
+  setZoneVerificationStatus(zoneId: string, status: ZoneVerificationStatus): Promise<PublicZoneProjection | null>;
+  deleteZone(zoneId: string): Promise<boolean>;
   recordVote(zoneId: string, voterUserId: string): Promise<{ zone: PublicZoneProjection; alreadyVoted: boolean } | null>;
 }
 

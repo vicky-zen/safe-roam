@@ -1,4 +1,4 @@
-import { getPqcState } from './quantumCrypto';
+import { getPqcState, resetPqcSession } from './quantumCrypto';
 import { clearQueuedPings } from './pingQueue';
 
 const rawApiBase = import.meta.env.VITE_API_URL;
@@ -144,5 +144,6 @@ export async function login(
 export async function logout(): Promise<void> {
   await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
   await clearQueuedPings();
+  resetPqcSession();
   csrfToken = null;
 }

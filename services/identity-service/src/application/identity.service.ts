@@ -1,13 +1,18 @@
 import crypto from 'node:crypto';
 import {
+  buildCursorPage,
   buildOtpAuthUri,
   ConflictError,
+  findMatchingTotpStep,
   ForbiddenError,
   generateRecoveryCodes,
   generateTotpSecret,
+  isAdminRole,
   KAFKA_TOPICS,
+  listAdminPermissions,
   MemoryLoginLockoutStore,
   MfaRequiredError,
+  normalizeAdminRole,
   NotFoundError,
   RateLimitError,
   UnauthorizedError,
@@ -17,6 +22,7 @@ import {
   type LoginLockoutStore,
   type OutboxFlushResult,
   type OutboxStore,
+  type UserRole,
 } from '@saferoam/contracts';
 import {
   assertStrongPassword,
@@ -27,11 +33,28 @@ import {
   signSessionToken,
   timingSafePasswordMatch,
   verifySignedSessionToken,
+  type AdminUserProjection,
   type IdentityRepository,
   type IdentityUser,
+  type ListUsersOptions,
   type SessionClaims,
   type TrustedContact,
 } from '../domain/models.js';
+
+function toAdminUserProjection(user: IdentityUser): AdminUserProjection {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    role: user.role && isAdminRole(user.role) ? user.role : 'user',
+    isSuspended: Boolean(user.isSuspended),
+    suspensionReason: user.suspensionReason ?? null,
+    mfaEnabled: Boolean(user.mfaEnabled),
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt,
+  };
+}
 
 const MAX_FAILED_LOGIN_PER_ACCOUNT = 5;
 const MAX_FAILED_LOGIN_PER_IP = 20;
@@ -194,7 +217,7 @@ export class IdentityApplicationService {
       email: string;
       name: string;
       phone: string;
-      role: 'user' | 'admin';
+      role: UserRole;
       hasDuressPassword: boolean;
       mfaEnabled: boolean;
       mfaEnrollmentRequired: boolean;
@@ -260,6 +283,9 @@ export class IdentityApplicationService {
     }
 
     const isDuress = !normalMatch && duressMatch;
+    if (!isDuress && user.isSuspended) {
+      throw new ForbiddenError('This account has been suspended by an administrator.');
+    }
 
     // Enforce RFC 6238 TOTP MFA on standard logins when enrolled.
     // Covert duress logins bypass MFA prompt intentionally so a coerced user triggers silent SOS without alerting the coercer.
@@ -310,14 +336,14 @@ export class IdentityApplicationService {
     await this.clearLoginFailures(emailKey);
     if (ipKey) await this.clearLoginFailures(ipKey);
 
-    const role: 'user' | 'admin' = user.role === 'admin' ? 'admin' : 'user';
+    const role: UserRole = user.role && isAdminRole(user.role) ? user.role : 'user';
     const token = signSessionToken(
       {
         sub: user.id,
         email: user.email,
         name: user.name,
         role,
-        isAdmin: role === 'admin',
+        isAdmin: isAdminRole(role),
         isDuress,
         mfaVerified,
         jti: crypto.randomUUID(),
@@ -365,7 +391,7 @@ export class IdentityApplicationService {
         role,
         hasDuressPassword: Boolean(user.duressHash),
         mfaEnabled: Boolean(user.mfaEnabled),
-        mfaEnrollmentRequired: role === 'admin' && !user.mfaEnabled,
+        mfaEnrollmentRequired: isAdminRole(role) && !user.mfaEnabled,
         mfaRecoveryCodesRemaining: user.mfaRecoveryCodeHashes?.length ?? 0,
       },
     };
@@ -387,14 +413,14 @@ export class IdentityApplicationService {
     // Rotate session token: revoke the old jti and mint a fresh short-lived token
     await this.repo.revokeSession(claims.jti, new Date(claims.exp * 1000).toISOString());
 
-    const role: 'user' | 'admin' = user.role === 'admin' ? 'admin' : 'user';
+    const role: UserRole = user.role && isAdminRole(user.role) ? user.role : 'user';
     const nextToken = signSessionToken(
       {
         sub: user.id,
         email: user.email,
         name: user.name,
         role,
-        isAdmin: role === 'admin',
+        isAdmin: isAdminRole(role),
         isDuress: claims.isDuress,
         mfaVerified: Boolean(claims.mfaVerified) && Boolean(user.mfaEnabled) && !claims.isDuress,
         jti: crypto.randomUUID(),
@@ -471,14 +497,14 @@ export class IdentityApplicationService {
       }
     }
 
-    const role: 'user' | 'admin' = user.role === 'admin' ? 'admin' : 'user';
+    const role: UserRole = user.role && isAdminRole(user.role) ? user.role : 'user';
     const token = signSessionToken(
       {
         sub: user.id,
         email: user.email,
         name: user.name,
         role,
-        isAdmin: role === 'admin',
+        isAdmin: isAdminRole(role),
         isDuress,
         mfaVerified: !isDuress,
         jti: crypto.randomUUID(),
@@ -503,7 +529,7 @@ export class IdentityApplicationService {
   ): Promise<{ mfaEnabled: false; token: string; expiresIn: number }> {
     const user = await this.repo.findUserById(userId);
     if (!user) throw new NotFoundError('User not found.');
-    if ((user.role ?? 'user') === 'admin') {
+    if (isAdminRole(user.role ?? 'user')) {
       throw new ForbiddenError('Administrators must keep multi-factor authentication enabled.');
     }
     if (!timingSafePasswordMatch(currentPassword, user.salt, user.passwordHash)) {
@@ -543,14 +569,14 @@ export class IdentityApplicationService {
       }
     }
 
-    const role: 'user' | 'admin' = user.role === 'admin' ? 'admin' : 'user';
+    const role: UserRole = user.role && isAdminRole(user.role) ? user.role : 'user';
     const token = signSessionToken(
       {
         sub: user.id,
         email: user.email,
         name: user.name,
         role,
-        isAdmin: role === 'admin',
+        isAdmin: isAdminRole(role),
         isDuress: false,
         mfaVerified: false,
         jti: crypto.randomUUID(),
@@ -563,10 +589,126 @@ export class IdentityApplicationService {
   }
 
   public async verifyAccessToken(token: string): Promise<SessionClaims | null> {
-    const claims = verifySignedSessionToken(token, this.signingSecret);
+    const claims = verifySignedSessionToken(token, this.signingSecret, this.now());
     if (!claims) return null;
     const revoked = await this.repo.isSessionRevoked(claims.jti);
-    return revoked ? null : claims;
+    if (revoked) return null;
+    const user = await this.repo.findUserById(claims.sub);
+    if (!user || user.deletedAt) return null;
+    if (user.sessionRevokedBefore) {
+      const revokedBeforeMs = Date.parse(user.sessionRevokedBefore);
+      // Compare exact ms when present; otherwise fail closed using integer iat seconds.
+      const issuedAtMs =
+        typeof claims.iatMs === 'number' && Number.isFinite(claims.iatMs)
+          ? claims.iatMs
+          : claims.iat * 1000;
+      if (Number.isFinite(revokedBeforeMs) && issuedAtMs <= revokedBeforeMs) {
+        return null;
+      }
+    }
+    return claims;
+  }
+
+  public async verifyStepUpMfa(
+    userId: string,
+    input: { totpCode?: string; recoveryCode?: string },
+    remoteAddress?: string,
+    traceparent?: string
+  ): Promise<{ verified: true; method: 'totp' | 'recovery_code' }> {
+    const lockoutKey = `mfa-stepup:${userId}`;
+    await this.checkLoginLockout(lockoutKey);
+
+    const user = await this.repo.findUserById(userId);
+    if (!user || user.deletedAt || user.isSuspended || !isAdminRole(user.role)) {
+      throw new ForbiddenError('Active administrator account required for step-up MFA.');
+    }
+    if (!user.mfaEnabled || !user.mfaSecret) {
+      throw new MfaRequiredError('MFA must be enabled before performing governance actions.', 403, {
+        mfaEnrollmentRequired: true,
+      });
+    }
+
+    const totpCode = input.totpCode?.trim();
+    const recoveryCode = input.recoveryCode?.trim().toUpperCase();
+
+    if (totpCode) {
+      const plaintextSecret = this.mfaCipher.decrypt(user.mfaSecret, user.id);
+      const matchedStep = findMatchingTotpStep(plaintextSecret, totpCode, 1, this.now());
+      if (matchedStep === null) {
+        await this.recordLoginFailure(
+          lockoutKey,
+          MAX_FAILED_LOGIN_PER_ACCOUNT,
+          user.email,
+          remoteAddress,
+          traceparent,
+          'stepup_mfa_invalid_totp'
+        );
+        throw new MfaRequiredError('Invalid multi-factor authentication code.', 403, {
+          mfaRequired: true,
+        });
+      }
+      const consumed = await this.repo.consumeTotpStep(user.id, matchedStep);
+      if (!consumed) {
+        await this.recordLoginFailure(
+          lockoutKey,
+          MAX_FAILED_LOGIN_PER_ACCOUNT,
+          user.email,
+          remoteAddress,
+          traceparent,
+          'stepup_mfa_replay_rejected'
+        );
+        throw new MfaRequiredError(
+          'This multi-factor authentication code has already been used. Wait for the next 30-second code.',
+          403,
+          { mfaRequired: true, replayRejected: true }
+        );
+      }
+      await this.clearLoginFailures(lockoutKey);
+      return { verified: true, method: 'totp' };
+    }
+
+    if (recoveryCode) {
+      const recoveryHash = hashOpaqueToken(recoveryCode);
+      const hashes = user.mfaRecoveryCodeHashes ?? [];
+      if (!hashes.includes(recoveryHash)) {
+        await this.recordLoginFailure(
+          lockoutKey,
+          MAX_FAILED_LOGIN_PER_ACCOUNT,
+          user.email,
+          remoteAddress,
+          traceparent,
+          'stepup_mfa_invalid_recovery'
+        );
+        throw new MfaRequiredError('Invalid multi-factor recovery code.', 403, {
+          mfaRequired: true,
+        });
+      }
+      const remaining = hashes.filter((h) => h !== recoveryHash);
+      await this.repo.updateMfaConfig(user.id, {
+        mfaEnabled: true,
+        mfaSecret: user.mfaSecret,
+        mfaRecoveryCodeHashes: remaining,
+      });
+      await this.clearLoginFailures(lockoutKey);
+      return { verified: true, method: 'recovery_code' };
+    }
+
+    throw new MfaRequiredError('A fresh MFA code is required for this action.', 403, {
+      mfaRequired: true,
+    });
+  }
+
+  public async revokeAllUserSessions(userId: string): Promise<{ revokedBefore: string }> {
+    const user = await this.repo.findUserById(userId);
+    if (!user) throw new NotFoundError('User not found.');
+    const revokedBeforeIso = new Date(this.now()).toISOString();
+    const persisted = await this.repo.setSessionRevokedBefore(userId, revokedBeforeIso);
+    return { revokedBefore: persisted ?? revokedBeforeIso };
+  }
+
+  public async listActiveSuperAdmins(): Promise<Array<{ id: string; name: string; email: string }>> {
+    const admins = await this.repo.listActiveAdminsByRoles(['super_admin', 'admin']);
+    return admins.map((u) => ({ id: u.id, name: u.name, email: u.email }));
   }
 
   public async logout(token: string | null): Promise<void> {
@@ -580,7 +722,7 @@ export class IdentityApplicationService {
   public async getProfile(userId: string) {
     const user = await this.repo.findUserById(userId);
     if (!user) throw new NotFoundError('User not found.');
-    const role: 'user' | 'admin' = user.role === 'admin' ? 'admin' : 'user';
+    const role: UserRole = user.role && isAdminRole(user.role) ? user.role : 'user';
     return {
       id: user.id,
       name: user.name,
@@ -589,7 +731,7 @@ export class IdentityApplicationService {
       role,
       hasDuressPassword: Boolean(user.duressHash),
       mfaEnabled: Boolean(user.mfaEnabled),
-      mfaEnrollmentRequired: role === 'admin' && !user.mfaEnabled,
+      mfaEnrollmentRequired: isAdminRole(role) && !user.mfaEnabled,
       mfaRecoveryCodesRemaining: user.mfaRecoveryCodeHashes?.length ?? 0,
     };
   }
@@ -782,4 +924,125 @@ export class IdentityApplicationService {
     }
     return this.repo.reorderContacts(userId, orderedContactIds.map(String));
   }
+
+  // ── Admin Identity & Operations Support ─────────────────────
+
+  public async adminLogin(input: {
+    email?: string;
+    password?: string;
+    totpCode?: string;
+    recoveryCode?: string;
+    remoteAddress?: string;
+    traceparent?: string;
+  }) {
+    const result = await this.login(input);
+    const role = normalizeAdminRole(result.user.role);
+    if (!role) {
+      await this.logout(result.token);
+      throw new ForbiddenError('Administrator privileges required.');
+    }
+    const claims = verifySignedSessionToken(result.token, this.signingSecret);
+    if (!claims || claims.isDuress) {
+      await this.logout(result.token);
+      throw new ForbiddenError('Administrator access denied.');
+    }
+    if (!result.user.mfaEnabled || !claims.mfaVerified) {
+      await this.logout(result.token);
+      throw new MfaRequiredError(
+        'Multi-factor authentication enrollment is required before signing in to the admin console.',
+        403,
+        { mfaRequired: true, mfaEnrollmentRequired: true }
+      );
+    }
+    return {
+      token: result.token,
+      expiresIn: result.expiresIn,
+      admin: {
+        id: result.user.id,
+        email: result.user.email,
+        name: result.user.name,
+        role,
+        mfaEnabled: result.user.mfaEnabled,
+        permissions: listAdminPermissions(role),
+      },
+    };
+  }
+
+  public async listUsersForAdmin(options: ListUsersOptions) {
+    const safeLimit = Math.min(Math.max(Math.trunc(options.limit ?? 20) || 20, 1), 100);
+    const [rows, total] = await Promise.all([
+      this.repo.listUsers({ ...options, limit: safeLimit }),
+      this.repo.countUsers({ search: options.search, suspended: options.suspended }),
+    ]);
+    const projected = rows.map(toAdminUserProjection);
+    const page = buildCursorPage(projected, safeLimit, (u) => ({ ts: u.createdAt, id: u.id }));
+    return { items: page.items, meta: { ...page.meta, total } };
+  }
+
+  public async getUserForAdmin(userId: string): Promise<AdminUserProjection> {
+    const user = await this.repo.findUserById(userId);
+    if (!user) throw new NotFoundError('User not found.');
+    return toAdminUserProjection(user);
+  }
+
+  public async lookupUsersForAdmin(userIds: readonly string[]): Promise<AdminUserProjection[]> {
+    const users = await this.repo.findUsersByIds(userIds);
+    return users.map(toAdminUserProjection);
+  }
+
+  public async exportUsersForAdmin(): Promise<AdminUserProjection[]> {
+    const users = await this.repo.listUsers({ limit: 1000 });
+    return users.map(toAdminUserProjection);
+  }
+
+  public async updateUserProfileForAdmin(
+    userId: string,
+    patch: { name?: string; email?: string; phone?: string }
+  ): Promise<AdminUserProjection> {
+    if (patch.email) {
+      const normalized = patch.email.trim().toLowerCase();
+      const existing = await this.repo.findUserByEmail(normalized);
+      if (existing && existing.id !== userId) {
+        throw new ConflictError('An account with this email already exists.');
+      }
+      patch = { ...patch, email: normalized };
+    }
+    const updated = await this.repo.updateUserProfile(userId, {
+      name: patch.name?.trim(),
+      email: patch.email,
+      phone: patch.phone?.trim(),
+    });
+    if (!updated) throw new NotFoundError('User not found.');
+    return toAdminUserProjection(updated);
+  }
+
+  public async setUserSuspendedForAdmin(
+    userId: string,
+    suspend: boolean,
+    reason?: string
+  ): Promise<AdminUserProjection> {
+    const existing = await this.repo.findUserById(userId);
+    if (!existing) throw new NotFoundError('User not found.');
+    if (suspend && isAdminRole(existing.role)) {
+      throw new ForbiddenError('Administrator accounts cannot be suspended via the citizen endpoint.');
+    }
+    const updated = await this.repo.setUserSuspended(
+      userId,
+      suspend,
+      suspend ? (reason?.trim() || 'Suspended by administrator') : null
+    );
+    if (!updated) throw new NotFoundError('User not found.');
+    return toAdminUserProjection(updated);
+  }
+
+  public async softDeleteUserForAdmin(userId: string): Promise<void> {
+    const existing = await this.repo.findUserById(userId);
+    if (!existing) throw new NotFoundError('User not found.');
+    if (isAdminRole(existing.role)) {
+      throw new ForbiddenError('Administrator accounts cannot be deleted via the citizen endpoint.');
+    }
+    const deleted = await this.repo.softDeleteUser(userId);
+    if (!deleted) throw new NotFoundError('User not found.');
+  }
 }
+

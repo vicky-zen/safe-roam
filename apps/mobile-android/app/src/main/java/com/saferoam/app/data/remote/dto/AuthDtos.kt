@@ -142,7 +142,7 @@ data class ForgotPasswordRequest(
 data class ResetPasswordRequest(
     @kotlinx.serialization.SerialName("token")
     val token: String,
-    @kotlinx.serialization.SerialName("password")
+    @kotlinx.serialization.SerialName("newPassword")
     val password: String
 )
 

@@ -17,6 +17,7 @@ import {
 import {
   CoordinateCipher,
   hashShareToken,
+  type AdminListSessionsOptions,
   type Checkin,
   type JourneyRepository,
   type ListSessionsOptions,
@@ -212,6 +213,110 @@ export class JourneyApplicationService {
     const limit = Math.min(Math.max(Math.trunc(options?.limit ?? 25) || 25, 1), 100);
     const rows = await this.repo.listCompletedSessionsByUser(userId, { ...options, limit });
     return buildCursorPage(rows, limit, (s) => ({ ts: s.startedAt, id: s.sessionId }));
+  }
+
+  public async listSessionsForAdmin(
+    options: AdminListSessionsOptions & { readonly includeLocation?: boolean } = {}
+  ) {
+    const limit = Math.min(Math.max(Math.trunc(options.limit ?? 20) || 20, 1), 100);
+    const includeLocation = Boolean(options.includeLocation);
+    const [rows, total] = await Promise.all([
+      this.repo.listAllSessions({
+        status: options.status,
+        userId: options.userId,
+        limit,
+        cursor: options.cursor,
+      }),
+      this.repo.countSessions({ status: options.status, userId: options.userId }),
+    ]);
+    const page = buildCursorPage(rows, limit, (s) => ({ ts: s.startedAt, id: s.sessionId }));
+    const items = page.items.map((s) => {
+      // Never decrypt or expose GPS coordinates unless caller explicitly holds locations:read_sensitive.
+      const coords =
+        includeLocation && s.encryptedLastLocation
+          ? this.cipher.decrypt(s.encryptedLastLocation)
+          : null;
+      return {
+        sessionId: s.sessionId,
+        userId: s.userId,
+        status: s.status,
+        clientPlatform: s.clientPlatform,
+        startedAt: s.startedAt,
+        expectedEndAt: s.expectedEndAt,
+        destAddress: s.destAddress,
+        snoozedUntil: s.snoozedUntil,
+        lastPingAt: s.lastPingAt,
+        pingCount: s.pingCount,
+        hasAlert: s.hasAlert,
+        lastLat: includeLocation && coords ? String(coords.lat) : null,
+        lastLng: includeLocation && coords ? String(coords.lng) : null,
+        locationRedacted: !includeLocation,
+        ...(!includeLocation ? { locationAccessDeniedReason: 'role_restricted' } : {}),
+      };
+    });
+    return {
+      items,
+      meta: {
+        ...page.meta,
+        total,
+      },
+    };
+  }
+
+  public async getSessionForAdmin(sessionId: string, includeLocation = false) {
+    const s = await this.repo.findSessionById(sessionId);
+    if (!s) {
+      throw new NotFoundError('Journey session not found.');
+    }
+    const coords =
+      includeLocation && s.encryptedLastLocation
+        ? this.cipher.decrypt(s.encryptedLastLocation)
+        : null;
+    return {
+      sessionId: s.sessionId,
+      userId: s.userId,
+      status: s.status,
+      startedAt: s.startedAt,
+      lastLat: includeLocation && coords ? String(coords.lat) : null,
+      lastLng: includeLocation && coords ? String(coords.lng) : null,
+      locationRedacted: !includeLocation,
+    };
+  }
+
+  public async endSessionAsAdmin(
+    sessionId: string,
+    actorId: string,
+    traceparent?: string
+  ): Promise<{ sessionId: string; userId: string; status: 'completed'; alreadyEnded: boolean }> {
+    const session = await this.repo.findSessionById(sessionId);
+    if (!session) {
+      throw new NotFoundError('Session not found.');
+    }
+    if (session.status === 'completed') {
+      return { sessionId: session.sessionId, userId: session.userId, status: 'completed', alreadyEnded: true };
+    }
+    session.status = 'completed';
+    session.shareTokenHash = '';
+    await this.repo.updateSession(session);
+    await this.outbox.enqueue(
+      'journey-service',
+      KAFKA_TOPICS.JOURNEY_LIFECYCLE,
+      'journey.ended',
+      'session',
+      session.sessionId,
+      {
+        sessionId: session.sessionId,
+        userId: session.userId,
+        action: 'ended',
+        expectedEndAt: session.expectedEndAt,
+        destAddress: session.destAddress,
+        occurredAt: new Date(this.hooks.now ? this.hooks.now() : Date.now()).toISOString(),
+        endedByAdminId: actorId,
+      },
+      `journey:admin-end:${session.sessionId}`,
+      traceparent
+    );
+    return { sessionId: session.sessionId, userId: session.userId, status: 'completed', alreadyEnded: false };
   }
 
   public async recordPing(

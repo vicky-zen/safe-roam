@@ -19,6 +19,8 @@ export class LoginComponent {
   forgotPasswordForm: FormGroup;
 
   isForgotPasswordMode = signal(false);
+  mfaRequired = signal(false);
+  useRecoveryCode = signal(false);
   errorMessage = signal<string | null>(null);
   successMessage = signal<string | null>(null);
   sessionExpired = signal(false);
@@ -45,6 +47,8 @@ export class LoginComponent {
     this.loginForm = this.fb.group({
       email: [rememberedEmail, [Validators.required, Validators.email]],
       password: ['', [Validators.required]],
+      totpCode: [''],
+      recoveryCode: [''],
       rememberEmail: [Boolean(rememberedEmail)]
     });
 
@@ -82,13 +86,21 @@ export class LoginComponent {
     }
 
     this.isLoading.set(true);
-    const { email, password, rememberEmail } = this.loginForm.value;
+    const { email, password, totpCode, recoveryCode, rememberEmail } = this.loginForm.value;
     const normalizedEmail = String(email || '').trim();
+    const trimmedTotp = String(totpCode || '').trim();
+    const trimmedRecovery = String(recoveryCode || '').trim();
 
-    this.adminService.login({ email: normalizedEmail, password }).subscribe({
+    this.adminService.login({
+      email: normalizedEmail,
+      password,
+      ...(trimmedTotp && !this.useRecoveryCode() ? { totpCode: trimmedTotp } : {}),
+      ...(trimmedRecovery && this.useRecoveryCode() ? { recoveryCode: trimmedRecovery } : {}),
+    }).subscribe({
       next: (res) => {
         this.isLoading.set(false);
         if (res.success) {
+          this.mfaRequired.set(false);
           try {
             if (rememberEmail) {
               localStorage.setItem(REMEMBER_EMAIL_KEY, normalizedEmail);
@@ -106,9 +118,27 @@ export class LoginComponent {
       },
       error: (err) => {
         this.isLoading.set(false);
+        const details = err.error?.details;
+        if (err.status === 401 && details?.mfaRequired) {
+          this.mfaRequired.set(true);
+          this.errorMessage.set(err.error?.message || 'Enter your 6-digit authenticator code to continue.');
+          return;
+        }
+        if (err.status === 403 && details?.mfaEnrollmentRequired) {
+          this.errorMessage.set(
+            err.error?.message || 'Administrator accounts must enroll in MFA before accessing this console.'
+          );
+          return;
+        }
         this.errorMessage.set(err.error?.message || 'Invalid administrative credentials.');
       }
     });
+  }
+
+  toggleMfaInputMode(): void {
+    this.useRecoveryCode.update((v) => !v);
+    this.loginForm.patchValue({ totpCode: '', recoveryCode: '' });
+    this.errorMessage.set(null);
   }
 
   onForgotPasswordSubmit(event: Event): void {
@@ -153,7 +183,9 @@ export class LoginComponent {
     this.sessionExpired.set(false);
     this.capsLockOn.set(false);
     this.showPassword.set(false);
-    this.loginForm.patchValue({ password: '' });
+    this.mfaRequired.set(false);
+    this.useRecoveryCode.set(false);
+    this.loginForm.patchValue({ password: '', totpCode: '', recoveryCode: '' });
     if (this.isForgotPasswordMode() && currentEmail) {
       this.forgotPasswordForm.patchValue({ email: currentEmail });
     }

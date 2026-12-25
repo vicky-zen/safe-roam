@@ -38,7 +38,7 @@ export class RiskFraudComponent implements OnInit {
 
   loadMetadata(): void {
     this.adminService.getUiMetadata().subscribe({
-      next: (res) => this.statusOptions.set(res.data.fraudCaseStatuses),
+      next: (res) => this.statusOptions.set(res.data.fraudCaseStatuses ?? []),
       error: () => this.messageService.add({ severity: 'error', summary: 'Configuration Error', detail: 'Failed to load fraud workflow options.' })
     });
   }

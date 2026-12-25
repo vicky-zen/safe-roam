@@ -1,0 +1,2524 @@
+openapi: 3.1.0
+info:
+  title: SafeRoam Distributed Platform API
+  version: 2.0.0
+  description: >
+    Single source of truth OpenAPI 3.1.0 specification for SafeRoam's implemented
+    external API routes served through api-gateway under /api/v1/*.
+    Security invariants:
+    - Browser mutations require double-submit CSRF (GET /auth/csrf sets sr_csrf cookie; send matching x-csrf-token header).
+    - Native Android clients without cookies may omit CSRF by sending X-SafeRoam-Client: android.
+    - Signed provider webhooks (/notifications/webhooks/twilio, /notifications/webhooks/sendgrid) bypass CSRF and verify provider signatures/secrets.
+    - All protected /admin/* routes require both an administrator role (super_admin, safety_operator, moderator, or auditor; isAdmin=true) AND verified MFA (mfaVerified=true, isDuress=false), enforced via signed identity headers and per-role permissions.
+    - POST /sessions/{sessionId}/sos bypasses gateway rate limiting and honors X-Idempotency-Key.
+servers:
+  - url: https://api.saferoam.app/api/v1
+    description: Production API Gateway
+  - url: https://staging-api.saferoam.app/api/v1
+    description: Staging API Gateway
+  - url: http://localhost:4000/api/v1
+    description: Local API Gateway
+x-deprecated-alias:
+  prefix: /api/*
+  sunset: "Tue, 01 Dec 2026 00:00:00 GMT"
+  status: past_sunset_awaiting_decision
+  note: Gateway still serves /api/* with Deprecation and past Sunset headers pending client migration decision.
+x-security-rules:
+  csrf:
+    endpoint: /auth/csrf
+    cookie: sr_csrf
+    header: x-csrf-token
+    exemptions:
+      - "Native Android requests with header X-SafeRoam-Client: android and no Cookie header"
+      - "POST /notifications/webhooks/twilio (X-Twilio-Signature HMAC verification)"
+      - "POST /notifications/webhooks/sendgrid (X-SafeRoam-Webhook-Secret / Bearer secret verification)"
+  adminMfa:
+    requiredClaims: [isAdmin, role, mfaVerified]
+    roles: [super_admin, safety_operator, moderator, auditor]
+    forbiddenFlags: [isDuress]
+    failureStatus: 403
+    failureCode: MFA_REQUIRED
+    publicAuthRoutes: [/admin/login, /admin/logout, /admin/forgot-password]
+x-planned-routes:
+  note: >
+    Client-referenced routes NOT yet implemented in backend services are excluded from paths and tracked here as planned.
+  adminAlertStatusesPlanned:
+    - pending
+    - escalating
+    - false_positive
+    - manual_handoff_confirmed
+    - emergency_services_called
+  knownBugs:
+    - method: GET
+      path: /sessions/track/{shareToken}/grant
+      caller: apps/web-client/src/lib/tracking.ts
+      status: unimplemented_in_backend_and_mock
+  plannedClientRoutes:
+    - "GET /api/health"
+    - "POST /auth/send-otp, /auth/verify-otp, /auth/resend-otp"
+    - "PUT /users/me, DELETE /users/me, GET /users/duress-status, DELETE /users/duress-password"
+    - "GET/PUT /users/notification-settings, /users/privacy-settings, /users/escalation-settings"
+    - "GET /users/sessions, POST /users/sessions/revoke-all, DELETE /users/location-history"
+    - "GET /contacts/{contactId}"
+    - "GET /sessions/active/emergency, GET /sessions/{sessionId}/details, GET /sessions/{sessionId}/summary, DELETE /sessions/{sessionId}, POST /sessions/{sessionId}/checkin"
+    - "GET /geocode/reverse, GET /geocode/nearby, GET /routing/route"
+    - "POST /alerts/test, PUT /alerts/mark-read"
+    - "GET /zones/nearby, GET /zones/{zoneId}"
+    - "GET /evidence/{evidenceId}, POST /evidence/export-pdf"
+    - "Extended /admin/* routes (health, analytics, dashboard/*, operations/live, risk/*, fraud/cases*, campaigns*, reports/*, automations*, security/*, copilot/query, webhooks sub-routes)"
+    - "Java anomaly-service routes (/api/v1/anomalies*, /api/v1/rules*, /api/v1/webhooks*, /api/v1/entities/{entityId}/risk-score, /api/pings, /v1/*) — not yet routed through api-gateway"
+tags:
+  - name: Platform
+  - name: Crypto
+  - name: Identity
+  - name: Journey
+  - name: Alerting
+  - name: Community
+  - name: Evidence
+  - name: Operations
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sr_access
+    csrfToken:
+      type: apiKey
+      in: header
+      name: x-csrf-token
+    twilioSignature:
+      type: apiKey
+      in: header
+      name: X-Twilio-Signature
+    sendgridWebhookSecret:
+      type: apiKey
+      in: header
+      name: X-SafeRoam-Webhook-Secret
+  parameters:
+    LimitQuery:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 25
+    CursorQuery:
+      name: cursor
+      in: query
+      schema:
+        type: string
+        maxLength: 512
+    IdempotencyKeyHeader:
+      name: X-Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 200
+  schemas:
+    AlertStatus:
+      type: string
+      enum: [active, acknowledged, manual_handoff_requested, resolved]
+    AlertSeverity:
+      type: string
+      enum: [soft, medium, high, critical]
+    DeliveryChannel:
+      type: string
+      enum: [sms, email, push]
+    DeliveryStatus:
+      type: string
+      enum: [queued, retrying, sent, delivered, failed, bounced]
+    OverallDeliveryStatus:
+      type: string
+      enum: [not_dispatched, retrying, sent, delivered, partially_delivered, failed]
+    PqcCipherMode:
+      type: string
+      enum: [ML-KEM-768+AES-256-GCM, ML-KEM-1024+AES-256-GCM]
+    EvidenceType:
+      type: string
+      enum: [text, photo, audio]
+    EmergencyOutcome:
+      type: string
+      enum: [acknowledged, called_emergency]
+    ZoneVerificationStatus:
+      type: string
+      enum: [pending, verified, rejected]
+    PageMeta:
+      type: object
+      required: [limit, nextCursor, hasMore]
+      properties:
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        nextCursor:
+          type: string
+          nullable: true
+        hasMore:
+          type: boolean
+    ErrorResponse:
+      type: object
+      required: [success, code, message, requestId]
+      properties:
+        success:
+          type: boolean
+        code:
+          type: string
+          enum:
+            - VALIDATION_ERROR
+            - UNAUTHORIZED
+            - FORBIDDEN
+            - MFA_REQUIRED
+            - NOT_FOUND
+            - CONFLICT
+            - RATE_LIMITED
+            - PAYLOAD_TOO_LARGE
+            - CIRCUIT_OPEN
+            - UPSTREAM_TIMEOUT
+            - SERVICE_UNAVAILABLE
+            - INTERNAL_ERROR
+        message:
+          type: string
+        requestId:
+          type: string
+        details:
+          type: object
+    UserProfile:
+      type: object
+      required: [id, name, email, phone, hasDuressPassword]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+        hasDuressPassword:
+          type: boolean
+        mfaEnabled:
+          type: boolean
+        mfaRecoveryCodesRemaining:
+          type: integer
+        isAdmin:
+          type: boolean
+    TrustedContact:
+      type: object
+      required: [id, contactName, priorityLevel]
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        contactName:
+          type: string
+        contactPhone:
+          type: string
+          nullable: true
+        contactEmail:
+          type: string
+          nullable: true
+        priorityLevel:
+          type: integer
+          minimum: 1
+          maximum: 10
+    RegisterRequest:
+      type: object
+      required: [name, email, phone, password]
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        phone:
+          type: string
+          minLength: 7
+          maxLength: 24
+        password:
+          type: string
+          maxLength: 256
+        duressPassword:
+          type: string
+          nullable: true
+          maxLength: 256
+        termsAccepted:
+          type: boolean
+        privacyAccepted:
+          type: boolean
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          maxLength: 256
+        totpCode:
+          type: string
+          maxLength: 16
+        recoveryCode:
+          type: string
+          maxLength: 64
+    LoginResponse:
+      type: object
+      required: [expiresIn, user]
+      properties:
+        expiresIn:
+          type: integer
+        user:
+          $ref: "#/components/schemas/UserProfile"
+    MfaEnrollResponse:
+      type: object
+      required: [otpauthUri, secret, recoveryCodes]
+      properties:
+        otpauthUri:
+          type: string
+        secret:
+          type: string
+        recoveryCodes:
+          type: array
+          items:
+            type: string
+    MfaConfirmRequest:
+      type: object
+      required: [totpCode]
+      properties:
+        totpCode:
+          type: string
+          minLength: 4
+          maxLength: 16
+    MfaDisableRequest:
+      type: object
+      required: [currentPassword]
+      properties:
+        currentPassword:
+          type: string
+          maxLength: 256
+        totpCode:
+          type: string
+          maxLength: 16
+        recoveryCode:
+          type: string
+          maxLength: 64
+    CreateContactRequest:
+      type: object
+      required: [contactName]
+      properties:
+        contactName:
+          type: string
+          maxLength: 120
+        contactPhone:
+          type: string
+          nullable: true
+          minLength: 7
+          maxLength: 24
+        contactEmail:
+          type: string
+          nullable: true
+          format: email
+        priorityLevel:
+          type: integer
+          minimum: 1
+          maximum: 10
+    ReorderContactsRequest:
+      type: object
+      required: [orderedContactIds]
+      properties:
+        orderedContactIds:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: string
+    StartSessionRequest:
+      type: object
+      properties:
+        originLat:
+          type: number
+          minimum: -90
+          maximum: 90
+        originLng:
+          type: number
+          minimum: -180
+          maximum: 180
+        destAddress:
+          type: string
+          maxLength: 500
+        expectedDurationS:
+          type: integer
+          minimum: 60
+          maximum: 86400
+        metadata:
+          type: object
+          properties:
+            clientPlatform:
+              type: string
+              enum: [android, ios_pwa, web]
+    PingRequest:
+      type: object
+      required: [lat, lng]
+      properties:
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+        accuracy:
+          type: number
+          minimum: 0
+          maximum: 50000
+        speed:
+          type: number
+          minimum: 0
+          maximum: 200
+        heading:
+          type: number
+          minimum: 0
+          maximum: 360
+        recordedAt:
+          type: string
+          format: date-time
+    BatchPingsRequest:
+      type: object
+      required: [pings]
+      properties:
+        pings:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/PingRequest"
+    CreateCheckinRequest:
+      type: object
+      required: [deadline]
+      properties:
+        deadline:
+          type: string
+          format: date-time
+        message:
+          type: string
+          nullable: true
+          maxLength: 500
+        contactIds:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+        reminderLeadSeconds:
+          type: integer
+          minimum: 0
+          maximum: 86400
+    AlertDeliveryRecord:
+      type: object
+      required: [id, alertId, contactName, channel, destination, provider, status, escalationLevel, attempts, maxAttempts, nextAttemptAt, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        alertId:
+          type: string
+        contactId:
+          type: string
+          nullable: true
+        contactName:
+          type: string
+        channel:
+          $ref: "#/components/schemas/DeliveryChannel"
+        destination:
+          type: string
+        provider:
+          type: string
+        status:
+          $ref: "#/components/schemas/DeliveryStatus"
+        escalationLevel:
+          type: integer
+        attempts:
+          type: integer
+        maxAttempts:
+          type: integer
+        providerMessageId:
+          type: string
+          nullable: true
+        failureReason:
+          type: string
+          nullable: true
+        nextAttemptAt:
+          type: string
+          format: date-time
+        lastAttemptAt:
+          type: string
+          nullable: true
+          format: date-time
+        sentAt:
+          type: string
+          nullable: true
+          format: date-time
+        deliveredAt:
+          type: string
+          nullable: true
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    AlertRecord:
+      type: object
+      required: [id, userId, alertType, severity, status, createdAt, isRead]
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        sessionId:
+          type: string
+          nullable: true
+        alertType:
+          type: string
+        severity:
+          $ref: "#/components/schemas/AlertSeverity"
+        status:
+          $ref: "#/components/schemas/AlertStatus"
+        escalationLevel:
+          type: integer
+        lastLat:
+          type: string
+          nullable: true
+        lastLng:
+          type: string
+          nullable: true
+        isRead:
+          type: boolean
+        isCovert:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        resolvedAt:
+          type: string
+          nullable: true
+          format: date-time
+    EscalationPolicy:
+      type: object
+      properties:
+        intervalsSeconds:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: integer
+            minimum: 1
+            maximum: 86400
+        contactOrder:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+        stagedEscalation:
+          type: boolean
+        reminderLeadSeconds:
+          type: integer
+          minimum: 0
+          maximum: 86400
+    EmergencyAcknowledgeRequest:
+      type: object
+      required: [outcome]
+      properties:
+        outcome:
+          $ref: "#/components/schemas/EmergencyOutcome"
+    UnsafeZone:
+      type: object
+      required: [id, lat, lng, radiusMeters, category, voteCount, verificationStatus, createdAt]
+      properties:
+        id:
+          type: string
+        lat:
+          type: string
+        lng:
+          type: string
+        radiusMeters:
+          type: integer
+          minimum: 10
+          maximum: 5000
+        title:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        category:
+          type: string
+        voteCount:
+          type: integer
+        verificationStatus:
+          $ref: "#/components/schemas/ZoneVerificationStatus"
+        createdAt:
+          type: string
+          format: date-time
+    ReportZoneRequest:
+      type: object
+      required: [lat, lng, category]
+      properties:
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+        radiusMeters:
+          type: integer
+          minimum: 10
+          maximum: 5000
+        title:
+          type: string
+          nullable: true
+          maxLength: 140
+        description:
+          type: string
+          nullable: true
+          maxLength: 1000
+        category:
+          type: string
+          maxLength: 60
+    PqcHandshakeRequest:
+      type: object
+      required: [keyId, mode, cipherTextBase64, confirmationMac]
+      properties:
+        keyId:
+          type: string
+        mode:
+          $ref: "#/components/schemas/PqcCipherMode"
+        cipherTextBase64:
+          type: string
+          minLength: 100
+          maxLength: 4096
+        confirmationMac:
+          type: string
+          minLength: 32
+          maxLength: 128
+    PqcEnvelope:
+      type: object
+      required: [v, alg, keyId, iv, ct]
+      properties:
+        v:
+          type: integer
+        alg:
+          $ref: "#/components/schemas/PqcCipherMode"
+        keyId:
+          type: string
+        iv:
+          type: string
+          minLength: 12
+          maxLength: 64
+        ct:
+          type: string
+          minLength: 20
+          maxLength: 200000
+    PqcRotateRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 200
+        revokeActiveSessions:
+          type: boolean
+    StoreEvidenceRequest:
+      type: object
+      required: [type]
+      properties:
+        type:
+          $ref: "#/components/schemas/EvidenceType"
+        title:
+          type: string
+          nullable: true
+          maxLength: 200
+        content:
+          type: string
+          nullable: true
+          maxLength: 100000
+        pqcEnvelope:
+          $ref: "#/components/schemas/PqcEnvelope"
+        sessionId:
+          type: string
+          nullable: true
+        uploadToken:
+          type: string
+          maxLength: 256
+    EvidenceRecord:
+      type: object
+      required: [id, userId, type, createdAt]
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        sessionId:
+          type: string
+          nullable: true
+        type:
+          $ref: "#/components/schemas/EvidenceType"
+        title:
+          type: string
+          nullable: true
+        content:
+          type: string
+          nullable: true
+        cipherMode:
+          type: string
+          nullable: true
+        pqcKeyId:
+          type: string
+          nullable: true
+        pqcVerified:
+          type: boolean
+        sha256Checksum:
+          type: string
+          nullable: true
+        mimeType:
+          type: string
+          nullable: true
+        fileSizeBytes:
+          type: integer
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    FeatureFlag:
+      type: object
+      required: [key, enabled]
+      properties:
+        key:
+          type: string
+        enabled:
+          type: boolean
+        description:
+          type: string
+          nullable: true
+    CreateWebhookRequest:
+      type: object
+      required: [name, targetUrl]
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        targetUrl:
+          type: string
+          format: uri
+          maxLength: 2048
+        events:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+    WebhookRecord:
+      type: object
+      required: [id, name, targetUrl, enabled]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        targetUrl:
+          type: string
+          format: uri
+        events:
+          type: array
+          items:
+            type: string
+        enabled:
+          type: boolean
+    AuditLogRecord:
+      type: object
+      required: [id, actorId, actorRole, action, resourceType, resourceId, outcome, recordedAt]
+      properties:
+        id:
+          type: string
+        actorId:
+          type: string
+        actorRole:
+          type: string
+        action:
+          type: string
+        resourceType:
+          type: string
+        resourceId:
+          type: string
+        outcome:
+          type: string
+        recordedAt:
+          type: string
+          format: date-time
+    AdminRole:
+      type: string
+      enum: [super_admin, safety_operator, moderator, auditor]
+    AdminPermission:
+      type: string
+      enum:
+        - dashboard:read
+        - users:read
+        - users:update
+        - users:suspend
+        - users:delete
+        - users:export
+        - users:contacts:read
+        - users:evidence:read
+        - journeys:read
+        - journeys:end
+        - alerts:read
+        - alerts:resolve
+        - zones:read
+        - zones:verify
+        - zones:delete
+        - escalations:read
+        - escalations:escalate
+        - escalations:resolve
+        - locations:read_sensitive
+        - audit:read
+        - flags:read
+        - flags:write
+        - webhooks:read
+        - webhooks:write
+        - incidents:read
+        - incidents:write
+        - support_tickets:read
+        - support_tickets:write
+        - governance:read
+        - governance:request
+        - governance:approve
+        - governance:revoke
+    GrantableAdminRole:
+      type: string
+      enum: [safety_operator, moderator, auditor]
+    AccessGrantStatus:
+      type: string
+      enum: [pending, pending_second_approval, approved, rejected, revoked, expired]
+    AccessGrantDecisionStatus:
+      type: string
+      enum: [approved, rejected, revoked]
+    AccessGrantDurationHours:
+      type: integer
+      enum: [1, 4, 8, 24]
+    AdminGrantableRoleOption:
+      type: object
+      required: [value, label, requiredApprovals]
+      properties:
+        value: { $ref: "#/components/schemas/GrantableAdminRole" }
+        label: { type: string }
+        requiredApprovals: { type: integer }
+    AdminAccessGrantEvent:
+      type: object
+      required: [id, grantId, event, actorId, actorRole, recordedAt]
+      properties:
+        id: { type: string, format: uuid }
+        grantId: { type: string, format: uuid }
+        event: { type: string }
+        actorId: { type: string }
+        actorRole: { type: string }
+        actorName: { type: string }
+        recordedAt: { type: string, format: date-time }
+    CreateAccessGrantRequest:
+      type: object
+      additionalProperties: false
+      required: [targetRole, durationHours, reason]
+      properties:
+        targetAdminId: { type: string }
+        targetRole: { $ref: "#/components/schemas/GrantableAdminRole" }
+        durationHours: { $ref: "#/components/schemas/AccessGrantDurationHours" }
+        reason: { type: string, minLength: 10, maxLength: 1000 }
+        totpCode: { type: string, minLength: 6, maxLength: 16 }
+        recoveryCode: { type: string, minLength: 4, maxLength: 32 }
+    PatchAccessGrantRequest:
+      type: object
+      additionalProperties: false
+      required: [version, status]
+      properties:
+        version: { type: integer, minimum: 1 }
+        status: { $ref: "#/components/schemas/AccessGrantDecisionStatus" }
+        decisionNote: { type: string, maxLength: 1000 }
+        totpCode: { type: string, minLength: 6, maxLength: 16 }
+        recoveryCode: { type: string, minLength: 4, maxLength: 32 }
+    IncidentSeverity:
+      type: string
+      enum: [P1, P2, P3, P4]
+    IncidentStatus:
+      type: string
+      enum: [open, investigating, mitigated, resolved, closed]
+    SupportTicketPriority:
+      type: string
+      enum: [low, medium, high, urgent]
+    SupportTicketStatus:
+      type: string
+      enum: [open, in_progress, waiting_on_user, resolved, closed]
+    AdminUiOption:
+      type: object
+      required: [value, label]
+      properties:
+        value:
+          type: string
+        label:
+          type: string
+    AdminUiMetadata:
+      type: object
+      required:
+        - incidentStatuses
+        - incidentSeverities
+        - supportTicketStatuses
+        - supportTicketPriorities
+        - userStandingFilters
+        - webhookMethods
+      properties:
+        incidentStatuses:
+          type: array
+          items: { $ref: "#/components/schemas/AdminUiOption" }
+        incidentSeverities:
+          type: array
+          items: { $ref: "#/components/schemas/AdminUiOption" }
+        supportTicketStatuses:
+          type: array
+          items: { $ref: "#/components/schemas/AdminUiOption" }
+        supportTicketPriorities:
+          type: array
+          items: { $ref: "#/components/schemas/AdminUiOption" }
+        userStandingFilters:
+          type: array
+          items: { $ref: "#/components/schemas/AdminUiOption" }
+        webhookMethods:
+          type: array
+          items: { $ref: "#/components/schemas/AdminUiOption" }
+        accessGrantStatuses:
+          type: array
+          items: { $ref: "#/components/schemas/AdminUiOption" }
+        accessGrantDurations:
+          type: array
+          items:
+            type: object
+            required: [value, label]
+            properties:
+              value: { $ref: "#/components/schemas/AccessGrantDurationHours" }
+              label: { type: string }
+        grantableRoles:
+          type: array
+          items: { $ref: "#/components/schemas/AdminGrantableRoleOption" }
+    AdminIncidentEvent:
+      type: object
+      required: [id, incidentId, event, actorId, actorRole, recordedAt]
+      properties:
+        id: { type: string, format: uuid }
+        incidentId: { type: string, format: uuid }
+        event: { type: string }
+        actorId: { type: string }
+        actorRole: { type: string }
+        actorName: { type: string }
+        recordedAt: { type: string, format: date-time }
+    AdminIncident:
+      type: object
+      required:
+        - id
+        - title
+        - description
+        - severity
+        - status
+        - responders
+        - version
+        - createdBy
+        - createdAt
+        - updatedAt
+        - events
+        - linkedAlertStatus
+        - linkedSessionStatus
+        - locationRedacted
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string }
+        severity: { $ref: "#/components/schemas/IncidentSeverity" }
+        status: { $ref: "#/components/schemas/IncidentStatus" }
+        linkedAlertId: { type: string, nullable: true }
+        linkedSessionId: { type: string, nullable: true }
+        userId: { type: string, nullable: true }
+        responders:
+          type: array
+          items: { type: string }
+        responderDetails:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string }
+              name: { type: string }
+        rootCause: { type: string, nullable: true }
+        postmortem: { type: string, nullable: true }
+        version: { type: integer, minimum: 1 }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        resolvedAt: { type: string, format: date-time, nullable: true }
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/AdminIncidentEvent" }
+        linkedAlertStatus:
+          type: string
+          enum: [none, available, unavailable]
+        linkedSessionStatus:
+          type: string
+          enum: [none, available, unavailable]
+        lastLat: { type: string, nullable: true }
+        lastLng: { type: string, nullable: true }
+        locationRedacted: { type: boolean }
+    CreateIncidentRequest:
+      type: object
+      additionalProperties: false
+      required: [title, severity]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, maxLength: 4000 }
+        severity: { $ref: "#/components/schemas/IncidentSeverity" }
+        linkedAlertId: { type: string, minLength: 1, maxLength: 128 }
+        linkedSessionId: { type: string, minLength: 1, maxLength: 128 }
+        userId: { type: string, minLength: 1, maxLength: 128 }
+        responders:
+          type: array
+          maxItems: 25
+          items: { type: string }
+        rootCause: { type: string, maxLength: 4000, nullable: true }
+        postmortem: { type: string, maxLength: 8000, nullable: true }
+        timelineEvent: { type: string, maxLength: 1000 }
+    PatchIncidentRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 1 }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, maxLength: 4000 }
+        severity: { $ref: "#/components/schemas/IncidentSeverity" }
+        status: { $ref: "#/components/schemas/IncidentStatus" }
+        responders:
+          type: array
+          maxItems: 25
+          items: { type: string }
+        rootCause: { type: string, maxLength: 4000, nullable: true }
+        postmortem: { type: string, maxLength: 8000, nullable: true }
+        timelineEvent: { type: string, maxLength: 1000 }
+    SupportTicket:
+      type: object
+      required:
+        - id
+        - subject
+        - description
+        - priority
+        - status
+        - slaDeadline
+        - slaBreached
+        - version
+        - createdBy
+        - createdAt
+        - updatedAt
+        - userLinkStatus
+      properties:
+        id: { type: string, format: uuid }
+        subject: { type: string }
+        description: { type: string }
+        priority: { $ref: "#/components/schemas/SupportTicketPriority" }
+        status: { $ref: "#/components/schemas/SupportTicketStatus" }
+        userId: { type: string, nullable: true }
+        assignedTo: { type: string, nullable: true }
+        resolutionNote: { type: string, nullable: true }
+        slaDeadline: { type: string, format: date-time }
+        slaBreached: { type: boolean }
+        version: { type: integer, minimum: 1 }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        resolvedAt: { type: string, format: date-time, nullable: true }
+        user:
+          type: object
+          nullable: true
+          required: [id, name, accountStatus]
+          properties:
+            id: { type: string }
+            name: { type: string }
+            accountStatus: { type: string, enum: [active, suspended] }
+        userLinkStatus: { type: string, enum: [none, available, unavailable] }
+        assignee:
+          type: object
+          nullable: true
+          required: [id, name]
+          properties:
+            id: { type: string }
+            name: { type: string }
+    CreateSupportTicketRequest:
+      type: object
+      additionalProperties: false
+      required: [subject, priority]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, maxLength: 4000 }
+        priority: { $ref: "#/components/schemas/SupportTicketPriority" }
+        userId: { type: string, minLength: 1, maxLength: 128 }
+        assignedTo: { type: string, minLength: 1, maxLength: 128 }
+    PatchSupportTicketRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 1 }
+        subject: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, maxLength: 4000 }
+        priority: { $ref: "#/components/schemas/SupportTicketPriority" }
+        status: { $ref: "#/components/schemas/SupportTicketStatus" }
+        assignedTo: { type: string, minLength: 1, maxLength: 128, nullable: true }
+        resolutionNote: { type: string, maxLength: 4000, nullable: true }
+    AdminProfile:
+      type: object
+      required: [id, email, name, role, mfaEnabled, permissions]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+          format: email
+        name:
+          type: string
+        role:
+          $ref: "#/components/schemas/AdminRole"
+        mfaEnabled:
+          type: boolean
+        permissions:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminPermission"
+    AdminLoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          maxLength: 256
+        totpCode:
+          type: string
+          maxLength: 16
+        recoveryCode:
+          type: string
+          maxLength: 64
+    AdminSessionResponse:
+      type: object
+      required: [admin]
+      properties:
+        admin:
+          $ref: "#/components/schemas/AdminProfile"
+    AdminUser:
+      type: object
+      required: [id, name, email, role, isSuspended]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+        role:
+          type: string
+        mfaEnabled:
+          type: boolean
+        isSuspended:
+          type: boolean
+        suspensionReason:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    AdminUpdateUserRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        phone:
+          type: string
+          minLength: 7
+          maxLength: 24
+    AdminSuspendUserRequest:
+      type: object
+      required: [suspend]
+      properties:
+        suspend:
+          type: boolean
+        reason:
+          type: string
+          nullable: true
+          maxLength: 500
+    AdminJourney:
+      type: object
+      required: [id, userId, status, locationRedacted]
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        userName:
+          type: string
+          nullable: true
+        userEmail:
+          type: string
+          nullable: true
+        status:
+          type: string
+        lastLat:
+          type: string
+          nullable: true
+        lastLng:
+          type: string
+          nullable: true
+        locationRedacted:
+          type: boolean
+        locationAccessDeniedReason:
+          type: string
+          nullable: true
+    AdminAlert:
+      type: object
+      required: [id, userId, alertType, severity, status, locationRedacted]
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        userName:
+          type: string
+          nullable: true
+        userEmail:
+          type: string
+          nullable: true
+        alertType:
+          type: string
+        severity:
+          $ref: "#/components/schemas/AlertSeverity"
+        status:
+          $ref: "#/components/schemas/AlertStatus"
+        lastLat:
+          type: string
+          nullable: true
+        lastLng:
+          type: string
+          nullable: true
+        locationRedacted:
+          type: boolean
+    AdminResolveAlertRequest:
+      type: object
+      properties:
+        note:
+          type: string
+          nullable: true
+          maxLength: 500
+    AdminVerifyZoneRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: "#/components/schemas/ZoneVerificationStatus"
+    AdminEscalation:
+      type: object
+      required: [id, userId, alertType, severity, status, escalationLevel, locationRedacted]
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        userName:
+          type: string
+          nullable: true
+        userEmail:
+          type: string
+          nullable: true
+        alertType:
+          type: string
+        severity:
+          $ref: "#/components/schemas/AlertSeverity"
+        status:
+          $ref: "#/components/schemas/AlertStatus"
+        escalationLevel:
+          type: integer
+        lastLat:
+          type: string
+          nullable: true
+        lastLng:
+          type: string
+          nullable: true
+        locationRedacted:
+          type: boolean
+paths:
+  /config/client:
+    get:
+      tags: [Platform]
+      summary: Fetch public client configuration (market, durations, categories)
+      responses:
+        "200":
+          description: Client configuration payload
+  /crypto/pqc-status:
+    get:
+      tags: [Crypto]
+      summary: Return current ML-KEM post-quantum backend readiness and key counts
+      responses:
+        "200":
+          description: PQC status returned
+  /crypto/pqc-key:
+    get:
+      tags: [Crypto]
+      summary: Issue an ephemeral ML-KEM public key bound to the caller
+      parameters:
+        - name: mode
+          in: query
+          schema:
+            $ref: "#/components/schemas/PqcCipherMode"
+      responses:
+        "200":
+          description: Public key issued (sets X-SafeRoam-Cipher and X-SafeRoam-PQC-Key-Id headers)
+  /crypto/pqc-handshake:
+    post:
+      tags: [Crypto]
+      security: [{ csrfToken: [] }]
+      summary: Complete ML-KEM decapsulation and confirm derived AES-256-GCM session key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PqcHandshakeRequest"
+      responses:
+        "200":
+          description: Handshake verified
+        "400":
+          description: Missing/invalid mode, expired session, or invalid encapsulation
+        "403":
+          description: Key confirmation MAC mismatch
+  /crypto/pqc-keys/rotate:
+    post:
+      tags: [Crypto]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Revoke and rotate the authenticated user's active PQC session keys
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PqcRotateRequest"
+      responses:
+        "200":
+          description: Keys rotated
+  /auth/csrf:
+    get:
+      tags: [Identity]
+      summary: Issue CSRF double-submit token and sr_csrf cookie
+      responses:
+        "200":
+          description: CSRF token issued
+  /auth/register:
+    post:
+      tags: [Identity]
+      security: [{ csrfToken: [] }]
+      summary: Register a new SafeRoam user account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: Account created
+        "400":
+          description: Validation error
+        "409":
+          description: Account already exists
+  /auth/login:
+    post:
+      tags: [Identity]
+      security: [{ csrfToken: [] }]
+      summary: Authenticate with password (or covert duress password) and optional TOTP/recovery code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Authenticated session issued (indistinguishable for covert duress)
+        "401":
+          description: Invalid credentials or MFA required/invalid
+        "429":
+          description: Account temporarily locked (Redis sliding window)
+  /auth/refresh:
+    post:
+      tags: [Identity]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Rotate authenticated session token
+      responses:
+        "200":
+          description: Session rotated ({ expiresIn })
+        "401":
+          description: Session expired
+  /auth/logout:
+    post:
+      tags: [Identity]
+      security: [{ csrfToken: [] }]
+      summary: Revoke active session and clear sr_access cookie
+      responses:
+        "200":
+          description: Logged out
+  /auth/password/change:
+    post:
+      tags: [Identity]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Change current account password and revoke sessions
+      responses:
+        "200":
+          description: Password updated
+  /auth/password/forgot:
+    post:
+      tags: [Identity]
+      security: [{ csrfToken: [] }]
+      summary: Request password reset token (anti-enumeration response)
+      responses:
+        "200":
+          description: Reset instructions dispatched if account exists
+  /auth/password/reset:
+    post:
+      tags: [Identity]
+      security: [{ csrfToken: [] }]
+      summary: Complete password reset with one-time token (expects newPassword)
+      responses:
+        "200":
+          description: Password reset completed
+  /auth/mfa/enroll:
+    post:
+      tags: [Identity]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Generate TOTP secret, otpauth URI, and one-time recovery codes
+      responses:
+        "200":
+          description: MFA enrollment started
+  /auth/mfa/confirm:
+    post:
+      tags: [Identity]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Verify initial TOTP code, enable MFA, and rotate session with mfaVerified=true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MfaConfirmRequest"
+      responses:
+        "200":
+          description: MFA enabled
+  /auth/mfa/disable:
+    post:
+      tags: [Identity]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Disable MFA after re-authentication with password and TOTP or recovery code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MfaDisableRequest"
+      responses:
+        "200":
+          description: MFA disabled
+  /users/me:
+    get:
+      tags: [Identity]
+      security: [{ bearerAuth: [] }]
+      summary: Fetch authenticated user profile
+      responses:
+        "200":
+          description: User profile returned
+  /users/fcm-token:
+    put:
+      tags: [Identity]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Register or clear device FCM push token
+      responses:
+        "200":
+          description: FCM token updated
+  /users/duress-password:
+    put:
+      tags: [Identity]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Configure, rotate, or remove covert duress password
+      responses:
+        "200":
+          description: Duress password updated
+  /contacts:
+    get:
+      tags: [Identity]
+      security: [{ bearerAuth: [] }]
+      summary: List trusted contacts ordered by escalation priority
+      responses:
+        "200":
+          description: Ordered list of contacts
+    post:
+      tags: [Identity]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Add a trusted contact
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateContactRequest"
+      responses:
+        "201":
+          description: Contact created
+  /contacts/{contactId}:
+    patch:
+      tags: [Identity]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Update trusted contact details or escalation priority
+      responses:
+        "200":
+          description: Contact updated
+    delete:
+      tags: [Identity]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Remove trusted contact
+      responses:
+        "200":
+          description: Contact removed
+  /contacts/reorder:
+    put:
+      tags: [Identity]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Persist ordered trusted contact escalation priorities
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReorderContactsRequest"
+      responses:
+        "200":
+          description: Contact priority order saved
+  /geocode/search:
+    get:
+      tags: [Journey]
+      security: [{ bearerAuth: [] }]
+      summary: Allowlisted Nominatim geocoding proxy
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 200
+        - name: countrycodes
+          in: query
+          schema:
+            type: string
+            default: in
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5
+            default: 1
+      responses:
+        "200":
+          description: Geocoding candidates
+  /sessions/start:
+    post:
+      tags: [Journey]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Start an active monitored journey session (max one active per user)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartSessionRequest"
+      responses:
+        "201":
+          description: Journey session started
+        "409":
+          description: User already has an active session
+  /sessions/active:
+    get:
+      tags: [Journey]
+      security: [{ bearerAuth: [] }]
+      summary: Get user's active journey session
+      responses:
+        "200":
+          description: Active session or null
+  /sessions/history:
+    get:
+      tags: [Journey]
+      security: [{ bearerAuth: [] }]
+      summary: List completed journey sessions with cursor pagination
+      parameters:
+        - $ref: "#/components/parameters/LimitQuery"
+        - $ref: "#/components/parameters/CursorQuery"
+      responses:
+        "200":
+          description: Paginated historical sessions with meta.limit, meta.nextCursor, meta.hasMore
+  /sessions/{sessionId}/ping:
+    post:
+      tags: [Journey]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Ingest single encrypted GPS location ping
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKeyHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PingRequest"
+      responses:
+        "200":
+          description: Ping recorded
+  /sessions/{sessionId}/pings/batch:
+    post:
+      tags: [Journey]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Replay 1..100 buffered offline GPS pings atomically in one transaction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BatchPingsRequest"
+      responses:
+        "200":
+          description: Batch accepted
+        "400":
+          description: Validation error (empty batch or >100 pings)
+  /sessions/{sessionId}/snooze:
+    post:
+      tags: [Journey]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Temporarily snooze passive anomaly alerts
+      responses:
+        "200":
+          description: Snooze window updated
+  /sessions/{sessionId}/sos:
+    post:
+      tags: [Journey]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Trigger immediate manual SOS during active journey (bypasses gateway rate limit)
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKeyHeader"
+      responses:
+        "201":
+          description: Critical SOS alert raised
+        "200":
+          description: Deduplicated SOS alert returned for repeated X-Idempotency-Key
+  /sessions/{sessionId}/tracking-token:
+    post:
+      tags: [Journey]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Rotate public live-tracking shareToken for active session
+      responses:
+        "200":
+          description: Share token rotated
+  /sessions/{sessionId}/end:
+    post:
+      tags: [Journey]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Mark active journey completed safely
+      responses:
+        "200":
+          description: Session completed
+  /sessions/track/{shareToken}:
+    get:
+      tags: [Journey]
+      summary: Public read-only live journey status by share token
+      responses:
+        "200":
+          description: Live journey snapshot
+        "404":
+          description: Share token invalid or expired
+  /checkins:
+    get:
+      tags: [Journey]
+      security: [{ bearerAuth: [] }]
+      summary: List scheduled safety check-ins
+      responses:
+        "200":
+          description: Check-ins list
+    post:
+      tags: [Journey]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Schedule a new safety check-in deadline (must be in the future; contacts validated)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCheckinRequest"
+      responses:
+        "201":
+          description: Check-in scheduled
+  /checkins/{checkinId}/confirm:
+    post:
+      tags: [Journey]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Confirm a pending check-in before escalation
+      responses:
+        "200":
+          description: Check-in confirmed
+  /checkins/{checkinId}/cancel:
+    post:
+      tags: [Journey]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Cancel a pending check-in
+      responses:
+        "200":
+          description: Check-in cancelled
+  /alerts:
+    get:
+      tags: [Alerting]
+      security: [{ bearerAuth: [] }]
+      summary: List alerts for authenticated user with cursor pagination
+      parameters:
+        - $ref: "#/components/parameters/LimitQuery"
+        - $ref: "#/components/parameters/CursorQuery"
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, acknowledged, resolved]
+      responses:
+        "200":
+          description: Paginated user alerts with meta.limit, meta.nextCursor, meta.hasMore
+  /alerts/escalation-policy:
+    get:
+      tags: [Alerting]
+      security: [{ bearerAuth: [] }]
+      summary: Fetch user escalation intervals, contact order, staged mode, and reminder lead time
+      responses:
+        "200":
+          description: Escalation policy returned
+    put:
+      tags: [Alerting]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Update user escalation intervals, contact order, staged mode, and reminder lead time
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EscalationPolicy"
+      responses:
+        "200":
+          description: Escalation policy updated
+  /alerts/{alertId}:
+    get:
+      tags: [Alerting]
+      security: [{ bearerAuth: [] }]
+      summary: Retrieve alert detail for owner
+      responses:
+        "200":
+          description: Alert detail
+    delete:
+      tags: [Alerting]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Delete or dismiss an alert owned by the user
+      responses:
+        "200":
+          description: Alert removed
+  /alerts/{alertId}/deliveries:
+    get:
+      tags: [Alerting]
+      security: [{ bearerAuth: [] }]
+      summary: List per-contact notification delivery records for an alert
+      responses:
+        "200":
+          description: Delivery records returned
+  /alerts/{alertId}/read:
+    patch:
+      tags: [Alerting]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Mark an alert as read
+      responses:
+        "200":
+          description: Alert marked read
+  /alerts/{alertId}/resolve:
+    post:
+      tags: [Alerting]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Resolve an active alert and expire its response tokens
+      responses:
+        "200":
+          description: Alert resolved
+  /alerts/emergency/{responseToken}:
+    get:
+      tags: [Alerting]
+      summary: Public emergency response details for trusted contact
+      responses:
+        "200":
+          description: Emergency details
+        "404":
+          description: Invalid or expired response token
+  /alerts/emergency/{responseToken}/acknowledge:
+    post:
+      tags: [Alerting]
+      security: [{ csrfToken: [] }]
+      summary: Trusted contact acknowledges emergency alert or records emergency services call
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmergencyAcknowledgeRequest"
+      responses:
+        "200":
+          description: Emergency acknowledged
+        "400":
+          description: Invalid outcome
+        "409":
+          description: Alert already resolved or token expired
+  /notifications/webhooks/twilio:
+    post:
+      tags: [Alerting]
+      security: [{ twilioSignature: [] }]
+      summary: Signed Twilio SMS delivery receipt callback (CSRF exempt)
+      responses:
+        "200":
+          description: Receipt processed
+        "401":
+          description: Invalid Twilio signature
+  /notifications/webhooks/sendgrid:
+    post:
+      tags: [Alerting]
+      security: [{ sendgridWebhookSecret: [] }]
+      summary: Secret-verified SendGrid email delivery receipt callback (CSRF exempt)
+      responses:
+        "200":
+          description: Receipts processed
+        "401":
+          description: Invalid webhook secret
+  /zones:
+    get:
+      tags: [Community]
+      security: [{ bearerAuth: [] }]
+      summary: List crowdsourced unsafe zones with cursor pagination (requires auth)
+      parameters:
+        - $ref: "#/components/parameters/LimitQuery"
+        - $ref: "#/components/parameters/CursorQuery"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/ZoneVerificationStatus"
+      responses:
+        "200":
+          description: Paginated unsafe zones with meta.limit, meta.nextCursor, meta.hasMore
+    post:
+      tags: [Community]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Report a new unsafe zone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportZoneRequest"
+      responses:
+        "201":
+          description: Zone created
+  /zones/{zoneId}/vote:
+    post:
+      tags: [Community]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Cast a deduplicated peer verification vote for an unsafe zone
+      responses:
+        "200":
+          description: Zone returned with meta.alreadyVoted boolean
+  /zones/{zoneId}/flag:
+    post:
+      tags: [Community]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Flag an unsafe zone report for moderation review
+      responses:
+        "200":
+          description: Zone flagged
+  /evidence:
+    get:
+      tags: [Evidence]
+      security: [{ bearerAuth: [] }]
+      summary: List decrypted evidence vault records for owner with cursor pagination
+      parameters:
+        - $ref: "#/components/parameters/LimitQuery"
+        - $ref: "#/components/parameters/CursorQuery"
+      responses:
+        "200":
+          description: Paginated evidence records with meta.limit, meta.nextCursor, meta.hasMore
+    post:
+      tags: [Evidence]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Store an AES-256-GCM or ML-KEM+AES-256-GCM encrypted evidence record
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StoreEvidenceRequest"
+      responses:
+        "201":
+          description: Evidence stored
+        "400":
+          description: Validation error or invalid PQC envelope
+  /evidence/upload:
+    post:
+      tags: [Evidence]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Stream photo or audio evidence upload (multipart or raw) to encrypted object storage
+      responses:
+        "201":
+          description: Upload stored with SHA-256 checksum and short-lived uploadToken
+        "400":
+          description: Invalid MIME type or file signature
+        "413":
+          description: Payload too large
+  /evidence/{evidenceId}/download-grant:
+    post:
+      tags: [Evidence]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Issue a short-lived authorized download token for an evidence file owned by caller
+      responses:
+        "200":
+          description: Short-lived download token issued
+  /evidence/{evidenceId}/download:
+    get:
+      tags: [Evidence]
+      summary: Stream evidence file using short-lived ?token= or authenticated owner session
+      parameters:
+        - name: token
+          in: query
+          schema:
+            type: string
+            maxLength: 512
+      responses:
+        "200":
+          description: Binary stream with X-Evidence-SHA256 header
+        "401":
+          description: Missing or invalid authorization
+        "404":
+          description: Evidence not found
+  /evidence/{evidenceId}:
+    delete:
+      tags: [Evidence]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Delete an evidence record and associated stored object owned by caller
+      responses:
+        "200":
+          description: Evidence deleted
+  /admin/login:
+    post:
+      tags: [Operations]
+      security: [{ csrfToken: [] }]
+      summary: Authenticate an administrator account with mandatory MFA challenge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminLoginRequest"
+      responses:
+        "200":
+          description: Admin session cookie issued (HttpOnly, SameSite=Strict, Secure)
+        "401":
+          description: Invalid credentials or MFA code required
+        "403":
+          description: Not an admin role, account suspended, or MFA enrollment required
+  /admin/logout:
+    post:
+      tags: [Operations]
+      security: [{ csrfToken: [] }]
+      summary: Revoke admin session token and clear sr_access cookie
+      responses:
+        "200":
+          description: Admin logged out
+  /admin/forgot-password:
+    post:
+      tags: [Operations]
+      security: [{ csrfToken: [] }]
+      summary: Initiate administrator password recovery (anti-enumeration response)
+      responses:
+        "200":
+          description: Generic recovery confirmation
+  /admin/session:
+    get:
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      summary: Return current verified administrator profile, role, and granted permissions
+      responses:
+        "200":
+          description: Current admin session
+        "403":
+          description: Forbidden or MFA_REQUIRED
+  /admin/roles:
+    get:
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      summary: List administrator roles ({ id, role, name, grantable, permissions }) and their permission matrix
+      responses:
+        "200":
+          description: Roles and permission lists
+  /admin/dashboard:
+    get:
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      summary: Fetch operations dashboard summary (requires admin role + verified MFA)
+      responses:
+        "200":
+          description: Dashboard summary returned
+        "403":
+          description: Forbidden or MFA_REQUIRED
+  /admin/users/export:
+    get:
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      summary: Export user directory as CSV with formula-injection neutralization (users:export)
+      responses:
+        "200":
+          description: CSV download (text/csv)
+        "403":
+          description: Missing users:export permission
+  /admin/users:
+    get:
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      summary: List platform users with cursor pagination, search, and suspension filter (users:read)
+      parameters:
+        - $ref: "#/components/parameters/LimitQuery"
+        - $ref: "#/components/parameters/CursorQuery"
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 200
+        - name: suspended
+          in: query
+          schema:
+            type: string
+            enum: ["true", "false"]
+      responses:
+        "200":
+          description: Paginated users list
+  /admin/users/{userId}:
+    get:
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      summary: Fetch user details and aggregated record counts (users:read)
+      responses:
+        "200":
+          description: User details returned
+    put:
+      tags: [Operations]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Update user name or phone number (users:update)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUpdateUserRequest"
+      responses:
+        "200":
+          description: User updated
+    delete:
+      tags: [Operations]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Soft-delete user account and revoke active sessions (users:delete)
+      responses:
+        "200":
+          description: User soft-deleted
+  /admin/users/{userId}/journeys:
+    get:
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      summary: List journeys for a user; GPS coordinates redacted unless locations:read_sensitive is granted
+      parameters:
+        - $ref: "#/components/parameters/LimitQuery"
+        - $ref: "#/components/parameters/CursorQuery"
+      responses:
+        "200":
+          description: Paginated user journeys
+  /admin/users/{userId}/alerts:
+    get:
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      summary: List alerts for a user; GPS coordinates redacted unless locations:read_sensitive is granted
+      parameters:
+        - $ref: "#/components/parameters/LimitQuery"
+        - $ref: "#/components/parameters/CursorQuery"
+      responses:
+        "200":
+          description: Paginated user alerts
+  /admin/users/{userId}/contacts:
+    get:
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      summary: List trusted contacts for a user (users:contacts:read)
+      responses:
+        "200":
+          description: Trusted contacts returned
+  /admin/users/{userId}/zone-reports:
+    get:
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      summary: List unsafe zone reports submitted by a user (zones:read)
+      parameters:
+        - $ref: "#/components/parameters/LimitQuery"
+        - $ref: "#/components/parameters/CursorQuery"
+      responses:
+        "200":
+          description: Paginated zone reports
+  /admin/users/{userId}/evidence:
+    get:
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      summary: List metadata-only evidence records for a user without decrypting content (users:evidence:read)
+      parameters:
+        - $ref: "#/components/parameters/LimitQuery"
+        - $ref: "#/components/parameters/CursorQuery"
+      responses:
+        "200":
+          description: Paginated evidence metadata
+  /admin/users/{userId}/suspend:
+    put:
+      tags: [Operations]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Suspend or unsuspend a user account (users:suspend)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminSuspendUserRequest"
+      responses:
+        "200":
+          description: Suspension status updated
+  /admin/journeys:
+    get:
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      summary: List all journeys with role-gated GPS coordinates (journeys:read)
+      parameters:
+        - $ref: "#/components/parameters/LimitQuery"
+        - $ref: "#/components/parameters/CursorQuery"
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, completed, expired, cancelled]
+      responses:
+        "200":
+          description: Paginated journeys list
+  /admin/journeys/{sessionId}/end:
+    post:
+      tags: [Operations]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Force-end an active monitored journey (journeys:end)
+      responses:
+        "200":
+          description: Journey ended
+  /admin/alerts:
+    get:
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      summary: List all safety alerts with role-gated GPS coordinates (alerts:read)
+      parameters:
+        - $ref: "#/components/parameters/LimitQuery"
+        - $ref: "#/components/parameters/CursorQuery"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/AlertStatus"
+      responses:
+        "200":
+          description: Paginated alerts list
+  /admin/alerts/{alertId}/resolve:
+    put:
+      tags: [Operations]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Resolve an alert as an administrator (alerts:resolve)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminResolveAlertRequest"
+      responses:
+        "200":
+          description: Alert resolved
+  /admin/zones:
+    get:
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      summary: List crowdsourced unsafe zones for moderation (zones:read)
+      parameters:
+        - $ref: "#/components/parameters/LimitQuery"
+        - $ref: "#/components/parameters/CursorQuery"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/ZoneVerificationStatus"
+      responses:
+        "200":
+          description: Paginated zones list
+  /admin/zones/{zoneId}/verify:
+    put:
+      tags: [Operations]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Verify, reject, or reset moderation status on an unsafe zone (zones:verify)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminVerifyZoneRequest"
+      responses:
+        "200":
+          description: Zone status updated
+  /admin/zones/{zoneId}:
+    delete:
+      tags: [Operations]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Delete an unsafe zone and its votes/reporter audit rows (zones:delete)
+      responses:
+        "200":
+          description: Zone deleted
+  /admin/escalations/active:
+    get:
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      summary: List active escalations with role-gated GPS coordinates (escalations:read)
+      parameters:
+        - $ref: "#/components/parameters/LimitQuery"
+        - $ref: "#/components/parameters/CursorQuery"
+      responses:
+        "200":
+          description: Paginated active escalations
+  /admin/escalations/{alertId}/escalate:
+    post:
+      tags: [Operations]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Force-escalate an active alert to the next escalation level (escalations:escalate)
+      responses:
+        "200":
+          description: Alert escalated
+  /admin/escalations/{alertId}/resolve:
+    post:
+      tags: [Operations]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Resolve and close an active escalation (escalations:resolve)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminResolveAlertRequest"
+      responses:
+        "200":
+          description: Escalation resolved
+  /admin/audit-logs:
+    get:
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      summary: List immutable audit logs with cursor pagination (requires admin role + verified MFA)
+      parameters:
+        - $ref: "#/components/parameters/LimitQuery"
+        - $ref: "#/components/parameters/CursorQuery"
+      responses:
+        "200":
+          description: Paginated audit logs with meta.limit, meta.nextCursor, meta.hasMore
+  /admin/feature-flags:
+    get:
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      summary: List platform feature flags (requires admin role + verified MFA)
+      responses:
+        "200":
+          description: Feature flags returned
+  /admin/feature-flags/{flagKey}:
+    patch:
+      tags: [Operations]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Toggle or update a feature flag (requires admin role + verified MFA)
+      responses:
+        "200":
+          description: Feature flag updated
+  /admin/webhooks:
+    get:
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      summary: List registered administrative webhooks (requires admin role + verified MFA)
+      responses:
+        "200":
+          description: Webhooks list
+    post:
+      tags: [Operations]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Register a validated HTTPS webhook endpoint using targetUrl (requires admin role + verified MFA)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateWebhookRequest"
+      responses:
+        "201":
+          description: Webhook created
+  /admin/webhooks/{webhookId}:
+    patch:
+      tags: [Operations]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Enable or disable an administrative webhook (requires admin role + verified MFA)
+      responses:
+        "200":
+          description: Webhook updated
+    delete:
+      tags: [Operations]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Delete an administrative webhook (requires admin role + verified MFA)
+      responses:
+        "200":
+          description: Webhook deleted
+  /admin/ui/metadata:
+    get:
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      summary: Return UI workflow options generated from shared CHECK constraint constants
+      responses:
+        "200":
+          description: Workflow metadata options
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: "#/components/schemas/AdminUiMetadata" }
+  /admin/incidents:
+    get:
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      summary: List safety incidents with insert-only events and role-based GPS redaction (moderators denied, auditors read-only)
+      parameters:
+        - $ref: "#/components/parameters/LimitQuery"
+        - $ref: "#/components/parameters/CursorQuery"
+        - in: query
+          name: status
+          schema: { $ref: "#/components/schemas/IncidentStatus" }
+        - in: query
+          name: severity
+          schema: { $ref: "#/components/schemas/IncidentSeverity" }
+        - in: query
+          name: responder
+          schema: { type: string }
+      responses:
+        "200":
+          description: Paginated safety incidents
+        "403":
+          description: Forbidden for moderator role
+    post:
+      tags: [Operations]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Create a safety incident with an initial insert-only event in the same transaction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateIncidentRequest" }
+      responses:
+        "201":
+          description: Incident created
+        "400":
+          description: Invalid payload, responder, or linked resource ID
+        "403":
+          description: Forbidden for moderator or auditor role
+  /admin/incidents/{incidentId}:
+    patch:
+      tags: [Operations]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Update a safety incident with optimistic locking (version) and state transition enforcement
+      parameters:
+        - in: path
+          name: incidentId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PatchIncidentRequest" }
+      responses:
+        "200":
+          description: Incident updated
+        "403":
+          description: Forbidden for moderator or auditor role
+        "404":
+          description: Incident not found
+        "409":
+          description: Version conflict, invalid transition, or missing P1/P2 RCA/postmortem
+  /admin/support/tickets:
+    get:
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      summary: List support tickets with minimal user enrichment (name and accountStatus only) and computed slaBreached
+      parameters:
+        - $ref: "#/components/parameters/LimitQuery"
+        - $ref: "#/components/parameters/CursorQuery"
+        - in: query
+          name: status
+          schema: { $ref: "#/components/schemas/SupportTicketStatus" }
+        - in: query
+          name: priority
+          schema: { $ref: "#/components/schemas/SupportTicketPriority" }
+        - in: query
+          name: assignedTo
+          schema: { type: string }
+      responses:
+        "200":
+          description: Paginated support tickets
+        "403":
+          description: Forbidden for moderator role
+    post:
+      tags: [Operations]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Create a support ticket; server alone computes slaDeadline from priority
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateSupportTicketRequest" }
+      responses:
+        "201":
+          description: Support ticket created
+        "400":
+          description: Invalid payload, client-supplied slaDeadline, assignee, or user ID
+        "403":
+          description: Forbidden for moderator or auditor role
+  /admin/support/tickets/{ticketId}:
+    patch:
+      tags: [Operations]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Update a support ticket with optimistic locking (version), transition rules, and SLA recalculation on priority change
+      parameters:
+        - in: path
+          name: ticketId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PatchSupportTicketRequest" }
+      responses:
+        "200":
+          description: Support ticket updated
+        "403":
+          description: Forbidden for moderator or auditor role
+        "404":
+          description: Support ticket not found
+        "409":
+          description: Version conflict or invalid status transition
+  /admin/governance/grants:
+    get:
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      summary: List temporary role-only governance access grants with insert-only event history
+      parameters:
+        - $ref: "#/components/parameters/LimitQuery"
+        - $ref: "#/components/parameters/CursorQuery"
+        - in: query
+          name: status
+          schema: { $ref: "#/components/schemas/AccessGrantStatus" }
+        - in: query
+          name: targetRole
+          schema: { $ref: "#/components/schemas/GrantableAdminRole" }
+        - in: query
+          name: requesterId
+          schema: { type: string }
+        - in: query
+          name: targetAdminId
+          schema: { type: string }
+      responses:
+        "200":
+          description: Paginated access grants (scoped to requester/target for non-super_admin/non-auditor)
+        "403":
+          description: Missing governance:read permission
+    post:
+      tags: [Operations]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Request a temporary role-only governance grant (fresh inline step-up MFA required; 5/hour rate limit)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateAccessGrantRequest" }
+      responses:
+        "201":
+          description: Access grant request created (pending for 4 hours)
+        "400":
+          description: Invalid payload, non-grantable role, or invalid/super_admin target
+        "403":
+          description: Missing governance:request, step-up MFA failed, or non-super_admin requesting for another admin
+        "409":
+          description: Duplicate active/pending grant for (targetAdminId, targetRole) or insufficient eligible super_admin approvers
+        "429":
+          description: Per-admin grant request rate limit exceeded (5/hour)
+  /admin/governance/grants/{grantId}:
+    patch:
+      tags: [Operations]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Approve, reject, or revoke a governance grant (fresh inline step-up MFA, separation of duties, dual approval for safety_operator, optimistic locking)
+      parameters:
+        - in: path
+          name: grantId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PatchAccessGrantRequest" }
+      responses:
+        "200":
+          description: Grant updated; revoking an active approved grant immediately revokes all target sessions
+        "403":
+          description: Missing permission, separation-of-duties violation, or step-up MFA failed
+        "404":
+          description: Access grant not found
+        "409":
+          description: Version conflict, expired grant, or invalid status transition
+

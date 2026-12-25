@@ -7,6 +7,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'packages/contracts/**'
+      - 'docs/openapi/**'
       - 'services/**'
       - 'deploy/k8s/**'
       - 'tests/**'
@@ -15,6 +16,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'packages/contracts/**'
+      - 'docs/openapi/**'
       - 'services/**'
       - 'deploy/k8s/**'
       - 'tests/**'
@@ -159,6 +161,8 @@ jobs:
         run: npm test
       - name: Execute Live PostgreSQL Smoke Suite
         run: npm run test:postgres
+      - name: Verify Generated API Types Match docs/openapi/v1.yaml
+        run: npm run check:api-types
       - name: Validate Kubernetes Overlays & OpenAPI 3.1 Contract
         run: npm run validate:k8s
       - name: Audit Workspace Dependencies

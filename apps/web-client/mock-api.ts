@@ -158,6 +158,7 @@ const sessions = new Map<string, StoredSession>();
 const contacts: StoredContact[] = [];
 const checkins: StoredCheckin[] = [];
 const zones: StoredZone[] = [];
+const zoneVotes = new Set<string>();
 const alerts: StoredAlert[] = [];
 const evidenceEntries: StoredEvidence[] = [];
 const uploads = new Map<string, { fileSizeBytes: number; mimeType: string; expiresAt: string }>();
@@ -308,13 +309,16 @@ function pqcFingerprint(publicKey: Uint8Array, keyId: string): string {
 }
 
 function decryptPqcEnvelope(
-  envelope: { alg?: string; keyId?: string; iv?: string; ct?: string },
+  envelope: { v?: unknown; alg?: unknown; keyId?: unknown; iv?: unknown; ct?: unknown },
   aad = 'saferoam:evidence:v1'
 ): { plaintext: string; mode: string; keyId: string } | null {
   try {
-    if (!envelope.keyId || !envelope.iv || !envelope.ct) return null;
+    if (envelope.v !== 1) return null;
+    if (typeof envelope.alg !== 'string' || typeof envelope.keyId !== 'string') return null;
+    if (typeof envelope.iv !== 'string' || typeof envelope.ct !== 'string') return null;
     const active = activePqcKeys.get(envelope.keyId);
     if (!active || active.expiresAt < Date.now()) return null;
+    if (envelope.alg !== active.mode) return null;
     const iv = Buffer.from(envelope.iv, 'base64');
     const raw = Buffer.from(envelope.ct, 'base64');
     if (iv.length !== 12 || raw.length < 16) return null;
@@ -722,11 +726,20 @@ async function handleApiRequest(req: IncomingMessage, res: ServerResponse): Prom
     prunePqcMaps();
     const body = await readJsonBody(req);
     const keyId = String(body.keyId ?? '');
+    const mode = body.mode;
     const cipherTextBase64 = String(body.cipherTextBase64 ?? '');
     const confirmationMac = String(body.confirmationMac ?? '');
+    if (mode !== 'ML-KEM-768+AES-256-GCM' && mode !== 'ML-KEM-1024+AES-256-GCM') {
+      sendJson(res, 400, { success: false, message: 'A valid mode (ML-KEM-768+AES-256-GCM or ML-KEM-1024+AES-256-GCM) is required.' });
+      return;
+    }
     const pending = pendingPqcKeys.get(keyId);
     if (!pending || pending.expiresAt < Date.now()) {
       sendJson(res, 400, { success: false, message: 'Post-quantum key exchange session expired. Retry handshake.' });
+      return;
+    }
+    if (pending.mode !== mode) {
+      sendJson(res, 400, { success: false, message: 'Requested PQC mode does not match the issued key.' });
       return;
     }
     try {
@@ -1071,13 +1084,23 @@ async function handleApiRequest(req: IncomingMessage, res: ServerResponse): Prom
   const emergencyAckMatch = pathname.match(/^\/alerts\/emergency\/([^/]+)\/acknowledge$/);
   if (method === 'POST' && emergencyAckMatch) {
     const token = decodeURIComponent(emergencyAckMatch[1]!);
+    const body = await readJsonBody(req);
+    const outcome = body.outcome;
+    if (outcome !== 'acknowledged' && outcome !== 'called_emergency') {
+      sendJson(res, 400, { success: false, message: 'outcome is required and must be "acknowledged" or "called_emergency".' });
+      return;
+    }
     const alert = alerts.find((a) => a.responseToken === token);
     if (!alert) {
       sendJson(res, 404, { success: false, message: 'Emergency response link not found.' });
       return;
     }
-    alert.status = 'acknowledged';
-    sendJson(res, 200, { success: true, data: { acknowledged: true } });
+    if (alert.status === 'resolved') {
+      sendJson(res, 409, { success: false, message: 'Alert has already been resolved.' });
+      return;
+    }
+    alert.status = outcome === 'called_emergency' ? 'manual_handoff_requested' : 'acknowledged';
+    sendJson(res, 200, { success: true, data: { acknowledged: true, outcome, status: alert.status } });
     return;
   }
 
@@ -1268,7 +1291,15 @@ async function handleApiRequest(req: IncomingMessage, res: ServerResponse): Prom
       return;
     }
     if (action === 'pings/batch') {
-      const batch = Array.isArray(body.pings) ? body.pings : [];
+      if (!Array.isArray(body.pings) || body.pings.length < 1) {
+        sendJson(res, 400, { success: false, message: 'pings must contain at least 1 location ping.' });
+        return;
+      }
+      if (body.pings.length > 100) {
+        sendJson(res, 400, { success: false, message: 'Batch ping limit exceeded: maximum 100 pings per request.' });
+        return;
+      }
+      const batch = body.pings;
       session.pingCount += batch.length;
       session.lastPingAt = new Date().toISOString();
       sendJson(res, 200, { success: true, data: { accepted: batch.length } });
@@ -1451,8 +1482,13 @@ async function handleApiRequest(req: IncomingMessage, res: ServerResponse): Prom
       sendJson(res, 404, { success: false, message: 'Zone report not found.' });
       return;
     }
-    zone.voteCount += 1;
-    sendJson(res, 200, { success: true, data: zone });
+    const voteKey = `${zone.id}:${user.id}`;
+    const alreadyVoted = zoneVotes.has(voteKey);
+    if (!alreadyVoted) {
+      zoneVotes.add(voteKey);
+      zone.voteCount += 1;
+    }
+    sendJson(res, 200, { success: true, data: zone, meta: { alreadyVoted } });
     return;
   }
 
@@ -1541,14 +1577,22 @@ async function handleApiRequest(req: IncomingMessage, res: ServerResponse): Prom
 
   if (method === 'POST' && pathname === '/evidence') {
     const body = await readJsonBody(req);
+    const evType = body.type;
+    if (evType !== 'text' && evType !== 'photo' && evType !== 'audio') {
+      sendJson(res, 400, { success: false, message: 'type must be one of "text", "photo", or "audio".' });
+      return;
+    }
     let content = typeof body.content === 'string' ? body.content : null;
     let cipherMode = 'AES-256-GCM';
     let pqcKeyId: string | null = null;
 
     if (body.pqcEnvelope && typeof body.pqcEnvelope === 'object') {
-      const verified = decryptPqcEnvelope(
-        body.pqcEnvelope as { alg?: string; keyId?: string; iv?: string; ct?: string }
-      );
+      const env = body.pqcEnvelope as { v?: unknown; alg?: unknown; keyId?: unknown; iv?: unknown; ct?: unknown };
+      if (env.v !== 1) {
+        sendJson(res, 400, { success: false, message: 'pqcEnvelope.v must equal 1.' });
+        return;
+      }
+      const verified = decryptPqcEnvelope(env);
       if (!verified) {
         sendJson(res, 400, {
           success: false,
@@ -1565,7 +1609,7 @@ async function handleApiRequest(req: IncomingMessage, res: ServerResponse): Prom
       id: crypto.randomUUID(),
       userId: user.id,
       sessionId: typeof body.sessionId === 'string' ? body.sessionId : null,
-      type: String(body.type ?? 'text'),
+      type: evType,
       title: typeof body.title === 'string' ? body.title : null,
       content,
       cipherMode,
@@ -2332,5 +2376,5 @@ async function handleAdminApiRequest(
     return;
   }
 
-  sendJson(res, 200, { success: true, status: 200, data: [] });
+  sendJson(res, 404, { success: false, status: 404, message: `Admin endpoint not found: ${method} ${pathname}` });
 }

@@ -49,9 +49,9 @@ const MODE_META: Record<
 let state: PqcSessionState = {
   status: 'negotiating',
   mode: 'ML-KEM-768+AES-256-GCM',
-  algorithm: 'ML-KEM-768',
-  cipherLabel: 'ML-KEM-768 + AES-256-GCM',
-  nistStandard: 'NIST FIPS 203 (Level 3)',
+  algorithm: 'AES-256-GCM',
+  cipherLabel: 'Negotiating ML-KEM…',
+  nistStandard: 'Pending server handshake',
   keyId: null,
   fingerprint: null,
   establishedAt: null,
@@ -62,6 +62,20 @@ let state: PqcSessionState = {
 let activeAesKey: CryptoKey | null = null;
 let inFlightHandshake: Promise<PqcSessionState> | null = null;
 const listeners = new Set<() => void>();
+
+export function resetPqcSession(): void {
+  activeAesKey = null;
+  setState({
+    status: 'negotiating',
+    algorithm: 'AES-256-GCM',
+    cipherLabel: 'Negotiating ML-KEM…',
+    nistStandard: 'Pending server handshake',
+    keyId: null,
+    fingerprint: null,
+    establishedAt: null,
+    error: null,
+  });
+}
 
 function notify(): void {
   listeners.forEach((fn) => fn());
@@ -176,9 +190,12 @@ export async function establishPqcSession(
   setState({
     status: 'negotiating',
     mode,
-    algorithm: meta.algorithm,
-    cipherLabel: meta.cipherLabel,
-    nistStandard: meta.nistStandard,
+    algorithm: 'AES-256-GCM',
+    cipherLabel: 'Negotiating ML-KEM…',
+    nistStandard: 'Pending server handshake',
+    keyId: null,
+    fingerprint: null,
+    establishedAt: null,
     error: null,
   });
 
@@ -265,10 +282,11 @@ export async function establishPqcSession(
       setState({
         status: 'fallback',
         algorithm: 'AES-256-GCM',
-        cipherLabel: 'TLS 1.3 + AES-256-GCM (Fallback)',
-        nistStandard: 'WebCrypto Classical Fallback',
+        cipherLabel: 'Not quantum-encrypted (handshake failed)',
+        nistStandard: 'ML-KEM handshake failed',
         keyId: null,
         fingerprint: null,
+        establishedAt: null,
         error: err instanceof Error ? err.message : 'Post-quantum handshake unavailable.',
       });
       return state;

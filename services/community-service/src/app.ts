@@ -1,4 +1,6 @@
 import {
+  adminVerifyZoneBodySchema,
+  adminZonesQuerySchema,
   createMicroserviceServer,
   InMemoryOutbox,
   parseQueryWithSchema,
@@ -42,6 +44,37 @@ export function createCommunityApp(options: CommunityAppOptions = {}) {
     async (ctx) => {
       if (ctx.method === 'GET' && ctx.pathname === '/internal/v1/outbox/pending') {
         ctx.sendJson(200, { success: true, data: await outbox.listPending(50) });
+        return true;
+      }
+
+      if (ctx.method === 'GET' && ctx.pathname === '/internal/v1/admin/zones') {
+        const query = parseQueryWithSchema(adminZonesQuerySchema, ctx.query, 'admin zones query');
+        const reporterUserId = ctx.query.get('reporterUserId')?.trim() || undefined;
+        const page = await useCases.listZonesForAdmin({
+          status: query.status,
+          reporterUserId,
+          limit: query.limit,
+          cursor: query.cursor,
+        });
+        ctx.sendJson(200, { success: true, data: page.items, meta: page.meta });
+        return true;
+      }
+
+      const internalAdminVerifyZoneMatch = ctx.pathname.match(/^\/internal\/v1\/admin\/zones\/([^/]+)\/verify$/);
+      if (ctx.method === 'PUT' && internalAdminVerifyZoneMatch) {
+        const body = parseWithSchema(adminVerifyZoneBodySchema, await ctx.readJson(), 'admin verify zone');
+        const updated = await useCases.verifyZoneForAdmin(
+          decodeURIComponent(internalAdminVerifyZoneMatch[1]!),
+          body.status
+        );
+        ctx.sendJson(200, { success: true, data: updated });
+        return true;
+      }
+
+      const internalAdminDeleteZoneMatch = ctx.pathname.match(/^\/internal\/v1\/admin\/zones\/([^/]+)$/);
+      if (ctx.method === 'DELETE' && internalAdminDeleteZoneMatch) {
+        await useCases.deleteZoneForAdmin(decodeURIComponent(internalAdminDeleteZoneMatch[1]!));
+        ctx.sendJson(200, { success: true, data: { deleted: true } });
         return true;
       }
 

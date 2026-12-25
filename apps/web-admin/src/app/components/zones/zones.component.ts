@@ -56,6 +56,14 @@ export class ZonesComponent implements OnInit {
     this.loadZones();
   }
 
+  canVerifyZone(): boolean {
+    return this.adminService.hasPermission('zones:verify');
+  }
+
+  canDeleteZone(): boolean {
+    return this.adminService.hasPermission('zones:delete');
+  }
+
   loadZones(): void {
     this.isLoading.set(true);
     this.adminService.getZones().subscribe({
@@ -65,7 +73,10 @@ export class ZonesComponent implements OnInit {
           this.zones.set(res.data);
         }
       },
-      error: () => this.isLoading.set(false)
+      error: (err) => {
+        this.isLoading.set(false);
+        this.messageService.add({ severity: 'error', summary: 'Access error', detail: err?.error?.message || 'Unable to load zones.' });
+      }
     });
   }
 

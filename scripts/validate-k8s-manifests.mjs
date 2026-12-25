@@ -123,9 +123,9 @@ for (const svc of SERVICES) {
 }
 
 // 4. Validate OpenAPI contract exists
-const openapi = assertFileExists('packages/contracts/openapi.yaml');
+const openapi = assertFileExists('docs/openapi/v1.yaml');
 if (openapi && !openapi.startsWith('openapi: 3.1.0')) {
-  errors.push('packages/contracts/openapi.yaml must declare openapi: 3.1.0');
+  errors.push('docs/openapi/v1.yaml must declare openapi: 3.1.0');
 }
 
 if (errors.length > 0) {

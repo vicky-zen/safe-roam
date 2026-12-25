@@ -45,6 +45,11 @@ export interface ListSessionsOptions {
   readonly cursor?: string | null;
 }
 
+export interface AdminListSessionsOptions extends ListSessionsOptions {
+  readonly status?: 'active' | 'completed';
+  readonly userId?: string;
+}
+
 export interface JourneyRepository {
   createSession(session: TravelSession): Promise<TravelSession>;
   findSessionById(sessionId: string): Promise<TravelSession | null>;
@@ -53,6 +58,8 @@ export interface JourneyRepository {
   findActiveSessionByShareTokenHash(tokenHash: string): Promise<TravelSession | null>;
   listAllActiveSessions(): Promise<TravelSession[]>;
   listCompletedSessionsByUser(userId: string, options?: ListSessionsOptions): Promise<TravelSession[]>;
+  listAllSessions(options?: AdminListSessionsOptions): Promise<TravelSession[]>;
+  countSessions(options?: { readonly status?: 'active' | 'completed'; readonly userId?: string }): Promise<number>;
   updateSession(session: TravelSession): Promise<void>;
   hasProcessedPingKey(idempotencyKey: string): Promise<boolean>;
   recordPingKey(idempotencyKey: string, sessionId: string): Promise<void>;

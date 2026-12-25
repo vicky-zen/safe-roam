@@ -2,6 +2,7 @@ export type ErrorCode =
   | 'VALIDATION_ERROR'
   | 'UNAUTHORIZED'
   | 'MFA_REQUIRED'
+  | 'PQC_REQUIRED'
   | 'FORBIDDEN'
   | 'NOT_FOUND'
   | 'CONFLICT'
@@ -55,6 +56,16 @@ export class MfaRequiredError extends DomainError {
     details: Record<string, unknown> = { mfaRequired: true }
   ) {
     super(message, statusCode, 'MFA_REQUIRED', details);
+  }
+}
+
+export class PqcRequiredError extends DomainError {
+  constructor(
+    message = 'Post-quantum ML-KEM encryption is required for this evidence submission.',
+    statusCode: 400 | 403 = 403,
+    details: Record<string, unknown> = { pqcRequired: true }
+  ) {
+    super(message, statusCode, 'PQC_REQUIRED', details);
   }
 }
 

@@ -124,7 +124,7 @@ data class FlagZoneRequest(
 @Serializable
 data class CreateEvidenceRequest(
     @kotlinx.serialization.SerialName("type")
-    val type: String, // text, photo, audio, video
+    val type: String, // text, photo, audio
     @kotlinx.serialization.SerialName("sessionId")
     val sessionId: String? = null,
     @kotlinx.serialization.SerialName("title")

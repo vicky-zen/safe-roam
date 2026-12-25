@@ -1,5 +1,17 @@
 import { z } from 'zod';
 import { ValidationError } from './errors.js';
+import {
+  INCIDENT_SEVERITIES,
+  INCIDENT_STATUSES,
+  SUPPORT_TICKET_PRIORITIES,
+  SUPPORT_TICKET_STATUSES,
+} from './incidents.js';
+import {
+  ACCESS_GRANT_DECISION_STATUSES,
+  ACCESS_GRANT_DURATION_HOURS,
+  ACCESS_GRANT_STATUSES,
+  GRANTABLE_ADMIN_ROLES,
+} from './governance.js';
 
 // ── Shared Primitives ────────────────────────────────────────────────────────
 
@@ -563,12 +575,60 @@ export const reportZoneBodySchema = z.object({
 
 // ── Evidence Service Schemas ─────────────────────────────────────────────────
 
+export const pqcCipherModeSchema = z.enum([
+  'ML-KEM-768+AES-256-GCM',
+  'ML-KEM-1024+AES-256-GCM',
+]);
+
+export const pqcKeyQuerySchema = z.object({
+  mode: pqcCipherModeSchema.optional().default('ML-KEM-768+AES-256-GCM'),
+});
+
+export const pqcHandshakeBodySchema = z.object({
+  keyId: z
+    .string()
+    .trim()
+    .regex(/^pqc_[0-9a-f]{16,64}$/, 'keyId must be a valid PQC key identifier.'),
+  mode: pqcCipherModeSchema,
+  cipherTextBase64: z
+    .string()
+    .trim()
+    .min(100, 'cipherTextBase64 is too short for ML-KEM ciphertext.')
+    .max(4096, 'cipherTextBase64 exceeds maximum ML-KEM ciphertext length.'),
+  confirmationMac: z
+    .string()
+    .trim()
+    .min(32, 'confirmationMac must be a base64-encoded 256-bit confirmation tag.')
+    .max(128, 'confirmationMac exceeds maximum length.'),
+});
+
+export const pqcEnvelopeSchema = z.object({
+  v: z.literal(1),
+  alg: pqcCipherModeSchema,
+  keyId: z
+    .string()
+    .trim()
+    .regex(/^pqc_[0-9a-f]{16,64}$/, 'pqcEnvelope.keyId must be a valid PQC key identifier.'),
+  iv: z.string().trim().min(12).max(64),
+  ct: z
+    .string()
+    .trim()
+    .min(20, 'pqcEnvelope.ct is too short for AES-256-GCM ciphertext and tag.')
+    .max(200_000, 'pqcEnvelope.ct exceeds maximum allowed size.'),
+});
+
+export const pqcRotateBodySchema = z.object({
+  reason: z.string().trim().max(200).optional(),
+  revokeActiveSessions: z.boolean().optional().default(true),
+});
+
 export const evidenceListQuerySchema = createPaginationQuerySchema(25, 100);
 
 export const storeEvidenceBodySchema = z.object({
   type: z.enum(['text', 'photo', 'audio']),
   title: optionalNullableString(200),
   content: z.string().max(100_000, 'Evidence text content cannot exceed 100,000 characters.').nullable().optional(),
+  pqcEnvelope: pqcEnvelopeSchema.nullable().optional(),
   sessionId: nonEmptyIdSchema(128).nullable().optional(),
   uploadToken: z.string().trim().min(1).max(256).optional(),
 });
@@ -610,3 +670,219 @@ export const createWebhookBodySchema = z.object({
 export const toggleWebhookBodySchema = z.object({
   enabled: z.boolean(),
 });
+
+export const adminLoginBodySchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1, 'Password is required.').max(256),
+  totpCode: z.string().trim().max(16).optional(),
+  recoveryCode: z.string().trim().max(64).optional(),
+});
+
+export const adminUsersQuerySchema = createPaginationQuerySchema(20, 100).extend({
+  search: z.string().trim().max(120).optional(),
+  suspended: z.enum(['true', 'false']).optional(),
+});
+
+export const adminUpdateUserBodySchema = z
+  .object({
+    name: boundedString(120, 1).optional(),
+    email: emailSchema.optional(),
+    phone: phoneSchema.optional(),
+  })
+  .refine(
+    (v) => v.name !== undefined || v.email !== undefined || v.phone !== undefined,
+    'Provide at least one field (name, email, or phone) to update.'
+  );
+
+export const adminSuspendUserBodySchema = z.object({
+  suspend: z.boolean(),
+  reason: z.string().trim().max(400).optional(),
+});
+
+export const adminJourneysQuerySchema = createPaginationQuerySchema(20, 100).extend({
+  status: z.enum(['active', 'completed']).optional(),
+});
+
+export const adminAlertsQuerySchema = createPaginationQuerySchema(20, 100).extend({
+  status: z.enum(['active', 'acknowledged', 'manual_handoff_requested', 'resolved']).optional(),
+});
+
+export const adminResolveAlertBodySchema = z.object({
+  note: z.string().trim().max(500).optional(),
+});
+
+export const adminZonesQuerySchema = createPaginationQuerySchema(50, 100).extend({
+  status: z.enum(['pending', 'verified', 'rejected']).optional(),
+});
+
+export const adminVerifyZoneBodySchema = z.object({
+  status: z.enum(['verified', 'rejected']),
+});
+
+export const adminEscalationsQuerySchema = createPaginationQuerySchema(50, 100);
+
+const entityIdSchema = nonEmptyIdSchema(128);
+
+export const adminIncidentsQuerySchema = createPaginationQuerySchema(25, 100).extend({
+  status: z.enum(INCIDENT_STATUSES).optional(),
+  severity: z.enum(INCIDENT_SEVERITIES).optional(),
+  responder: entityIdSchema.optional(),
+});
+
+export const adminCreateIncidentBodySchema = z
+  .object({
+    title: boundedString(200, 1),
+    description: z.string().trim().max(4000).optional(),
+    severity: z.enum(INCIDENT_SEVERITIES),
+    linkedAlertId: entityIdSchema.nullable().optional(),
+    linkedSessionId: entityIdSchema.nullable().optional(),
+    userId: entityIdSchema.nullable().optional(),
+    responders: z.array(entityIdSchema).max(50).optional(),
+    rootCause: z.string().trim().max(4000).nullable().optional(),
+    postmortem: z.string().trim().max(8000).nullable().optional(),
+    timelineEvent: z.string().trim().min(1).max(1000).optional(),
+  })
+  .strict();
+
+export const adminPatchIncidentBodySchema = z
+  .object({
+    version: z.number().int().min(1).max(1_000_000),
+    title: boundedString(200, 1).optional(),
+    description: z.string().trim().max(4000).optional(),
+    severity: z.enum(INCIDENT_SEVERITIES).optional(),
+    status: z.enum(INCIDENT_STATUSES).optional(),
+    responders: z.array(entityIdSchema).max(50).optional(),
+    rootCause: z.string().trim().max(4000).nullable().optional(),
+    postmortem: z.string().trim().max(8000).nullable().optional(),
+    timelineEvent: z.string().trim().min(1).max(1000).optional(),
+  })
+  .strict()
+  .refine(
+    (v) =>
+      v.title !== undefined ||
+      v.description !== undefined ||
+      v.severity !== undefined ||
+      v.status !== undefined ||
+      v.responders !== undefined ||
+      v.rootCause !== undefined ||
+      v.postmortem !== undefined ||
+      v.timelineEvent !== undefined,
+    'Provide at least one field to update.'
+  );
+
+export const adminSupportTicketsQuerySchema = createPaginationQuerySchema(25, 100).extend({
+  status: z.enum(SUPPORT_TICKET_STATUSES).optional(),
+  priority: z.enum(SUPPORT_TICKET_PRIORITIES).optional(),
+  assignedTo: entityIdSchema.optional(),
+});
+
+export const adminCreateSupportTicketBodySchema = z
+  .object({
+    subject: boundedString(200, 1),
+    description: z.string().trim().max(4000).optional(),
+    priority: z.enum(SUPPORT_TICKET_PRIORITIES).optional(),
+    userId: entityIdSchema.nullable().optional(),
+    assignedTo: entityIdSchema.nullable().optional(),
+  })
+  .strict();
+
+export const adminPatchSupportTicketBodySchema = z
+  .object({
+    version: z.number().int().min(1).max(1_000_000),
+    subject: boundedString(200, 1).optional(),
+    description: z.string().trim().max(4000).optional(),
+    priority: z.enum(SUPPORT_TICKET_PRIORITIES).optional(),
+    status: z.enum(SUPPORT_TICKET_STATUSES).optional(),
+    assignedTo: entityIdSchema.nullable().optional(),
+    resolutionNote: z.string().trim().max(4000).nullable().optional(),
+  })
+  .strict()
+  .refine(
+    (v) =>
+      v.subject !== undefined ||
+      v.description !== undefined ||
+      v.priority !== undefined ||
+      v.status !== undefined ||
+      v.assignedTo !== undefined ||
+      v.resolutionNote !== undefined,
+    'Provide at least one field to update.'
+  );
+
+// ── Governance Grants (strict role-only, fresh MFA required) ────────────────
+
+const durationHoursSchema = z
+  .number()
+  .int()
+  .refine(
+    (val): val is (typeof ACCESS_GRANT_DURATION_HOURS)[number] =>
+      (ACCESS_GRANT_DURATION_HOURS as readonly number[]).includes(val),
+    `durationHours must be one of: ${ACCESS_GRANT_DURATION_HOURS.join(', ')}.`
+  );
+
+const stepUpMfaFields = {
+  totpCode: z.string().trim().min(6).max(16).optional(),
+  recoveryCode: z.string().trim().min(4).max(32).optional(),
+};
+
+export const adminGovernanceGrantsQuerySchema = createPaginationQuerySchema(25, 100).extend({
+  status: z.enum(ACCESS_GRANT_STATUSES).optional(),
+  targetRole: z.enum(GRANTABLE_ADMIN_ROLES).optional(),
+  requesterId: entityIdSchema.optional(),
+  targetAdminId: entityIdSchema.optional(),
+});
+
+export const adminCreateGovernanceGrantBodySchema = z
+  .object({
+    targetAdminId: entityIdSchema.optional(),
+    targetRole: z.enum(GRANTABLE_ADMIN_ROLES),
+    durationHours: durationHoursSchema,
+    reason: z.string().trim().min(10, 'Reason must be at least 10 characters.').max(1000),
+    ...stepUpMfaFields,
+  })
+  .strict()
+  .refine(
+    (v) => Boolean(v.totpCode || v.recoveryCode),
+    'A fresh MFA code (totpCode or recoveryCode) is required.'
+  );
+
+export const adminPatchGovernanceGrantBodySchema = z
+  .object({
+    version: z.number().int().min(1).max(1_000_000),
+    status: z.enum(ACCESS_GRANT_DECISION_STATUSES),
+    decisionNote: z.string().trim().max(1000).optional(),
+    ...stepUpMfaFields,
+  })
+  .strict()
+  .refine(
+    (v) => Boolean(v.totpCode || v.recoveryCode),
+    'A fresh MFA code (totpCode or recoveryCode) is required.'
+  );
+
+export const internalStepUpMfaBodySchema = z
+  .object({
+    userId: entityIdSchema,
+    totpCode: z.string().trim().min(6).max(16).optional(),
+    recoveryCode: z.string().trim().min(4).max(32).optional(),
+  })
+  .strict()
+  .refine(
+    (v) => Boolean(v.totpCode || v.recoveryCode),
+    'Provide either totpCode or recoveryCode.'
+  );
+
+export const internalAdminAlertEmailBodySchema = z
+  .object({
+    recipients: z
+      .array(
+        z.object({
+          email: z.string().trim().email().max(255),
+          name: z.string().trim().max(160).optional(),
+        })
+      )
+      .min(1)
+      .max(50),
+    subject: boundedString(180, 1),
+    textBody: boundedString(4000, 1),
+    eventKey: boundedString(160, 1),
+  })
+  .strict();

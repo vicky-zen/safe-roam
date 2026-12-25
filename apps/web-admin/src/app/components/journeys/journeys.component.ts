@@ -60,6 +60,10 @@ export class JourneysComponent implements OnInit {
     this.loadJourneys();
   }
 
+  canEndJourney(): boolean {
+    return this.adminService.hasPermission('journeys:end');
+  }
+
   loadJourneys(): void {
     this.isLoading.set(true);
     this.adminService.getJourneys({ page: this.page(), limit: this.limit() }).subscribe({
@@ -70,7 +74,10 @@ export class JourneysComponent implements OnInit {
           this.totalJourneys.set(res.meta.total);
         }
       },
-      error: () => this.isLoading.set(false)
+      error: (err) => {
+        this.isLoading.set(false);
+        this.messageService.add({ severity: 'error', summary: 'Access error', detail: err?.error?.message || 'Unable to load journeys.' });
+      }
     });
   }
 

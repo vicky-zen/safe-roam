@@ -33,7 +33,7 @@ Invoke-RestMethod http://localhost:8081/health/readiness
 docker compose --env-file .env.docker logs --tail 100 api-gateway identity-service journey-service anomaly-service
 ```
 
-OpenAPI 3.1 documentation lives in `packages/contracts/openapi.yaml`. Java actuator health is available at `http://localhost:8081/health`.
+OpenAPI 3.1 documentation lives in `docs/openapi/v1.yaml`. Java actuator health is available at `http://localhost:8081/health`.
 
 Firebase, Twilio, SMTP, and S3 are intentionally omitted from the local development environment. Their adapters report unavailable or skip delivery; production startup continues to require their real credentials.
 

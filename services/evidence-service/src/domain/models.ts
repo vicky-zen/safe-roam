@@ -21,6 +21,9 @@ export interface EvidenceRecord {
   sha256Checksum: string | null;
   originalFilename: string | null;
   encryptionKeyId: string | null;
+  pqcKeyId?: string | null;
+  pqcCipherMode?: string | null;
+  pqcVerified?: boolean;
   createdAt: string;
 }
 
@@ -56,6 +59,7 @@ export interface ListEvidenceOptions {
 
 export interface EvidenceRepository {
   listByUser(userId: string, options?: ListEvidenceOptions): Promise<EvidenceRecord[]>;
+  countByUser(userId: string): Promise<number>;
   findById(evidenceId: string): Promise<EvidenceRecord | null>;
   findByIdForUser(userId: string, evidenceId: string): Promise<EvidenceRecord | null>;
   create(record: EvidenceRecord): Promise<EvidenceRecord>;

@@ -99,4 +99,31 @@ export class CommunityApplicationService {
     );
     return { flagged: true };
   }
+
+  public async listZonesForAdmin(options?: ListZonesOptions) {
+    const limit = Math.min(Math.max(Math.trunc(options?.limit ?? 50) || 50, 1), 100);
+    const [rows, total] = await Promise.all([
+      this.repo.listZones({ ...options, limit }),
+      this.repo.countZones({ status: options?.status, reporterUserId: options?.reporterUserId }),
+    ]);
+    const page = buildCursorPage(rows, limit, (z) => ({ ts: z.createdAt, id: z.id }));
+    return {
+      items: page.items,
+      meta: {
+        ...page.meta,
+        total,
+      },
+    };
+  }
+
+  public async verifyZoneForAdmin(zoneId: string, status: 'verified' | 'rejected'): Promise<PublicZoneProjection> {
+    const updated = await this.repo.setZoneVerificationStatus(zoneId, status);
+    if (!updated) throw new NotFoundError('Zone report not found.');
+    return updated;
+  }
+
+  public async deleteZoneForAdmin(zoneId: string): Promise<void> {
+    const deleted = await this.repo.deleteZone(zoneId);
+    if (!deleted) throw new NotFoundError('Zone report not found.');
+  }
 }

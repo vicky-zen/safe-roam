@@ -84,6 +84,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify Generated API Types Match docs/openapi/v1.yaml
+        run: npm run check:api-types
       - name: Validate Kubernetes Manifests & OpenAPI 3.1 Contract
         run: npm run validate:k8s
       - uses: azure/setup-helm@v4

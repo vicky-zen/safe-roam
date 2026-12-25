@@ -66,7 +66,7 @@ Shared platform resilience (`@saferoam/contracts`) provides:
 - Per-upstream **Circuit Breakers** (`CLOSED` -> `OPEN` -> `HALF_OPEN`) in `api-gateway` with Prometheus state gauges and `/health/upstreams` inspection.
 - **Exponential Backoff with Jitter** (`withRetry`) for safe idempotent reads and **Strict Deadline Timeouts** (`withTimeout`).
 - **Sliding-Window & Redis Rate Limiters**, **TTL/LRU Cache**, and **Transactional Outbox Relay Worker**.
-- Canonical **OpenAPI 3.1.0** specification (`packages/contracts/openapi.yaml`).
+- Canonical **OpenAPI 3.1.0** specification (`docs/openapi/v1.yaml`).
 
 ## 7. Automated Verification & Quality Gates
 

@@ -1,4 +1,4 @@
-<div class="page-container" (window:keydown.r)="selectedAlert()?.status === 'active' && resolveAlert(selectedAlert()!.id)">
+<div class="page-container" (window:keydown.r)="canResolveAlert() && selectedAlert()?.status === 'active' && resolveAlert(selectedAlert()!.id)">
 
   @if (isLoading() && alerts().length === 0) {
     <div class="sr-empty-state">
@@ -139,10 +139,22 @@
               <sr-icon name="map-marker" class="card-header-icon" /> Anomaly Location Coordinates
             </h3>
             <div class="coords-wrapper">
-              <div>
-                <strong>Coordinates:</strong> <code>Not included in this alert response</code>
-              </div>
-              <span class="sr-badge graphite">Restricted telemetry</span>
+              @if (alert.locationRedacted) {
+                <div>
+                  <strong>Coordinates:</strong> <code>Restricted by role</code>
+                </div>
+                <span class="sr-badge graphite">Location redacted</span>
+              } @else if (alert.lastLat != null && alert.lastLng != null) {
+                <div>
+                  <strong>Coordinates:</strong> <code>{{ alert.lastLat }}, {{ alert.lastLng }}</code>
+                </div>
+                <span class="sr-badge sage">Role authorized</span>
+              } @else {
+                <div>
+                  <strong>Coordinates:</strong> <code>Unavailable for this alert</code>
+                </div>
+                <span class="sr-badge graphite">No GPS fix</span>
+              }
             </div>
           </div>
         } @else {
@@ -167,9 +179,13 @@
                 <p class="ops-desc">
                   Triage team must confirm citizen status via backup voice route and log clear actions before resetting security triggers.
                 </p>
-                <button (click)="resolveAlert(alert.id)" class="sr-btn sr-btn-danger resolve-btn">
-                  Resolve Distress (Press R)
-                </button>
+                @if (canResolveAlert()) {
+                  <button (click)="resolveAlert(alert.id)" class="sr-btn sr-btn-danger resolve-btn">
+                    Resolve Distress (Press R)
+                  </button>
+                } @else {
+                  <span class="sr-badge graphite">Read-only access</span>
+                }
               </div>
             } @else {
               <div class="ops-btn-container">

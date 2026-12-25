@@ -78,6 +78,10 @@ export class AlertsComponent implements OnInit {
     this.loadAlerts();
   }
 
+  canResolveAlert(): boolean {
+    return this.adminService.hasPermission('alerts:resolve');
+  }
+
   loadAlerts(): void {
     this.isLoading.set(true);
     this.adminService.getAlerts({ page: this.page(), limit: this.limit() }).subscribe({
@@ -101,7 +105,10 @@ export class AlertsComponent implements OnInit {
           }
         }
       },
-      error: () => this.isLoading.set(false)
+      error: (err) => {
+        this.isLoading.set(false);
+        this.messageService.add({ severity: 'error', summary: 'Access error', detail: err?.error?.message || 'Unable to load alerts.' });
+      }
     });
   }
 

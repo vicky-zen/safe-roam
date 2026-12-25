@@ -45,20 +45,70 @@ export class PostgresCommunityRepository implements CommunityRepository {
 
     if (options?.status) {
       params.push(options.status);
-      clauses.push(`verification_status = $${params.length}`);
+      clauses.push(`z.verification_status = $${params.length}`);
+    }
+    if (options?.reporterUserId) {
+      params.push(options.reporterUserId);
+      clauses.push(
+        `EXISTS (SELECT 1 FROM zone_reporter_audit r WHERE r.zone_id = z.id AND r.reporter_user_id = $${params.length})`
+      );
     }
     if (options?.cursor) {
       const cur = decodeCursor(options.cursor);
       params.push(cur.ts, cur.id);
-      clauses.push(`(created_at, id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`);
+      clauses.push(`(z.created_at, z.id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`);
     }
     params.push(limit + 1);
     const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
     const res = await this.db.query<ZoneRow>(
-      `SELECT * FROM unsafe_zones ${whereSql} ORDER BY created_at DESC, id DESC LIMIT $${params.length}`,
+      `SELECT z.* FROM unsafe_zones z ${whereSql} ORDER BY z.created_at DESC, z.id DESC LIMIT $${params.length}`,
       params
     );
     return res.rows.map(mapZoneRow);
+  }
+
+  public async countZones(options?: {
+    readonly status?: ZoneVerificationStatus;
+    readonly reporterUserId?: string;
+  }): Promise<number> {
+    const clauses: string[] = [];
+    const params: unknown[] = [];
+    if (options?.status) {
+      params.push(options.status);
+      clauses.push(`z.verification_status = $${params.length}`);
+    }
+    if (options?.reporterUserId) {
+      params.push(options.reporterUserId);
+      clauses.push(
+        `EXISTS (SELECT 1 FROM zone_reporter_audit r WHERE r.zone_id = z.id AND r.reporter_user_id = $${params.length})`
+      );
+    }
+    const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    const res = await this.db.query<{ total: string | number }>(
+      `SELECT COUNT(*)::int AS total FROM unsafe_zones z ${whereSql}`,
+      params
+    );
+    return Number(res.rows[0]?.total ?? 0);
+  }
+
+  public async setZoneVerificationStatus(
+    zoneId: string,
+    status: ZoneVerificationStatus
+  ): Promise<PublicZoneProjection | null> {
+    const res = await this.db.query<ZoneRow>(
+      `UPDATE unsafe_zones SET verification_status = $2 WHERE id = $1 RETURNING *`,
+      [zoneId, status]
+    );
+    return res.rows[0] ? mapZoneRow(res.rows[0]) : null;
+  }
+
+  public async deleteZone(zoneId: string): Promise<boolean> {
+    return this.db.withTransaction(async (tx) => {
+      await tx.query(`DELETE FROM zone_votes WHERE zone_id = $1`, [zoneId]);
+      await tx.query(`DELETE FROM zone_reporter_audit WHERE zone_id = $1`, [zoneId]);
+      const res = await tx.query(`DELETE FROM unsafe_zones WHERE id = $1`, [zoneId]);
+      return res.rowCount > 0;
+    });
   }
 
   public async findZoneById(zoneId: string): Promise<PublicZoneProjection | null> {
@@ -127,9 +177,14 @@ export class InMemoryCommunityRepository implements CommunityRepository {
   private readonly votes = new Set<string>();
 
   public async listZones(options?: ListZonesOptions): Promise<PublicZoneProjection[]> {
-    const filtered = options?.status
-      ? this.zones.filter((z) => z.verificationStatus === options.status)
-      : [...this.zones];
+    const filtered = this.zones.filter((z) => {
+      if (options?.status && z.verificationStatus !== options.status) return false;
+      if (options?.reporterUserId) {
+        const audit = this.reporterAudit.get(z.id);
+        if (!audit || audit.reporterUserId !== options.reporterUserId) return false;
+      }
+      return true;
+    });
     const sorted = filtered.sort((a, b) => {
       const diff = Date.parse(b.createdAt) - Date.parse(a.createdAt);
       return diff !== 0 ? diff : b.id.localeCompare(a.id);
@@ -149,6 +204,45 @@ export class InMemoryCommunityRepository implements CommunityRepository {
         })
       : sorted;
     return sliced.slice(0, limit + 1);
+  }
+
+  public async countZones(options?: {
+    readonly status?: ZoneVerificationStatus;
+    readonly reporterUserId?: string;
+  }): Promise<number> {
+    let total = 0;
+    for (const z of this.zones) {
+      if (options?.status && z.verificationStatus !== options.status) continue;
+      if (options?.reporterUserId) {
+        const audit = this.reporterAudit.get(z.id);
+        if (!audit || audit.reporterUserId !== options.reporterUserId) continue;
+      }
+      total += 1;
+    }
+    return total;
+  }
+
+  public async setZoneVerificationStatus(
+    zoneId: string,
+    status: ZoneVerificationStatus
+  ): Promise<PublicZoneProjection | null> {
+    const zone = this.zones.find((z) => z.id === zoneId);
+    if (!zone) return null;
+    zone.verificationStatus = status;
+    return { ...zone };
+  }
+
+  public async deleteZone(zoneId: string): Promise<boolean> {
+    const idx = this.zones.findIndex((z) => z.id === zoneId);
+    if (idx === -1) return false;
+    this.zones.splice(idx, 1);
+    this.reporterAudit.delete(zoneId);
+    for (const key of [...this.votes]) {
+      if (key.startsWith(`${zoneId}:`)) {
+        this.votes.delete(key);
+      }
+    }
+    return true;
   }
 
   public async findZoneById(zoneId: string): Promise<PublicZoneProjection | null> {

@@ -76,7 +76,7 @@ export function resolveUpstreamRoute(apiPath: string, upstreams: UpstreamRegistr
   if (apiPath.startsWith('/zones')) {
     return { upstream: 'community', target: upstreams.community, forwardPath: apiPath };
   }
-  if (apiPath.startsWith('/evidence')) {
+  if (apiPath.startsWith('/evidence') || apiPath.startsWith('/crypto')) {
     return { upstream: 'evidence', target: upstreams.evidence, forwardPath: apiPath };
   }
   if (apiPath.startsWith('/admin')) {
