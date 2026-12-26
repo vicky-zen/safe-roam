@@ -31,6 +31,8 @@ import {
   StatusTag,
 } from '../../lib/ui';
 import { SosCountdown } from '../../components/SosCountdown';
+import { SegmentedControl } from '../../components/ui/SegmentedControl';
+import { ActionSheet } from '../../components/ui/ActionSheet';
 import type { View, Session, Contact, Alert, Checkin, ClientConfig } from '../../types/app';
 
 export function Home({
@@ -57,6 +59,7 @@ export function Home({
   const [duration, setDuration] = useState<number>(config.journeyDurations[1]?.value ?? 30);
   const [transportMode, setTransportMode] = useState(config.transportModes[0]?.value ?? 'walk');
   const [busy, setBusy] = useState(false);
+  const [geoPromptOpen, setGeoPromptOpen] = useState(false);
 
   const contactsSummary = useResource<Contact[]>('/contacts', []);
   useEffect(() => {
@@ -102,14 +105,7 @@ export function Home({
     }
   }
 
-  function start(event: React.FormEvent) {
-    event.preventDefault();
-    const err = validateDestination(destination);
-    if (err) {
-      setDestinationError(err);
-      return;
-    }
-    setDestinationError(undefined);
+  function beginLocationStart() {
     setBusy(true);
     if (!navigator.geolocation) {
       void launchSession(12.9716, 77.5946);
@@ -122,6 +118,27 @@ export function Home({
       },
       { enableHighAccuracy: true, timeout: 6_000 }
     );
+  }
+
+  function start(event: React.FormEvent) {
+    event.preventDefault();
+    const err = validateDestination(destination);
+    if (err) {
+      setDestinationError(err);
+      return;
+    }
+    setDestinationError(undefined);
+    let seen = false;
+    try {
+      seen = sessionStorage.getItem('sr_geo_preprompt_seen') === '1';
+    } catch {
+      seen = false;
+    }
+    if (navigator.geolocation && !seen) {
+      setGeoPromptOpen(true);
+      return;
+    }
+    beginLocationStart();
   }
 
   async function end() {
@@ -275,31 +292,17 @@ export function Home({
               <FieldError message={destinationError} />
             </label>
 
-            {/* Segmented Duration Selector — black/white selected */}
+            {/* Segmented Duration Selector */}
             <div className="space-y-2">
               <span className="block text-sm font-bold text-sr-ink">
                 Expected duration
               </span>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {config.journeyDurations.map((opt) => {
-                  const selected = duration === opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => setDuration(opt.value)}
-                      className={`min-h-[44px] rounded-[10px] border-[1.5px] px-3 py-2 text-sm font-bold transition-colors ${
-                        selected
-                          ? 'border-sr-brand bg-sr-brand text-sr-brand-ink'
-                          : 'border-sr-border-control bg-sr-canvas text-sr-ink hover:bg-sr-inset'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
+              <SegmentedControl
+                ariaLabel="Expected journey duration"
+                value={duration}
+                onChange={setDuration}
+                options={config.journeyDurations}
+              />
             </div>
 
             {/* Transport Mode Cards — subtle red accent border/ink, never solid SOS red */}
@@ -361,7 +364,7 @@ export function Home({
                       <Users className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <span className="min-w-0">
-                      <strong className="block truncate text-sm font-bold">Trusted Circle</strong>
+                      <strong className="block truncate text-sm font-bold">Trusted circle</strong>
                       <span className="block truncate text-xs text-sr-ink-muted">
                         Escalation contacts configured
                       </span>
@@ -380,7 +383,7 @@ export function Home({
                       <Clock className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <span className="min-w-0">
-                      <strong className="block truncate text-sm font-bold">Pending Check-ins</strong>
+                      <strong className="block truncate text-sm font-bold">Pending check-ins</strong>
                       <span className="block truncate text-xs text-sr-ink-muted">
                         Active arrival deadlines
                       </span>
@@ -401,7 +404,7 @@ export function Home({
                       <BellRing className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <span className="min-w-0">
-                      <strong className="block truncate text-sm font-bold">Safety Alerts</strong>
+                      <strong className="block truncate text-sm font-bold">Safety alerts</strong>
                       <span className="block truncate text-xs text-sr-ink-muted">
                         Recorded activity and status
                       </span>
@@ -474,6 +477,24 @@ export function Home({
           </div>
         </div>
       )}
+
+      <ActionSheet
+        open={geoPromptOpen}
+        title="Share your location for this journey?"
+        message="SafeRoam uses your location while this trip is active so it can detect unexpected stops and alert your trusted circle. Your browser will ask next."
+        confirmLabel="Continue"
+        cancelLabel="Not now"
+        onConfirm={() => {
+          try {
+            sessionStorage.setItem('sr_geo_preprompt_seen', '1');
+          } catch {
+            // Ignore storage restrictions
+          }
+          setGeoPromptOpen(false);
+          beginLocationStart();
+        }}
+        onCancel={() => setGeoPromptOpen(false)}
+      />
     </div>
   );
 }

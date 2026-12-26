@@ -19,6 +19,8 @@ import {
   INPUT_ERROR_CLASS,
   LABEL_CLASS,
 } from '../lib/ui';
+import { SegmentedControl } from './ui/SegmentedControl';
+import { ActionSheet } from './ui/ActionSheet';
 
 export interface MfaUserSummary {
   id: string;
@@ -66,6 +68,7 @@ export function MfaSettingsCard({
   const [disableMode, setDisableMode] = useState<'totp' | 'recovery'>('totp');
   const [disableCode, setDisableCode] = useState('');
   const [disableError, setDisableError] = useState('');
+  const [confirmDisableOpen, setConfirmDisableOpen] = useState(false);
 
   const qrCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -124,7 +127,7 @@ export function MfaSettingsCard({
     }
   }
 
-  async function disableMfa(event: React.FormEvent) {
+  function requestDisableMfa(event: React.FormEvent) {
     event.preventDefault();
     setDisableError('');
     if (!disablePassword) {
@@ -140,7 +143,11 @@ export function MfaSettingsCard({
       setDisableError('Enter one of your unused recovery codes.');
       return;
     }
+    setConfirmDisableOpen(true);
+  }
 
+  async function confirmDisableMfa() {
+    const cleaned = disableCode.trim();
     setBusy(true);
     try {
       await api<{ mfaEnabled: false }>('/auth/mfa/disable', {
@@ -151,12 +158,14 @@ export function MfaSettingsCard({
             : { currentPassword: disablePassword, recoveryCode: cleaned.toUpperCase() }
         ),
       });
+      setConfirmDisableOpen(false);
       setDisablePassword('');
       setDisableCode('');
       setConfirmedCodes(null);
       await onUserRefresh();
       setNotice('Two-factor authentication has been disabled.');
     } catch (reason) {
+      setConfirmDisableOpen(false);
       setDisableError(errorMessage(reason));
     } finally {
       setBusy(false);
@@ -222,7 +231,7 @@ export function MfaSettingsCard({
             )}
           </span>
           <div>
-            <h3 className="text-base font-bold text-sr-ink">Two-Factor Authentication (MFA)</h3>
+            <h3 className="text-base font-bold text-sr-ink">Two-factor authentication (MFA)</h3>
             <p className="mt-0.5 text-sm leading-relaxed text-sr-ink-muted">
               Protect your account with a time-based authenticator app and single-use backup recovery codes.
             </p>
@@ -286,7 +295,7 @@ export function MfaSettingsCard({
                 aria-label="Two-factor authentication QR code"
                 className="h-[224px] w-[224px] max-w-full"
               />
-              <span className="text-xs font-bold text-[#44403C]">Scan in your authenticator app</span>
+              <span className="text-xs font-bold text-stone-700">Scan in your authenticator app</span>
             </div>
 
             <div className="space-y-3">
@@ -453,44 +462,21 @@ export function MfaSettingsCard({
               Administrator policy requires two-factor authentication to remain enabled on this account.
             </div>
           ) : (
-            <form onSubmit={(e) => void disableMfa(e)} className="space-y-3" noValidate>
+            <form onSubmit={requestDisableMfa} className="space-y-3" noValidate>
               <p className="text-sm font-bold text-sr-ink">Disable two-factor authentication</p>
-              <div className="flex flex-wrap gap-2" role="tablist" aria-label="Disable MFA method">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={disableMode === 'totp'}
-                  onClick={() => {
-                    setDisableMode('totp');
-                    setDisableCode('');
-                    setDisableError('');
-                  }}
-                  className={`min-h-[44px] rounded-[10px] border-[1.5px] px-3.5 py-2 text-xs font-bold transition-colors ${
-                    disableMode === 'totp'
-                      ? 'border-sr-brand bg-sr-brand text-sr-brand-ink'
-                      : 'border-sr-border-control bg-sr-inset text-sr-ink-secondary hover:text-sr-ink'
-                  }`}
-                >
-                  Authenticator code
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={disableMode === 'recovery'}
-                  onClick={() => {
-                    setDisableMode('recovery');
-                    setDisableCode('');
-                    setDisableError('');
-                  }}
-                  className={`min-h-[44px] rounded-[10px] border-[1.5px] px-3.5 py-2 text-xs font-bold transition-colors ${
-                    disableMode === 'recovery'
-                      ? 'border-sr-brand bg-sr-brand text-sr-brand-ink'
-                      : 'border-sr-border-control bg-sr-inset text-sr-ink-secondary hover:text-sr-ink'
-                  }`}
-                >
-                  Recovery code
-                </button>
-              </div>
+              <SegmentedControl
+                ariaLabel="Disable MFA method"
+                value={disableMode}
+                onChange={(next) => {
+                  setDisableMode(next);
+                  setDisableCode('');
+                  setDisableError('');
+                }}
+                options={[
+                  { value: 'totp', label: 'Authenticator code' },
+                  { value: 'recovery', label: 'Recovery code' },
+                ]}
+              />
               <div className="grid gap-3.5 sm:grid-cols-2">
                 <label className={LABEL_CLASS}>
                   Current primary password
@@ -530,6 +516,17 @@ export function MfaSettingsCard({
           )}
         </div>
       )}
+
+      <ActionSheet
+        open={confirmDisableOpen}
+        title="Disable two-factor authentication?"
+        message="Your account will only require a password at sign-in until you turn MFA back on."
+        confirmLabel="Disable MFA"
+        cancelLabel="Keep MFA on"
+        busy={busy}
+        onConfirm={() => void confirmDisableMfa()}
+        onCancel={() => setConfirmDisableOpen(false)}
+      />
     </section>
   );
 }

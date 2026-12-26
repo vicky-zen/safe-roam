@@ -1,13 +1,18 @@
-/* SafeRoam Enterprise Typography — Plus Jakarta Sans & JetBrains Mono */
+/* SafeRoam Enterprise Typography — System Font Stack & rem scale */
 
 body {
   font-family: var(--font-body);
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.55;
   font-weight: 400;
   color: var(--text-color);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+:lang(ta),
+:lang(hi) {
+  line-height: 1.68;
 }
 
 h1, h2, h3, h4, h5, h6 {
@@ -20,15 +25,15 @@ h1, h2, h3, h4, h5, h6 {
   margin-bottom: 0;
 }
 
-h1 { font-size: 28px; letter-spacing: -0.025em; }
-h2 { font-size: 22px; letter-spacing: -0.02em; }
-h3 { font-size: 17px; letter-spacing: -0.015em; }
-h4 { font-size: 15px; }
-h5 { font-size: 14px; font-weight: 500; }
-h6 { font-size: 13px; font-weight: 500; }
+h1 { font-size: 1.75rem; letter-spacing: -0.025em; }
+h2 { font-size: 1.375rem; letter-spacing: -0.02em; }
+h3 { font-size: 1.0625rem; letter-spacing: -0.015em; }
+h4 { font-size: 0.9375rem; }
+h5 { font-size: 0.875rem; font-weight: 500; }
+h6 { font-size: 0.8125rem; font-weight: 500; }
 
 p {
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.55;
   color: var(--text-color);
   font-weight: 400;
@@ -50,10 +55,10 @@ table th {
   font-variant-numeric: tabular-nums;
 }
 
-/* Named Scale Classes */
+/* Named Scale Classes (rem for browser & OS text scaling, min 0.75rem / 12px) */
 .page-title {
   font-family: var(--font-heading);
-  font-size: 22px;
+  font-size: 1.375rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--text-color);
@@ -62,7 +67,7 @@ table th {
 
 .card-title {
   font-family: var(--font-heading);
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--text-color);
@@ -71,7 +76,7 @@ table th {
 
 .section-label {
   font-family: var(--font-body);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.01em;
   color: var(--text-color-muted);
@@ -79,7 +84,7 @@ table th {
 
 .data-value {
   font-family: var(--font-heading);
-  font-size: 26px;
+  font-size: 1.625rem;
   font-weight: 700;
   color: var(--text-color);
   line-height: 1.1;
@@ -88,7 +93,7 @@ table th {
 
 .data-value-lg {
   font-family: var(--font-heading);
-  font-size: 32px;
+  font-size: 2rem;
   font-weight: 700;
   color: var(--text-color);
   line-height: 1;
@@ -97,16 +102,16 @@ table th {
 
 .field-label {
   font-family: var(--font-body);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 600;
   color: var(--text-color-secondary);
 }
 
-.body-lg { font-size: 16px; line-height: 1.55; }
-.body-sm { font-size: 13px; line-height: 1.5; }
-.small { font-size: 13px; line-height: 1.5; }
-.caption { font-size: 12px; line-height: 1.45; color: var(--text-color-muted); }
-.micro { font-size: 11px; line-height: 1.4; color: var(--text-color-muted); }
+.body-lg { font-size: 1rem; line-height: 1.55; }
+.body-sm { font-size: 0.8125rem; line-height: 1.5; }
+.small { font-size: 0.8125rem; line-height: 1.5; }
+.caption { font-size: 0.75rem; line-height: 1.45; color: var(--text-color-muted); }
+.micro { font-size: 0.75rem; line-height: 1.4; color: var(--text-color-muted); }
 
 .font-medium { font-weight: 500; }
 .font-semibold { font-weight: 600; }

@@ -65,8 +65,8 @@ export class LoginComponent {
     }
   }
 
-  toggleTheme(): void {
-    this.themeService.toggleTheme();
+  toggleTheme(event?: MouseEvent): void {
+    this.themeService.toggleTheme(event);
   }
 
   onPasswordKeyState(event: KeyboardEvent): void {

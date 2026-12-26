@@ -14,6 +14,8 @@ import {
   ResourceState,
 } from '../../lib/ui';
 import { useOnlineStatus } from '../../components/pwa/usePWA';
+import { PullToRefresh } from '../../components/ui/PullToRefresh';
+import { ActionSheet } from '../../components/ui/ActionSheet';
 import type { Zone, ClientConfig } from '../../types/app';
 import illEmptyJourneys from '../../assets/ill-empty-journeys.svg';
 
@@ -25,6 +27,7 @@ export function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNo
   const [category, setCategory] = useState(config.zoneCategories[0]?.value ?? 'poor_lighting');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors<'title' | 'description' | 'category'>>({});
   const [busy, setBusy] = useState(false);
+  const [geoPromptOpen, setGeoPromptOpen] = useState(false);
 
   async function submitAt(lat: number, lng: number) {
     try {
@@ -53,14 +56,7 @@ export function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNo
     }
   }
 
-  function report(event: React.FormEvent) {
-    event.preventDefault();
-    const errs = validateZoneForm({ title, description, category });
-    if (Object.keys(errs).length > 0) {
-      setFieldErrors(errs);
-      return;
-    }
-    setFieldErrors({});
+  function beginLocationReport() {
     setBusy(true);
     if (!navigator.geolocation) {
       void submitAt(12.9716, 77.5946);
@@ -71,6 +67,27 @@ export function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNo
       () => void submitAt(12.9716, 77.5946),
       { enableHighAccuracy: true, timeout: 6_000 }
     );
+  }
+
+  function report(event: React.FormEvent) {
+    event.preventDefault();
+    const errs = validateZoneForm({ title, description, category });
+    if (Object.keys(errs).length > 0) {
+      setFieldErrors(errs);
+      return;
+    }
+    setFieldErrors({});
+    let seen = false;
+    try {
+      seen = sessionStorage.getItem('sr_geo_preprompt_seen') === '1';
+    } catch {
+      seen = false;
+    }
+    if (navigator.geolocation && !seen) {
+      setGeoPromptOpen(true);
+      return;
+    }
+    beginLocationReport();
   }
 
   async function vote(id: string) {
@@ -85,6 +102,8 @@ export function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNo
   return (
     <div className="grid gap-6 lg:grid-cols-12">
       <section className="space-y-3.5 lg:col-span-7">
+        <PullToRefresh onRefresh={() => zones.reload()}>
+        <div className="space-y-3.5">
         {zones.loading ? (
           <ResourceState kind="loading" title="Loading community notices" detail="Fetching peer-verified safety reports." />
         ) : zones.error && !zones.data.length ? (
@@ -160,6 +179,8 @@ export function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNo
             illustrationSrc={illEmptyJourneys}
           />
         )}
+        </div>
+        </PullToRefresh>
       </section>
 
       <form
@@ -227,6 +248,24 @@ export function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNo
           {busy ? 'Submitting…' : 'Submit anonymous report'}
         </button>
       </form>
+
+      <ActionSheet
+        open={geoPromptOpen}
+        title="Use your current location for this notice?"
+        message="SafeRoam attaches the approximate spot so nearby travelers see the warning; your name stays hidden. Your browser will ask next."
+        confirmLabel="Continue"
+        cancelLabel="Not now"
+        onConfirm={() => {
+          try {
+            sessionStorage.setItem('sr_geo_preprompt_seen', '1');
+          } catch {
+            // Ignore storage restrictions
+          }
+          setGeoPromptOpen(false);
+          beginLocationReport();
+        }}
+        onCancel={() => setGeoPromptOpen(false)}
+      />
     </div>
   );
 }

@@ -14,6 +14,7 @@ import {
   message,
 } from '../../lib/ui';
 import { useOnlineStatus } from '../../components/pwa/usePWA';
+import { PullToRefresh } from '../../components/ui/PullToRefresh';
 import type { Checkin, Contact } from '../../types/app';
 import illEmptyJourneys from '../../assets/ill-empty-journeys.svg';
 
@@ -94,6 +95,8 @@ export function Checkins({ setNotice }: { setNotice: (value: string) => void }) 
   return (
     <div className="grid gap-6 lg:grid-cols-12">
       <section className="space-y-3.5 lg:col-span-7" aria-label="Scheduled check-ins">
+        <PullToRefresh onRefresh={() => checkins.reload()}>
+        <div className="space-y-3.5">
         {checkins.loading ? (
           <ResourceState kind="loading" title="Loading check-ins" detail="Retrieving your safety schedule." />
         ) : checkins.error && !checkins.data.length ? (
@@ -148,6 +151,8 @@ export function Checkins({ setNotice }: { setNotice: (value: string) => void }) 
             detail="Set an expected arrival deadline and SafeRoam will remind you 15 minutes beforehand."
           />
         )}
+        </div>
+        </PullToRefresh>
       </section>
 
       <form

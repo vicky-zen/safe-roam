@@ -134,7 +134,7 @@ export function PWABanners({
         <div
           role="status"
           aria-live="polite"
-          className="animate-fade-up flex flex-wrap items-center justify-between gap-3 rounded-xl border-[1.5px] border-[#8F4F06] bg-[#FDF3E3] px-4 py-3 text-sm text-[#6E3B04] dark:border-[#F2B649] dark:bg-[#2B200B] dark:text-[#F7D084]"
+          className="animate-fade-up flex flex-wrap items-center justify-between gap-3 rounded-xl border-[1.5px] border-sr-warning bg-sr-warning-soft px-4 py-3 text-sm text-sr-warning-soft-ink"
         >
           <div className="flex min-w-0 flex-1 items-start gap-2.5">
             <WifiOff className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
@@ -165,7 +165,7 @@ export function PWABanners({
         <div
           role="status"
           aria-live="polite"
-          className="animate-fade-up flex items-center gap-2.5 rounded-xl border border-[#146B46] bg-[#E8F6EF] px-4 py-3 text-sm font-medium text-[#0E5235] dark:border-[#3AC489] dark:bg-[#0E291E] dark:text-[#7CE0B4]"
+          className="animate-fade-up flex items-center gap-2.5 rounded-xl border border-sr-success bg-sr-success-soft px-4 py-3 text-sm font-medium text-sr-success-soft-ink"
         >
           <Wifi className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>

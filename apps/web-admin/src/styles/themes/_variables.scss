@@ -6,10 +6,10 @@ $breakpoint-lg: 1024px;
 $breakpoint-xl: 1400px;
 
 :root {
-  /* Typography: Plus Jakarta Sans + JetBrains Mono */
-  --font-heading: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* System font stack with Noto fallbacks for Tamil & Devanagari, plus ui-monospace */
+  --font-heading: -apple-system, BlinkMacSystemFont, system-ui, 'Noto Sans Tamil', 'Noto Sans Devanagari', 'Segoe UI', Roboto, sans-serif;
+  --font-body: -apple-system, BlinkMacSystemFont, system-ui, 'Noto Sans Tamil', 'Noto Sans Devanagari', 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --color-primary: var(--primary-color);
   --bg-canvas: var(--surface-ground);
@@ -44,10 +44,17 @@ $breakpoint-xl: 1400px;
   --page-padding: clamp(1.25rem, 2.2vw, 2.25rem);
   --topbar-height: 82px;
 
-  /* Motion (<= 200ms routine feedback) */
-  --transition-smooth: all 200ms cubic-bezier(0.16, 1, 0.3, 1);
-  --transition-medium: all 180ms cubic-bezier(0.16, 1, 0.3, 1);
-  --transition-fast: all 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  /* Shared motion tokens (compositor-friendly transform & opacity only) */
+  --motion-press: 130ms;
+  --motion-sheet: 280ms;
+  --motion-banner: 240ms;
+  --motion-theme: 400ms;
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-reveal: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --transition-smooth: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms cubic-bezier(0.22, 1, 0.36, 1), color 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-medium: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-fast: background-color 140ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms cubic-bezier(0.22, 1, 0.36, 1), transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
 
   /* Z-Index Hierarchy */
   --z-index-back: -1;

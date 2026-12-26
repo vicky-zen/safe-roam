@@ -60,7 +60,7 @@ export function PublicTracking({ token, config }: { token: string; config: Clien
 
   if (!tracking && error) {
     return (
-      <main className="flex min-h-dvh items-center justify-center bg-sr-canvas p-6">
+      <main className="flex min-h-dvh items-center justify-center bg-sr-canvas pt-[max(1.5rem,env(safe-area-inset-top))] pr-[max(1.5rem,env(safe-area-inset-right))] pb-[max(1.5rem,env(safe-area-inset-bottom))] pl-[max(1.5rem,env(safe-area-inset-left))]">
         <div className="w-full max-w-md space-y-4 rounded-2xl border border-sr-border-card bg-sr-surface p-8 text-center">
           <BrandMark size="lg" />
           <h2 className="text-xl font-bold text-sr-ink">Journey link unavailable</h2>
@@ -95,7 +95,7 @@ export function PublicTracking({ token, config }: { token: string; config: Clien
   const staleLabel = lastReceivedAt != null ? formatRelativeAge(lastReceivedAt, nowMs) : 'unknown time ago';
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-sr-canvas p-4 sm:p-6">
+    <main className="flex min-h-dvh items-center justify-center bg-sr-canvas pt-[max(1rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] sm:pt-[max(1.5rem,env(safe-area-inset-top))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pl-[max(1.5rem,env(safe-area-inset-left))]">
       <section className="w-full max-w-lg space-y-6 rounded-2xl border border-sr-border-card bg-sr-surface p-6 shadow-sm sm:p-8">
         <div className="flex items-center justify-between">
           <BrandMark size="md" />

@@ -1,6 +1,7 @@
 import { useCursorList } from '../../hooks/useResources';
 import { BTN_SECONDARY, StatusTag, ResourceState } from '../../lib/ui';
 import illEmptyJourneys from '../../assets/ill-empty-journeys.svg';
+import { PullToRefresh } from '../../components/ui/PullToRefresh';
 import type { Session } from '../../types/app';
 
 export function Journeys() {
@@ -29,6 +30,7 @@ export function Journeys() {
     );
   }
   return (
+    <PullToRefresh onRefresh={() => resource.reload()}>
     <div className="space-y-4">
       <section className="grid gap-4 md:grid-cols-2">
         {resource.data.map((item) => (
@@ -74,6 +76,7 @@ export function Journeys() {
         </div>
       )}
     </div>
+    </PullToRefresh>
   );
 }
 

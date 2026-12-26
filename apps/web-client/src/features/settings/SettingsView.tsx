@@ -10,6 +10,7 @@ import { ThemeToggle } from '../../components/ui/ThemeToggle';
 import { PasswordStrength } from '../../components/ui/PasswordStrength';
 import { MfaSettingsCard } from '../../components/MfaSettingsCard';
 import { AccountPrivacySection } from './AccountPrivacySection';
+import { ActionSheet } from '../../components/ui/ActionSheet';
 
 export function Settings({
   config,
@@ -34,23 +35,45 @@ export function Settings({
   const [changeConfirmPwd, setChangeConfirmPwd] = useState('');
   const [pwdErrors, setPwdErrors] = useState<FieldErrors<'current' | 'next' | 'confirm'>>({});
   const [secBusy, setSecBusy] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [signOutBusy, setSignOutBusy] = useState(false);
+  const [pushPromptOpen, setPushPromptOpen] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+
+  function requestEnablePush() {
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+      setPushPromptOpen(true);
+      return;
+    }
+    void enablePush();
+  }
 
   async function enablePush() {
-    const { enablePushNotifications } = await import('../../lib/push');
-    const result = await enablePushNotifications(true);
-    setNotice(
-      result === 'enabled'
-        ? 'Safety notifications enabled on this device.'
-        : result === 'denied'
-        ? 'Notification permission is blocked in browser settings.'
-        : 'Web push is unavailable in this browser environment.'
-    );
+    setPushBusy(true);
+    try {
+      const { enablePushNotifications } = await import('../../lib/push');
+      const result = await enablePushNotifications(true);
+      setNotice(
+        result === 'enabled'
+          ? 'Safety notifications enabled on this device.'
+          : result === 'denied'
+          ? 'Notification permission is blocked in browser settings.'
+          : 'Web push is unavailable in this browser environment.'
+      );
+    } finally {
+      setPushBusy(false);
+    }
   }
 
   async function disablePush() {
-    const { disablePushNotifications } = await import('../../lib/push');
-    await disablePushNotifications();
-    setNotice('Safety notifications disabled on this device.');
+    setPushBusy(true);
+    try {
+      const { disablePushNotifications } = await import('../../lib/push');
+      await disablePushNotifications();
+      setNotice('Safety notifications disabled on this device.');
+    } finally {
+      setPushBusy(false);
+    }
   }
 
   async function saveDuress(event: React.FormEvent) {
@@ -150,7 +173,7 @@ export function Settings({
             </dd>
           </div>
           <div className="flex items-center justify-between gap-2 py-3">
-            <dt className="text-[#5C6270] dark:text-[#949BA8]">Covert duress code</dt>
+            <dt className="text-sr-ink-muted">Covert duress code</dt>
             <dd>
               <StatusTag
                 tone={user.hasDuressPassword ? 'emerald' : 'neutral'}
@@ -206,13 +229,30 @@ export function Settings({
         </div>
 
         <div className="space-y-2.5 rounded-xl border border-sr-border-card bg-sr-inset p-4">
-          <p className="text-sm font-bold text-sr-ink">Device push notifications</p>
+          <div>
+            <p className="text-sm font-bold text-sr-ink">Device push notifications</p>
+            <p className="mt-0.5 text-xs text-sr-ink-muted">
+              Get immediate check-in reminders and emergency status updates on this device.
+            </p>
+          </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={BTN_SECONDARY} onClick={() => void enablePush()}>
-              Enable
+            <button
+              type="button"
+              disabled={pushBusy}
+              aria-busy={pushBusy}
+              className={BTN_SECONDARY}
+              onClick={requestEnablePush}
+            >
+              {pushBusy ? 'Updating…' : 'Turn on alerts'}
             </button>
-            <button type="button" className={BTN_SECONDARY} onClick={() => void disablePush()}>
-              Disable
+            <button
+              type="button"
+              disabled={pushBusy}
+              aria-busy={pushBusy}
+              className={BTN_SECONDARY}
+              onClick={() => void disablePush()}
+            >
+              Turn off alerts
             </button>
           </div>
         </div>
@@ -220,7 +260,7 @@ export function Settings({
         <button
           type="button"
           className={`${BTN_SECONDARY} w-full`}
-          onClick={() => void onLogout()}
+          onClick={() => setConfirmSignOut(true)}
         >
           <LogOut className="h-4 w-4" aria-hidden="true" />
           <span>Sign out on this device</span>
@@ -234,15 +274,15 @@ export function Settings({
         <form
           onSubmit={(e) => void saveDuress(e)}
           noValidate
-          className="space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F]"
+          className="space-y-4 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6"
         >
           <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#FFF1F2] text-[#D92D4B] dark:bg-[#F04462]/15 dark:text-[#F04462]">
-              <ShieldAlert className="h-5 w-5" />
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sr-brand-soft text-sr-brand-text">
+              <ShieldAlert className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
-              <h3 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">Covert Duress Password</h3>
-              <p className="mt-0.5 text-xs leading-relaxed text-[#5C6270] dark:text-[#949BA8]">
+              <h3 className="text-base font-bold text-sr-ink">Covert duress password</h3>
+              <p className="mt-0.5 text-sm leading-relaxed text-sr-ink-muted">
                 Entering this alternate password at sign-in opens SafeRoam normally while silently dispatching a critical
                 alert to your trusted circle.
               </p>
@@ -291,7 +331,7 @@ export function Settings({
           className="space-y-4 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6"
         >
           <div>
-            <h3 className="text-base font-bold text-sr-ink">Change Primary Password</h3>
+            <h3 className="text-base font-bold text-sr-ink">Change primary password</h3>
             <p className="mt-0.5 text-sm text-sr-ink-muted">Update your primary password anytime.</p>
           </div>
           <div className="grid gap-3.5 sm:grid-cols-2">
@@ -355,6 +395,37 @@ export function Settings({
         onUserRefresh={onUserRefresh}
         setNotice={setNotice}
         onLogout={onLogout}
+      />
+
+      <ActionSheet
+        open={confirmSignOut}
+        title="Sign out on this device?"
+        message="You will need to sign back in to monitor journeys or view alerts on this browser."
+        confirmLabel="Sign out"
+        cancelLabel="Stay signed in"
+        busy={signOutBusy}
+        onConfirm={() => {
+          setSignOutBusy(true);
+          void onLogout().finally(() => {
+            setSignOutBusy(false);
+            setConfirmSignOut(false);
+          });
+        }}
+        onCancel={() => setConfirmSignOut(false)}
+      />
+
+      <ActionSheet
+        open={pushPromptOpen}
+        title="Allow safety notifications?"
+        message="SafeRoam uses notifications to alert you about check-in deadlines and emergency updates. Your browser will ask next."
+        confirmLabel="Continue"
+        cancelLabel="Not now"
+        busy={pushBusy}
+        onConfirm={() => {
+          setPushPromptOpen(false);
+          void enablePush();
+        }}
+        onCancel={() => setPushPromptOpen(false)}
       />
     </div>
   );

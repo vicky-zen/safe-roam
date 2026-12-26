@@ -18,6 +18,7 @@ import type { ClientConfig } from '../../types/app';
 import { QuantumCipherBadge, usePqcSession } from '../../components/QuantumCipherBadge';
 import { ThemeToggle } from '../../components/ui/ThemeToggle';
 import { PasswordStrength } from '../../components/ui/PasswordStrength';
+import { SegmentedControl } from '../../components/ui/SegmentedControl';
 import pwaLoginBgLight from '../../assets/login-bg-pwa-light.svg';
 import pwaLoginBgDark from '../../assets/login-bg-pwa-dark.svg';
 
@@ -210,7 +211,11 @@ export function Auth({
   }
 
   return (
-    <main className="min-h-dvh bg-sr-canvas text-sr-ink transition-colors lg:grid lg:grid-cols-12">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="min-h-dvh bg-sr-canvas text-sr-ink transition-colors focus:outline-none lg:grid lg:grid-cols-12"
+    >
       {/* Desktop Red & Black Contour Panel */}
       <section className="relative hidden overflow-hidden border-r border-sr-border-subtle bg-sr-canvas lg:col-span-6 lg:flex lg:flex-col lg:justify-between lg:p-12 xl:col-span-7 xl:p-16">
         <img
@@ -280,7 +285,7 @@ export function Auth({
       </section>
 
       {/* Clean Authentication Column */}
-      <section className="flex min-h-dvh flex-col justify-between px-4 py-5 sm:px-8 sm:py-6 lg:col-span-6 lg:px-14 xl:col-span-5">
+      <section className="flex min-h-dvh flex-col justify-between pt-[max(1.25rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] sm:pt-[max(1.5rem,env(safe-area-inset-top))] sm:pr-[max(2rem,env(safe-area-inset-right))] sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pl-[max(2rem,env(safe-area-inset-left))] lg:col-span-6 lg:px-14 xl:col-span-5">
         <div className="mx-auto flex w-full max-w-md items-center justify-between gap-2.5">
           <div className="flex min-w-0 items-center gap-2.5 lg:hidden">
             <BrandMark size="sm" />
@@ -349,50 +354,22 @@ export function Auth({
 
             {/* Segmented Switcher */}
             {mode !== 'forgot' && mode !== 'mfa' && (
-              <div
-                role="tablist"
-                aria-label="Account access"
-                className="mb-6 grid grid-cols-2 gap-1 rounded-xl border border-sr-border-subtle bg-sr-inset p-1"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === 'login'}
-                  onClick={() => {
-                    setMode('login');
-                    setShowPassword(false);
-                    setError('');
-                    setInfo('');
-                    setFieldErrors({});
-                  }}
-                  className={`min-h-[44px] rounded-[8px] py-2 text-sm font-bold transition-colors ${
-                    mode === 'login'
-                      ? 'border border-sr-border-control bg-sr-surface text-sr-ink shadow-xs'
-                      : 'border border-transparent text-sr-ink-secondary hover:text-sr-ink'
-                  }`}
-                >
-                  Sign in
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === 'register'}
-                  onClick={() => {
-                    setMode('register');
-                    setShowPassword(false);
-                    setError('');
-                    setInfo('');
-                    setFieldErrors({});
-                  }}
-                  className={`min-h-[44px] rounded-[8px] py-2 text-sm font-bold transition-colors ${
-                    mode === 'register'
-                      ? 'border border-sr-border-control bg-sr-surface text-sr-ink shadow-xs'
-                      : 'border border-transparent text-sr-ink-secondary hover:text-sr-ink'
-                  }`}
-                >
-                  Create account
-                </button>
-              </div>
+              <SegmentedControl
+                ariaLabel="Account access"
+                className="mb-6"
+                value={mode}
+                onChange={(next) => {
+                  setMode(next);
+                  setShowPassword(false);
+                  setError('');
+                  setInfo('');
+                  setFieldErrors({});
+                }}
+                options={[
+                  { value: 'login', label: 'Sign in' },
+                  { value: 'register', label: 'Create account' },
+                ]}
+              />
             )}
 
             <div className="mb-6">
@@ -477,48 +454,20 @@ export function Auth({
 
               {mode === 'mfa' && (
                 <div className="space-y-4">
-                  <div
-                    role="tablist"
-                    aria-label="Verification method"
-                    className="grid grid-cols-2 gap-1 rounded-xl border border-sr-border-subtle bg-sr-inset p-1"
-                  >
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={mfaMethod === 'totp'}
-                      onClick={() => {
-                        setMfaMethod('totp');
-                        setMfaCode('');
-                        clearFieldError('mfaCode');
-                        setError('');
-                      }}
-                      className={`min-h-[44px] rounded-[8px] px-2 py-2 text-xs font-bold transition-colors ${
-                        mfaMethod === 'totp'
-                          ? 'border border-sr-border-control bg-sr-surface text-sr-ink shadow-xs'
-                          : 'border border-transparent text-sr-ink-secondary hover:text-sr-ink'
-                      }`}
-                    >
-                      Authenticator code
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={mfaMethod === 'recovery'}
-                      onClick={() => {
-                        setMfaMethod('recovery');
-                        setMfaCode('');
-                        clearFieldError('mfaCode');
-                        setError('');
-                      }}
-                      className={`min-h-[44px] rounded-[8px] px-2 py-2 text-xs font-bold transition-colors ${
-                        mfaMethod === 'recovery'
-                          ? 'border border-sr-border-control bg-sr-surface text-sr-ink shadow-xs'
-                          : 'border border-transparent text-sr-ink-secondary hover:text-sr-ink'
-                      }`}
-                    >
-                      Recovery code
-                    </button>
-                  </div>
+                  <SegmentedControl
+                    ariaLabel="Verification method"
+                    value={mfaMethod}
+                    onChange={(next) => {
+                      setMfaMethod(next);
+                      setMfaCode('');
+                      clearFieldError('mfaCode');
+                      setError('');
+                    }}
+                    options={[
+                      { value: 'totp', label: 'Authenticator code' },
+                      { value: 'recovery', label: 'Recovery code' },
+                    ]}
+                  />
                   <label className={LABEL_CLASS}>
                     {mfaMethod === 'totp' ? '6-digit verification code' : 'Single-use recovery code'}
                     <input

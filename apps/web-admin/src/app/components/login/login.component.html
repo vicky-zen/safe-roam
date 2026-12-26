@@ -61,7 +61,7 @@
         <button
           type="button"
           class="theme-toggle-btn"
-          (click)="toggleTheme()"
+          (click)="toggleTheme($event)"
           [attr.aria-label]="isDarkMode() ? 'Switch to light theme' : 'Switch to dark theme'"
           [title]="isDarkMode() ? 'Switch to light theme' : 'Switch to dark theme'"
         >

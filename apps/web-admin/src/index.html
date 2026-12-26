@@ -8,9 +8,6 @@
   <meta name="description" content="SafeRoam Enterprise Operations Command Center - Safety tracking, active distress alerts triage, and zone moderation dashboard.">
   <meta name="theme-color" content="#FAF9F7" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0F1117" media="(prefers-color-scheme: dark)">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="icon" type="image/svg+xml" href="saferoam-logo.svg">
 </head>
 <body>
@@ -26,6 +23,11 @@
           document.documentElement.setAttribute('data-theme', 'dark');
           document.body.classList.add('dark-theme');
           document.body.setAttribute('data-theme', 'dark');
+        }
+        var color = dark ? '#0F1117' : '#FAF9F7';
+        var metas = document.querySelectorAll('meta[name="theme-color"]');
+        for (var i = 0; i < metas.length; i++) {
+          metas[i].setAttribute('content', color);
         }
       } catch (e) {}
     })();

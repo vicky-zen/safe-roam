@@ -12,6 +12,10 @@ import { api } from '../../lib/api';
 import { useCursorList } from '../../hooks/useResources';
 import { BTN_PRIMARY, BTN_SECONDARY, ResourceState, StatusTag, message } from '../../lib/ui';
 import { useOnlineStatus } from '../../components/pwa/usePWA';
+import { ActionSheet } from '../../components/ui/ActionSheet';
+import { SwipeRow } from '../../components/ui/SwipeRow';
+import { ContextMenu } from '../../components/ui/ContextMenu';
+import { PullToRefresh } from '../../components/ui/PullToRefresh';
 import type { Alert } from '../../types/app';
 import illSuccess from '../../assets/ill-success.svg';
 
@@ -171,11 +175,15 @@ export function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
     );
   }
 
+  const alertToDelete = confirmDeleteId
+    ? resource.data.find((a) => a.id === confirmDeleteId) ?? null
+    : null;
+
   return (
+    <PullToRefresh onRefresh={() => resource.reload()}>
     <section className="space-y-3.5" aria-label="Safety alerts">
       {resource.data.map((alert) => {
         const expanded = expandedId === alert.id;
-        const confirmingDelete = confirmDeleteId === alert.id;
         const isResolved = alert.status === 'resolved';
         const isActiveEmergency =
           !isResolved && (alert.severity === 'critical' || alert.alertType.includes('sos'));
@@ -202,12 +210,39 @@ export function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
         return (
           <article
             key={alert.id}
-            className={`rounded-2xl bg-sr-surface p-5 ${
+            className={`overflow-hidden rounded-2xl bg-sr-surface ${
               isActiveEmergency
                 ? 'border-2 border-sr-emergency-ring'
                 : 'border border-sr-border-card'
             }`}
           >
+            <SwipeRow
+              actions={[
+                ...(isResolved
+                  ? [
+                      {
+                        label: alert.isRead ? 'Details' : 'Mark read',
+                        onAction: () => {
+                          if (alert.isRead) setExpandedId(expanded ? null : alert.id);
+                          else void markRead(alert.id);
+                        },
+                      },
+                    ]
+                  : [
+                      {
+                        label: 'Resolve',
+                        ariaLabel: 'Mark alert safe and resolved',
+                        onAction: () => void resolve(alert.id),
+                      },
+                    ]),
+                {
+                  label: 'Delete',
+                  ariaLabel: 'Delete alert',
+                  onAction: () => setConfirmDeleteId(alert.id),
+                },
+              ]}
+            >
+            <div className="p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <StatusTag tone={statusTone} label={statusLabel} />
               <span className="font-mono text-xs text-sr-ink-muted tabular">
@@ -265,48 +300,47 @@ export function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
                   <Check className="h-4 w-4 shrink-0" aria-hidden="true" /> I’m safe · Resolve
                 </button>
               )}
-              {!confirmingDelete && (
-                <button
-                  type="button"
-                  className={BTN_SECONDARY}
-                  disabled={busyId === alert.id}
-                  onClick={() => setConfirmDeleteId(alert.id)}
-                >
-                  <Trash2 className="h-4 w-4 shrink-0 text-sr-ink-secondary" aria-hidden="true" /> Delete
-                </button>
-              )}
-            </div>
-
-            {confirmingDelete && (
-              <div
-                role="alert"
-                className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border-[1.5px] border-sr-warning bg-sr-warning-soft px-4 py-3 text-xs text-sr-warning-soft-ink"
+              <button
+                type="button"
+                className={BTN_SECONDARY}
+                disabled={busyId === alert.id}
+                onClick={() => setConfirmDeleteId(alert.id)}
               >
-                <span className="inline-flex items-center gap-2 font-bold">
-                  <CircleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Remove this alert from your history? This cannot be undone.</span>
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    disabled={busyId === alert.id}
-                    onClick={() => void remove(alert.id)}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border-[1.5px] border-sr-warning bg-sr-surface px-3.5 py-2 text-xs font-bold text-sr-warning-soft-ink hover:opacity-90 disabled:opacity-50"
-                  >
-                    <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    {busyId === alert.id ? 'Removing…' : 'Confirm delete'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyId === alert.id}
-                    onClick={() => setConfirmDeleteId(null)}
-                    className={BTN_SECONDARY}
-                  >
-                    Keep alert
-                  </button>
-                </div>
-              </div>
-            )}
+                <Trash2 className="h-4 w-4 shrink-0 text-sr-ink-secondary" aria-hidden="true" /> Delete
+              </button>
+              <ContextMenu
+                ariaLabel={`More actions for ${formatPlainLabel(alert.alertType)} alert`}
+                disabled={busyId === alert.id}
+                items={[
+                  {
+                    label: expanded ? 'Hide details' : 'Inspect details',
+                    onSelect: () => setExpandedId(expanded ? null : alert.id),
+                  },
+                  ...(!alert.isRead
+                    ? [
+                        {
+                          label: 'Mark read',
+                          onSelect: () => void markRead(alert.id),
+                        },
+                      ]
+                    : []),
+                  ...(!isResolved
+                    ? [
+                        {
+                          label: 'Mark safe & resolve',
+                          icon: Check,
+                          onSelect: () => void resolve(alert.id),
+                        },
+                      ]
+                    : []),
+                  {
+                    label: 'Delete alert',
+                    icon: Trash2,
+                    onSelect: () => setConfirmDeleteId(alert.id),
+                  },
+                ]}
+              />
+            </div>
 
             {expanded && (
               <div className="mt-4 space-y-3 rounded-xl border border-sr-border-subtle bg-sr-inset p-4 text-xs text-sr-ink-secondary">
@@ -382,6 +416,8 @@ export function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
                 </div>
               </div>
             )}
+            </div>
+            </SwipeRow>
           </article>
         );
       })}
@@ -404,6 +440,20 @@ export function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
         </div>
       )}
     </section>
+
+    <ActionSheet
+      open={alertToDelete !== null}
+      title="Delete alert from history?"
+      message="This removes the alert record permanently and cannot be undone."
+      confirmLabel="Delete alert"
+      cancelLabel="Keep alert"
+      busy={busyId !== null}
+      onConfirm={() => {
+        if (alertToDelete) void remove(alertToDelete.id);
+      }}
+      onCancel={() => setConfirmDeleteId(null)}
+    />
+    </PullToRefresh>
   );
 }
 

@@ -55,29 +55,29 @@
    STATUS PULSE ANIMATIONS
    ───────────────────────────────────────────────────────────── */
 @keyframes statusPulse {
-  0%   { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6); }
-  70%  { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+  0%   { transform: scale(0.94); opacity: 0.9; }
+  70%  { transform: scale(1.12); opacity: 0.55; }
+  100% { transform: scale(0.94); opacity: 0.9; }
 }
 
 @keyframes statusPulseDanger {
-  0%   { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
-  70%  { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+  0%   { transform: scale(0.94); opacity: 0.95; }
+  70%  { transform: scale(1.14); opacity: 0.55; }
+  100% { transform: scale(0.94); opacity: 0.95; }
 }
 
-/* Generic pulse ring used by SOS indicators */
+/* Generic pulse ring used by live indicators (transform + opacity only) */
 @keyframes pulseRing {
-  0%   { transform: scale(0.95); box-shadow: 0 0 0 0 var(--color-danger); opacity: 0.8; }
-  70%  { transform: scale(1);    box-shadow: 0 0 0 8px transparent; opacity: 0; }
-  100% { transform: scale(0.95); box-shadow: 0 0 0 0 transparent; opacity: 0; }
+  0%   { transform: scale(0.92); opacity: 0.72; }
+  70%  { transform: scale(1.24); opacity: 0; }
+  100% { transform: scale(1.24); opacity: 0; }
 }
 
-/* Copilot pulse */
+/* Copilot pulse (transform + opacity only) */
 @keyframes copilotPulse {
-  0%   { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7); }
-  70%  { box-shadow: 0 0 0 8px rgba(52, 211, 153, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+  0%   { transform: scale(0.95); opacity: 0.9; }
+  70%  { transform: scale(1.15); opacity: 0.45; }
+  100% { transform: scale(0.95); opacity: 0.9; }
 }
 
 /* Typing dots loader */
@@ -115,6 +115,28 @@
 @keyframes pageEnter {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+/* Circular theme reveal View Transition — atomic frame with no mid-frame CSS interpolation */
+html.sr-theme-vt,
+html.sr-theme-vt *,
+html.sr-theme-vt *::before,
+html.sr-theme-vt *::after {
+  transition: none !important;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
 }
 
 /* Accessibility: Support prefers-reduced-motion */

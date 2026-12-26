@@ -40,8 +40,14 @@
         try {
           var saved = localStorage.getItem('sr_client_theme');
           var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-          if (saved === 'dark' || (!saved && prefersDark)) {
+          var isDark = saved === 'dark' || (!saved && prefersDark);
+          if (isDark) {
             document.documentElement.classList.add('dark');
+          }
+          var color = isDark ? '#0A0A0B' : '#FAF9F7';
+          var metas = document.querySelectorAll('meta[name="theme-color"]');
+          for (var i = 0; i < metas.length; i++) {
+            metas[i].setAttribute('content', color);
           }
         } catch (e) {}
       })();

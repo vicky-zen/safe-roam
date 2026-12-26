@@ -113,8 +113,8 @@ export class PageHeaderComponent implements OnInit {
     this.commandBarOpen.emit();
   }
 
-  toggleTheme(): void {
-    this.themeService.toggleTheme();
+  toggleTheme(event?: MouseEvent): void {
+    this.themeService.toggleTheme(event);
   }
 
   onLogout(): void {

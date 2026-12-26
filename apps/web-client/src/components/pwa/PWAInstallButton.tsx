@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Download, Share, Smartphone, X } from 'lucide-react';
+import { Download, Share, Smartphone } from 'lucide-react';
 import { usePWAInstall } from './usePWA';
+import { Sheet } from '../ui/Sheet';
 
 export function PWAInstallButton({
   variant = 'compact',
@@ -81,67 +82,47 @@ export function PWAInstallButton({
         </button>
       )}
 
-      {showIOSGuide && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 backdrop-blur-xs sm:items-center"
+      <Sheet
+        open={showIOSGuide}
+        onClose={() => setShowIOSGuide(false)}
+        title="Install on iPhone or iPad"
+        enableDetents={false}
+        desktopCentered
+      >
+        <ol className="mt-1 space-y-3 text-sm text-sr-ink-secondary">
+          <li className="flex items-start gap-2.5">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-sr-border-control bg-sr-inset text-xs font-bold text-sr-ink">
+              1
+            </span>
+            <span>
+              Tap the <strong className="inline-flex items-center gap-1 text-sr-ink"><Share className="h-3.5 w-3.5" aria-hidden="true" /> Share</strong> button in Safari&apos;s toolbar.
+            </span>
+          </li>
+          <li className="flex items-start gap-2.5">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-sr-border-control bg-sr-inset text-xs font-bold text-sr-ink">
+              2
+            </span>
+            <span>
+              Scroll down and tap <strong className="text-sr-ink">Add to Home Screen</strong>.
+            </span>
+          </li>
+          <li className="flex items-start gap-2.5">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-sr-border-control bg-sr-inset text-xs font-bold text-sr-ink">
+              3
+            </span>
+            <span>
+              Tap <strong className="text-sr-ink">Add</strong> to launch SafeRoam in standalone mode.
+            </span>
+          </li>
+        </ol>
+        <button
+          type="button"
           onClick={() => setShowIOSGuide(false)}
+          className="sr-press mt-5 inline-flex min-h-[44px] w-full items-center justify-center rounded-[10px] bg-sr-brand px-4 py-2.5 text-sm font-bold text-sr-brand-ink transition-[background-color,transform] hover:bg-sr-brand-hover"
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="ios-install-title"
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl border border-sr-border-card bg-sr-surface p-6 shadow-2xl animate-fade-up"
-          >
-            <div className="flex items-center justify-between gap-3">
-              <h3 id="ios-install-title" className="text-base font-bold text-sr-ink">
-                Install on iPhone or iPad
-              </h3>
-              <button
-                type="button"
-                aria-label="Close installation guide"
-                onClick={() => setShowIOSGuide(false)}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border border-sr-border-control bg-sr-inset text-sr-ink hover:bg-sr-surface"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-            <ol className="mt-4 space-y-3 text-sm text-sr-ink-secondary">
-              <li className="flex items-start gap-2.5">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-sr-border-control bg-sr-inset text-xs font-bold text-sr-ink">
-                  1
-                </span>
-                <span>
-                  Tap the <strong className="inline-flex items-center gap-1 text-sr-ink"><Share className="h-3.5 w-3.5" aria-hidden="true" /> Share</strong> button in Safari&apos;s toolbar.
-                </span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-sr-border-control bg-sr-inset text-xs font-bold text-sr-ink">
-                  2
-                </span>
-                <span>
-                  Scroll down and tap <strong className="text-sr-ink">Add to Home Screen</strong>.
-                </span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-sr-border-control bg-sr-inset text-xs font-bold text-sr-ink">
-                  3
-                </span>
-                <span>
-                  Tap <strong className="text-sr-ink">Add</strong> to launch SafeRoam in standalone mode.
-                </span>
-              </li>
-            </ol>
-            <button
-              type="button"
-              onClick={() => setShowIOSGuide(false)}
-              className="mt-5 inline-flex min-h-[44px] w-full items-center justify-center rounded-[10px] bg-sr-brand px-4 py-2.5 text-sm font-bold text-sr-brand-ink transition-colors hover:bg-sr-brand-hover"
-            >
-              Got it
-            </button>
-          </div>
-        </div>
-      )}
+          Got it
+        </button>
+      </Sheet>
     </>
   );
 }

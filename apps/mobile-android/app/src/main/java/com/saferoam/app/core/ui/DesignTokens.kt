@@ -105,10 +105,10 @@ object AppElevation {
  * Minimum 48dp for accessibility compliance.
  */
 object AppTouchTarget {
-    /** 44dp - Minimum touch target (below WCAG but acceptable for icons) */
-    val Minimum: Dp = 44.dp
+    /** 48dp - Minimum Android Material 3 touch target */
+    val Minimum: Dp = 48.dp
 
-    /** 48dp - WCAG 2.1 compliant touch target */
+    /** 48dp - Standard accessible touch target */
     val Standard: Dp = 48.dp
 
     /** 56dp - Large action touch targets */

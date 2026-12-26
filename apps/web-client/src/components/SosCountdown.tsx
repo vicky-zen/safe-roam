@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Phone, ShieldAlert, X } from 'lucide-react';
 import sosButtonMark from '../assets/sos-button-mark.svg';
-import { BTN_EMERGENCY, BTN_SECONDARY } from '../lib/ui';
+import { BTN_EMERGENCY } from '../lib/ui';
 
 export const SOS_COUNTDOWN_SECONDS = 3;
 
@@ -163,7 +163,7 @@ export function SosCountdown({
             ref={cancelBtnRef}
             type="button"
             onClick={cancelCountdown}
-            className={`${BTN_SECONDARY} min-h-[52px] flex-1 text-sm font-bold`}
+            className="inline-flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-surface px-3.5 py-2 text-sm font-bold text-sr-ink hover:bg-sr-inset"
           >
             <X className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Cancel</span>
@@ -188,7 +188,7 @@ export function SosCountdown({
       disabled={disabled}
       onClick={startCountdown}
       aria-label={`Send SOS alert (${countdownSeconds}-second cancelable countdown)`}
-      className="group flex min-h-[180px] w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-sr-emergency-ring bg-sr-emergency p-6 text-center text-white ring-2 ring-inset ring-white transition-colors hover:bg-sr-emergency-hover active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 dark:ring-0"
+      className="group flex min-h-[180px] w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-sr-emergency-ring bg-sr-emergency p-6 text-center text-white ring-2 ring-inset ring-white hover:bg-sr-emergency-hover disabled:cursor-not-allowed disabled:opacity-60 dark:ring-0"
     >
       <img
         src={sosButtonMark}

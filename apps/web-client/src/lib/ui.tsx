@@ -103,17 +103,17 @@ export function FieldError({ message: errorMessage }: { message?: string }) {
 
 /* Primary everyday action — black in light mode, off-white in dark mode */
 export const BTN_PRIMARY =
-  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] bg-sr-brand px-4 py-2.5 text-sm font-bold text-sr-brand-ink transition-colors hover:bg-sr-brand-hover active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-55';
+  'sr-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] bg-sr-brand px-4 py-2.5 text-sm font-bold text-sr-brand-ink transition-[background-color,transform] hover:bg-sr-brand-hover disabled:cursor-not-allowed disabled:opacity-55';
 
 /* Brand alias kept for existing consumers — maps to neutral primary action */
 export const BTN_BRAND = BTN_PRIMARY;
 
-/* Emergency button — SOLID #D92D4B reserved for SOS and Call 112 ONLY, always with icon + text + white/light ring */
+/* Emergency button — SOLID #D92D4B reserved for SOS and Call 112 ONLY. Zero transition/animation delay. */
 export const BTN_EMERGENCY =
-  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] border-2 border-sr-emergency-ring ring-2 ring-inset ring-white dark:ring-0 bg-sr-emergency px-4 py-2.5 text-sm font-bold text-sr-emergency-ink transition-colors hover:bg-sr-emergency-hover active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-55';
+  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] border-2 border-sr-emergency-ring ring-2 ring-inset ring-white dark:ring-0 bg-sr-emergency px-4 py-2.5 text-sm font-bold text-sr-emergency-ink hover:bg-sr-emergency-hover disabled:cursor-not-allowed disabled:opacity-55';
 
 export const BTN_SECONDARY =
-  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-surface px-3.5 py-2 text-sm font-bold text-sr-ink transition-colors hover:bg-sr-inset disabled:cursor-not-allowed disabled:opacity-50';
+  'sr-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-surface px-3.5 py-2 text-sm font-bold text-sr-ink transition-[background-color,border-color,transform] hover:bg-sr-inset disabled:cursor-not-allowed disabled:opacity-50';
 
 export function message(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong.';

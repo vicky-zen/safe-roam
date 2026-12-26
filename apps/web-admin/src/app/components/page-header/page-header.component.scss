@@ -7,9 +7,7 @@
   position: sticky;
   top: 0;
   height: var(--topbar-height);
-  background: var(--bg-ivory-glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: var(--surface-card);
   z-index: var(--z-index-topbar);
   border-bottom: 1px solid var(--surface-border);
   display: flex;
@@ -43,7 +41,7 @@
     align-items: center;
     gap: 7px;
     color: var(--text-color-muted);
-    font-size: 9px;
+    font-size: 0.75rem;
     font-weight: 700;
     line-height: 1.3;
     letter-spacing: 0.055em;
@@ -72,13 +70,13 @@
     }
     
     .title-badge {
-      font-size: 9px;
+      font-size: 0.75rem;
       padding: 4px 5px;
     }
   }
 
   .description-text {
-    font-size: 11px;
+    font-size: 0.75rem;
     color: var(--text-color-secondary);
     margin: 0;
     white-space: nowrap;
@@ -159,7 +157,7 @@
 
     kbd {
       font-family: var(--font-body);
-      font-size: 10px;
+      font-size: 0.75rem;
       background: var(--surface-card);
       border: 1px solid var(--surface-border);
       border-radius: 4px;
@@ -284,14 +282,14 @@
 
       > span {
         color: var(--text-color-muted);
-        font-size: 9.5px;
+        font-size: 0.75rem;
       }
     }
 
     .mark-read-btn {
       background: transparent;
       border: none;
-      font-size: 11px;
+      font-size: 0.75rem;
       font-weight: 600;
       color: var(--primary-color);
       cursor: pointer;
@@ -365,13 +363,13 @@
     }
 
     .notif-time {
-      font-size: 10px;
+      font-size: 0.75rem;
       color: var(--text-color-muted);
     }
 
     .notif-desc {
       margin: 0;
-      font-size: 11.5px;
+      font-size: 0.75rem;
       color: var(--text-color-secondary);
       line-height: 1.4;
     }
@@ -388,8 +386,8 @@
     text-align: center;
 
     sr-icon { color: var(--primary-color); }
-    strong { color: var(--text-color); font-size: 12px; }
-    span { max-width: 220px; font-size: 10.5px; line-height: 1.45; }
+    strong { color: var(--text-color); font-size: 0.75rem; }
+    span { max-width: 220px; font-size: 0.75rem; line-height: 1.45; }
     &.error sr-icon { color: var(--color-danger); }
   }
 
@@ -495,8 +493,6 @@
   z-index: var(--z-index-modal);
   width: min(228px, calc(100vw - 24px));
   background-color: var(--surface-card);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   border-radius: var(--border-radius-xl);
   box-shadow: var(--shadow-lg);
   border: 1px solid var(--surface-border);
@@ -541,7 +537,7 @@
     }
 
     .role {
-      font-size: 10px;
+      font-size: 0.75rem;
       color: var(--primary-color);
       font-weight: 600;
       text-transform: uppercase;

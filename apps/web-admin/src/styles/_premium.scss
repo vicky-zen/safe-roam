@@ -125,7 +125,7 @@ body.dark-theme .app-container .sidebar-header .logo-icon-wrap {
 
 .app-container .sidebar-header .logo-caption {
   margin-top: 1px;
-  font-size: 11px;
+  font-size: 0.75rem;
   font-weight: 500;
   letter-spacing: 0;
   color: var(--text-color-muted);
@@ -135,7 +135,7 @@ body.dark-theme .app-container .sidebar-header .logo-icon-wrap {
 
 .app-container .sidebar-menu .menu-group-label {
   margin: 0 10px 6px;
-  font-size: 11px;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.01em;
   text-transform: none;
@@ -143,7 +143,7 @@ body.dark-theme .app-container .sidebar-header .logo-icon-wrap {
 }
 
 .app-container .sidebar-menu .menu-link {
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 11px;
   border-radius: 10px;
   color: var(--text-color-secondary);
@@ -179,10 +179,9 @@ body.dark-theme .app-container .sidebar-header .logo-icon-wrap {
   min-height: 78px;
   height: auto;
   padding: 14px clamp(20px, 2.4vw, 36px);
-  background: var(--product-glass);
+  background: var(--surface-card);
   border-bottom: 1px solid var(--product-line);
   box-shadow: none;
-  backdrop-filter: blur(18px);
 }
 
 .app-container .page-header .header-left { max-width: 620px; }
@@ -190,7 +189,7 @@ body.dark-theme .app-container .sidebar-header .logo-icon-wrap {
 .app-container .page-header .header-breadcrumb {
   margin-bottom: 3px;
   color: var(--text-color-muted);
-  font-size: 11.5px;
+  font-size: 0.75rem;
   font-weight: 500;
   letter-spacing: 0;
 }
@@ -247,7 +246,7 @@ body.dark-theme .app-container .sidebar-header .logo-icon-wrap {
 .app-container .page-header .search-hint-kbd kbd {
   border-radius: 5px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 0.75rem;
 }
 
 .app-container .page-header .topbar-icon-btn {
@@ -453,9 +452,9 @@ body.dark-theme .app-container .page-header .dropdown-avatar {
 }
 
 .app-container .route-container .overview-strip .sync-status small {
-  color: rgba(255, 255, 255, 0.56);
+  color: rgba(255, 255, 255, 0.72);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 0.75rem;
 }
 
 .app-container .route-container .overview-strip .export-btn {
@@ -501,7 +500,7 @@ body.dark-theme .app-container .page-header .dropdown-avatar {
   color: var(--text-color-muted);
   background: var(--surface-inset);
   border-color: var(--product-line);
-  font-size: 11.5px;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.01em;
   text-transform: none;
@@ -529,7 +528,7 @@ body.dark-theme .app-container .page-header .dropdown-avatar {
   border: 1px solid var(--product-line);
   border-radius: 6px;
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 0.75rem;
 }
 
 /* Lists, Triage, and Workspaces (No Thick Left Stripes) */
@@ -643,7 +642,7 @@ body.dark-theme .app-container .page-header .dropdown-avatar {
 
 /* Overlays & Data Query Drawer */
 .command-bar-overlay,
-.copilot-drawer-overlay { background: rgba(15, 17, 23, 0.45); backdrop-filter: blur(6px); }
+.copilot-drawer-overlay { background: rgba(15, 17, 23, 0.5); }
 
 .command-bar-modal {
   max-width: 600px;
@@ -693,10 +692,10 @@ body.dark-theme .app-container .page-header .dropdown-avatar {
   }
 
   .app-container .mobile-toggle-btn {
-    top: max(14px, env(safe-area-inset-top));
-    left: max(14px, env(safe-area-inset-left));
-    width: 40px;
-    height: 40px;
+    top: max(12px, env(safe-area-inset-top));
+    left: max(12px, env(safe-area-inset-left));
+    width: 44px;
+    height: 44px;
     color: var(--text-color);
     background: var(--surface-card);
     border-color: var(--product-line);
@@ -708,7 +707,7 @@ body.dark-theme .app-container .page-header .dropdown-avatar {
 
   .app-container .page-header {
     min-height: 70px;
-    padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 12px max(66px, calc(env(safe-area-inset-left) + 52px));
+    padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 12px max(68px, calc(env(safe-area-inset-left) + 56px));
   }
 
   .app-container .page-header .title-row h1 { font-size: 19px; }
@@ -728,4 +727,29 @@ body.dark-theme .app-container .page-header .dropdown-avatar {
 
 @media (prefers-reduced-motion: reduce) {
   .app-container.authenticated .route-container > * { animation: none; }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --product-line: #78716C;
+    --product-line-strong: #44403C;
+    --surface-border: #78716C;
+    --text-color-muted: #44403C;
+    --text-color-secondary: #1C1917;
+  }
+
+  [data-theme='dark'],
+  body.dark-theme {
+    --product-line: #A1A1AA;
+    --product-line-strong: #E4E4E7;
+    --surface-border: #A1A1AA;
+    --text-color-muted: #E4E4E7;
+    --text-color-secondary: #F4F4F5;
+  }
+
+  .app-container .page-header,
+  .app-container .sidebar,
+  .app-container .route-container .overview-strip {
+    border-color: var(--product-line-strong);
+  }
 }

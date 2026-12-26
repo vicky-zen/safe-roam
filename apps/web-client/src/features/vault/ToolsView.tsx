@@ -30,6 +30,7 @@ import {
 import { useOnlineStatus } from '../../components/pwa/usePWA';
 import type { Session, Evidence, ClientConfig } from '../../types/app';
 import { usePqcSession } from '../../components/QuantumCipherBadge';
+import { ActionSheet } from '../../components/ui/ActionSheet';
 import illEmptyJourneys from '../../assets/ill-empty-journeys.svg';
 
 interface PendingUpload {
@@ -75,6 +76,10 @@ export function Tools({
   const [evidenceError, setEvidenceError] = useState<string | undefined>();
   const [callDelay, setCallDelay] = useState<number>(config.fakeCallDelays[0]?.value ?? 5);
   const [evidenceBusy, setEvidenceBusy] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [sharingLink, setSharingLink] = useState(false);
+  const [shakePromptOpen, setShakePromptOpen] = useState(false);
+  const [micPromptOpen, setMicPromptOpen] = useState(false);
   const [pendingUploads, setPendingUploads] = useState<PendingUpload[]>([]);
   const [recording, setRecording] = useState(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -129,28 +134,36 @@ export function Tools({
       setNotice('Save at least one evidence entry before exporting.');
       return;
     }
-    const { jsPDF } = await import('jspdf');
-    const pdf = new jsPDF();
-    pdf.setFontSize(18);
-    pdf.text('SafeRoam Evidence Record', 16, 18);
-    pdf.setFontSize(9);
-    pdf.text(`Exported ${new Date().toLocaleString()}`, 16, 25);
-    let y = 36;
-    for (const entry of evidenceEntries.data) {
-      const lines = pdf.splitTextToSize(
-        `${entry.title ?? entry.type} — ${new Date(entry.createdAt).toLocaleString()}\n${
-          entry.content ?? '[Media evidence attached]'
-        }`,
-        176
-      );
-      if (y + lines.length * 5 > 280) {
-        pdf.addPage();
-        y = 18;
+    setExportingPdf(true);
+    try {
+      const { jsPDF } = await import('jspdf');
+      const pdf = new jsPDF();
+      pdf.setFontSize(18);
+      pdf.text('SafeRoam Evidence Record', 16, 18);
+      pdf.setFontSize(9);
+      pdf.text(`Exported ${new Date().toLocaleString()}`, 16, 25);
+      let y = 36;
+      for (const entry of evidenceEntries.data) {
+        const lines = pdf.splitTextToSize(
+          `${entry.title ?? entry.type} — ${new Date(entry.createdAt).toLocaleString()}\n${
+            entry.content ?? '[Media evidence attached]'
+          }`,
+          176
+        );
+        if (y + lines.length * 5 > 280) {
+          pdf.addPage();
+          y = 18;
+        }
+        pdf.text(lines, 16, y);
+        y += lines.length * 5 + 8;
       }
-      pdf.text(lines, 16, y);
-      y += lines.length * 5 + 8;
+      pdf.save(`saferoam-evidence-${new Date().toISOString().slice(0, 10)}.pdf`);
+      setNotice('Evidence PDF downloaded.');
+    } catch (reason) {
+      setNotice(message(reason));
+    } finally {
+      setExportingPdf(false);
     }
-    pdf.save(`saferoam-evidence-${new Date().toISOString().slice(0, 10)}.pdf`);
   }
 
   async function persistMedia(file: File, type: 'photo' | 'audio', title: string, retryId?: string) {
@@ -274,8 +287,34 @@ export function Tools({
     setTimeout(() => setFakeCall(true), callDelay * 1_000);
   }
 
+  function requestEnableShake() {
+    const Motion = (typeof DeviceMotionEvent !== 'undefined' ? DeviceMotionEvent : undefined) as
+      | (typeof DeviceMotionEvent & { requestPermission?: () => Promise<'granted' | 'denied'> })
+      | undefined;
+    if (Motion && typeof Motion.requestPermission === 'function') {
+      setShakePromptOpen(true);
+      return;
+    }
+    void enableShake();
+  }
+
+  function requestStartAudio() {
+    let seen = false;
+    try {
+      seen = sessionStorage.getItem('sr_mic_preprompt_seen') === '1';
+    } catch {
+      seen = false;
+    }
+    if (!seen && typeof navigator.mediaDevices?.getUserMedia === 'function' && 'MediaRecorder' in window) {
+      setMicPromptOpen(true);
+      return;
+    }
+    void startAudio();
+  }
+
   async function shareJourney() {
     if (!active) return;
+    setSharingLink(true);
     try {
       let token = shareToken;
       if (!token) {
@@ -294,6 +333,8 @@ export function Tools({
       }
     } catch (reason) {
       if ((reason as DOMException)?.name !== 'AbortError') setNotice(message(reason));
+    } finally {
+      setSharingLink(false);
     }
   }
 
@@ -305,12 +346,12 @@ export function Tools({
           <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-sr-border-control bg-sr-inset text-sr-brand-text">
             <ShieldAlert className="h-5 w-5" aria-hidden="true" />
           </span>
-          <h3 className="text-base font-bold text-sr-ink">Shake SOS Gesture</h3>
+          <h3 className="text-base font-bold text-sr-ink">Shake SOS gesture</h3>
           <p className="text-sm leading-relaxed text-sr-ink-muted">
             Three firm shakes in 1.5 seconds triggers a 3-second cancellable SOS countdown.
           </p>
         </div>
-        <button type="button" className={BTN_SECONDARY} onClick={() => void enableShake()}>
+        <button type="button" className={BTN_SECONDARY} onClick={requestEnableShake}>
           Arm shake sensor
         </button>
       </article>
@@ -321,7 +362,7 @@ export function Tools({
           <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-sr-success bg-sr-success-soft text-sr-success-soft-ink">
             <PhoneCall className="h-5 w-5" aria-hidden="true" />
           </span>
-          <h3 className="text-base font-bold text-sr-ink">Discreet Fake Call</h3>
+          <h3 className="text-base font-bold text-sr-ink">Discreet fake call</h3>
           <p className="text-sm leading-relaxed text-sr-ink-muted">
             Simulate an incoming phone call locally on this device to step away calmly.
           </p>
@@ -351,15 +392,30 @@ export function Tools({
           <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-sr-border-control bg-sr-inset text-sr-ink">
             <Share2 className="h-5 w-5" aria-hidden="true" />
           </span>
-          <h3 className="text-base font-bold text-sr-ink">One-Session Live Link</h3>
+          <h3 className="text-base font-bold text-sr-ink">One-session live link</h3>
           <p className="text-sm leading-relaxed text-sr-ink-muted">
             {active
               ? 'Share a read-only link that expires the moment you end your journey.'
               : 'Start a monitored journey from Home to generate a live link.'}
           </p>
         </div>
-        <button type="button" className={BTN_SECONDARY} disabled={!active} onClick={() => void shareJourney()}>
-          {typeof navigator.share === 'function' ? 'Share live link' : 'Copy live link'}
+        <button
+          type="button"
+          className={BTN_SECONDARY}
+          disabled={!active || sharingLink}
+          aria-busy={sharingLink}
+          onClick={() => void shareJourney()}
+        >
+          {sharingLink ? (
+            <>
+              <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+              <span>Preparing link…</span>
+            </>
+          ) : typeof navigator.share === 'function' ? (
+            'Share live link'
+          ) : (
+            'Copy live link'
+          )}
         </button>
       </article>
 
@@ -367,7 +423,7 @@ export function Tools({
       <article className="space-y-4 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6 md:col-span-2 lg:col-span-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
-            <h3 className="text-base font-bold text-sr-ink">Evidence Vault</h3>
+            <h3 className="text-base font-bold text-sr-ink">Evidence vault</h3>
             <p className="text-sm text-sr-ink-muted">
               {isPqcActive ? (
                 <>
@@ -414,9 +470,15 @@ export function Tools({
         </div>
 
         <div className="flex flex-wrap gap-2.5">
-          <button type="button" className={BTN_PRIMARY} disabled={evidenceBusy} onClick={() => void saveEvidence()}>
+          <button
+            type="button"
+            className={BTN_PRIMARY}
+            disabled={evidenceBusy}
+            aria-busy={evidenceBusy}
+            onClick={() => void saveEvidence()}
+          >
             <Lock className="h-4 w-4" aria-hidden="true" />
-            <span>{isPqcActive ? 'Save protected note' : 'Save note'}</span>
+            <span>{evidenceBusy ? 'Saving…' : isPqcActive ? 'Save protected note' : 'Save note'}</span>
           </button>
           <label className={`${BTN_SECONDARY} cursor-pointer ${evidenceBusy ? 'pointer-events-none opacity-50' : ''}`}>
             <Camera className="h-4 w-4" aria-hidden="true" />
@@ -442,16 +504,31 @@ export function Tools({
                 : BTN_SECONDARY
             }
             disabled={evidenceBusy}
-            onClick={recording ? stopAudio : () => void startAudio()}
+            onClick={recording ? stopAudio : requestStartAudio}
           >
             <Mic className="h-4 w-4" aria-hidden="true" />
             <span>{recording ? 'Stop recording' : 'Record audio'}</span>
           </button>
-          <button type="button" className={BTN_SECONDARY} onClick={() => void exportEvidence()}>
-            <FileText className="h-4 w-4" aria-hidden="true" />
-            <span>Export PDF</span>
+          <button
+            type="button"
+            className={BTN_SECONDARY}
+            disabled={exportingPdf}
+            aria-busy={exportingPdf}
+            onClick={() => void exportEvidence()}
+          >
+            {exportingPdf ? (
+              <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <FileText className="h-4 w-4" aria-hidden="true" />
+            )}
+            <span>{exportingPdf ? 'Preparing PDF…' : 'Export PDF'}</span>
           </button>
         </div>
+        {exportingPdf && (
+          <p role="status" className="text-xs text-sr-ink-muted">
+            Generating your evidence PDF on this device. Your download will start shortly.
+          </p>
+        )}
 
         {/* Pending & failed uploads — never show "stored" until server confirms */}
         {pendingUploads.length > 0 && (
@@ -518,8 +595,8 @@ export function Tools({
                       className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-sr-surface/70"
                     >
                       <div
-                        className={`h-full rounded-full bg-sr-brand transition-all duration-300 ${
-                          item.status === 'confirming' ? 'w-4/5' : 'w-1/2 animate-pulse'
+                        className={`h-full w-full origin-left rounded-full bg-sr-brand transition-transform duration-200 ${
+                          item.status === 'confirming' ? 'scale-x-[0.82]' : 'scale-x-[0.45]'
                         }`}
                       />
                     </div>
@@ -641,6 +718,37 @@ export function Tools({
           )}
         </div>
       </article>
+
+      <ActionSheet
+        open={shakePromptOpen}
+        title="Allow motion sensor access?"
+        message="SafeRoam watches for three firm shakes within 1.5 seconds to start a cancelable SOS countdown. Your browser will ask next."
+        confirmLabel="Continue"
+        cancelLabel="Not now"
+        onConfirm={() => {
+          setShakePromptOpen(false);
+          void enableShake();
+        }}
+        onCancel={() => setShakePromptOpen(false)}
+      />
+
+      <ActionSheet
+        open={micPromptOpen}
+        title="Allow microphone access?"
+        message="SafeRoam records up to 2 minutes of foreground audio only when you tap Record audio and uploads it after you stop. Your browser will ask next."
+        confirmLabel="Continue"
+        cancelLabel="Not now"
+        onConfirm={() => {
+          try {
+            sessionStorage.setItem('sr_mic_preprompt_seen', '1');
+          } catch {
+            // Ignore storage restrictions
+          }
+          setMicPromptOpen(false);
+          void startAudio();
+        }}
+        onCancel={() => setMicPromptOpen(false)}
+      />
     </div>
   );
 }

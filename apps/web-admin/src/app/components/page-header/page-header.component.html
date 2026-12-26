@@ -39,7 +39,7 @@
 
     <!-- Visual theme switch trigger -->
     <button class="topbar-icon-btn theme-switcher" 
-            (click)="toggleTheme()" 
+            (click)="toggleTheme($event)" 
             type="button" 
             [title]="isDarkMode() ? 'Switch to Light Theme' : 'Switch to Dark Theme'"
             [attr.aria-label]="isDarkMode() ? 'Switch to light theme' : 'Switch to dark theme'">

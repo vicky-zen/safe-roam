@@ -2,7 +2,12 @@ package com.saferoam.app.theme
 
 import android.app.Activity
 import android.os.Build
+import android.provider.Settings
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -11,6 +16,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -51,6 +57,11 @@ private val DarkColorScheme = darkColorScheme(
     onSurface = TextPrimary,
     surfaceVariant = CardBgSecondary,
     onSurfaceVariant = TextSecondary,
+    surfaceContainerLowest = Color(0xFF070708),
+    surfaceContainerLow = Color(0xFF101012),
+    surfaceContainer = CardBg,
+    surfaceContainerHigh = Color(0xFF1D1D21),
+    surfaceContainerHighest = Color(0xFF26262B),
 
     error = SafeRed,
     onError = Color.White,
@@ -91,6 +102,11 @@ private val LightColorScheme = lightColorScheme(
     onSurface = TextPrimaryLight,
     surfaceVariant = BackgroundSecondaryLight,
     onSurfaceVariant = TextSecondaryLight,
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = BackgroundLight,
+    surfaceContainer = BackgroundSecondaryLight,
+    surfaceContainerHigh = Color(0xFFEDEAE3),
+    surfaceContainerHighest = Color(0xFFE5E0D7),
 
     error = SafeRed,
     onError = Color.White,
@@ -115,12 +131,30 @@ fun SafeRoamTheme(
 ) {
     val context = LocalContext.current
 
-    val colorScheme = when {
+    val targetColorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         darkTheme -> DarkColorScheme
         else -> LightColorScheme
+    }
+
+    val animationsEnabled = remember(context, darkTheme) {
+        try {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) > 0f
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    val colorScheme = if (animationsEnabled) {
+        animateColorScheme(targetColorScheme)
+    } else {
+        targetColorScheme
     }
 
     val view = LocalView.current
@@ -152,6 +186,34 @@ fun SafeRoamTheme(
             content = content
         )
     }
+}
+
+@Composable
+private fun animateColorScheme(target: ColorScheme): ColorScheme {
+    val spec = tween<Color>(durationMillis = 300, easing = FastOutSlowInEasing)
+    return target.copy(
+        primary = animateColorAsState(target.primary, spec, label = "primary").value,
+        onPrimary = animateColorAsState(target.onPrimary, spec, label = "onPrimary").value,
+        primaryContainer = animateColorAsState(target.primaryContainer, spec, label = "primaryContainer").value,
+        onPrimaryContainer = animateColorAsState(target.onPrimaryContainer, spec, label = "onPrimaryContainer").value,
+        secondary = animateColorAsState(target.secondary, spec, label = "secondary").value,
+        onSecondary = animateColorAsState(target.onSecondary, spec, label = "onSecondary").value,
+        background = animateColorAsState(target.background, spec, label = "background").value,
+        onBackground = animateColorAsState(target.onBackground, spec, label = "onBackground").value,
+        surface = animateColorAsState(target.surface, spec, label = "surface").value,
+        onSurface = animateColorAsState(target.onSurface, spec, label = "onSurface").value,
+        surfaceVariant = animateColorAsState(target.surfaceVariant, spec, label = "surfaceVariant").value,
+        onSurfaceVariant = animateColorAsState(target.onSurfaceVariant, spec, label = "onSurfaceVariant").value,
+        surfaceContainerLowest = animateColorAsState(target.surfaceContainerLowest, spec, label = "surfaceContainerLowest").value,
+        surfaceContainerLow = animateColorAsState(target.surfaceContainerLow, spec, label = "surfaceContainerLow").value,
+        surfaceContainer = animateColorAsState(target.surfaceContainer, spec, label = "surfaceContainer").value,
+        surfaceContainerHigh = animateColorAsState(target.surfaceContainerHigh, spec, label = "surfaceContainerHigh").value,
+        surfaceContainerHighest = animateColorAsState(target.surfaceContainerHighest, spec, label = "surfaceContainerHighest").value,
+        outline = animateColorAsState(target.outline, spec, label = "outline").value,
+        outlineVariant = animateColorAsState(target.outlineVariant, spec, label = "outlineVariant").value,
+        error = target.error,
+        onError = target.onError
+    )
 }
 
 fun Color.getContrastingTextColor(): Color {

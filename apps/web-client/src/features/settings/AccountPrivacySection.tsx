@@ -21,6 +21,8 @@ import {
   message,
 } from '../../lib/ui';
 import type { User, UserPreferences, UserSessionItem } from '../../types/app';
+import { Switch } from '../../components/ui/Switch';
+import { ActionSheet } from '../../components/ui/ActionSheet';
 
 const DEFAULT_PREFS: UserPreferences = {
   notifications: {
@@ -69,6 +71,7 @@ export function AccountPrivacySection({
   const [sessionsLoading, setSessionsLoading] = useState(true);
   const [sessionsError, setSessionsError] = useState('');
   const [sessionBusyId, setSessionBusyId] = useState<string | null>(null);
+  const [confirmSession, setConfirmSession] = useState<UserSessionItem | 'others' | null>(null);
 
   // Preferences state
   const [prefs, setPrefs] = useState<UserPreferences>({
@@ -297,7 +300,7 @@ export function AccountPrivacySection({
             </span>
             <div>
               <h3 className="text-base font-bold text-sr-ink">
-                Email &amp; Phone Verification
+                Email and phone verification
               </h3>
               <p className="mt-0.5 text-sm text-sr-ink-muted">
                 Verify both channels so recovery notices and safety alerts always reach you.
@@ -403,7 +406,7 @@ export function AccountPrivacySection({
               <Download className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
-              <h3 className="text-base font-bold text-sr-ink">Export Your Data</h3>
+              <h3 className="text-base font-bold text-sr-ink">Export your data</h3>
               <p className="mt-0.5 text-sm leading-relaxed text-sr-ink-muted">
                 Download a portable JSON copy of your profile, saved preferences, trusted contacts, and active sessions.
                 Passwords, duress codes, MFA secrets, and tokens are never included.
@@ -413,12 +416,18 @@ export function AccountPrivacySection({
           <button
             type="button"
             disabled={exportBusy}
+            aria-busy={exportBusy}
             onClick={() => void downloadDataExport()}
             className={`${BTN_SECONDARY} w-full`}
           >
             <Download className="h-4 w-4" aria-hidden="true" />
             <span>{exportBusy ? 'Preparing export…' : 'Download JSON export'}</span>
           </button>
+          {exportBusy && (
+            <p role="status" className="text-xs text-sr-ink-muted">
+              Building your account export file. Your download will start automatically.
+            </p>
+          )}
         </section>
 
         <section className="space-y-4 rounded-2xl border border-sr-warning bg-sr-surface p-5 sm:p-6">
@@ -427,7 +436,7 @@ export function AccountPrivacySection({
               <Trash2 className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
-              <h3 className="text-base font-bold text-sr-ink">Delete Account</h3>
+              <h3 className="text-base font-bold text-sr-ink">Delete account</h3>
               <p className="mt-0.5 text-sm leading-relaxed text-sr-ink-muted">
                 Deletion starts a 30-day grace period. Signing back in within 30 days cancels the request automatically.
               </p>
@@ -483,7 +492,11 @@ export function AccountPrivacySection({
                 <FieldError message={deleteError} />
               </label>
               <div className="flex flex-wrap gap-2">
-                <button type="submit" disabled={deleteBusy} className={BTN_PRIMARY}>
+                <button
+                  type="submit"
+                  disabled={deleteBusy}
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] px-4 py-2 text-sm font-bold text-sr-ink underline decoration-sr-border-card underline-offset-4 transition-colors hover:bg-sr-inset disabled:cursor-not-allowed disabled:opacity-50"
+                >
                   {deleteBusy ? 'Scheduling…' : 'Confirm deletion'}
                 </button>
                 <button
@@ -513,7 +526,7 @@ export function AccountPrivacySection({
                 <Laptop className="h-5 w-5" aria-hidden="true" />
               </span>
               <div>
-                <h3 className="text-base font-bold text-sr-ink">Active Sessions</h3>
+                <h3 className="text-base font-bold text-sr-ink">Active sessions</h3>
                 <p className="mt-0.5 text-sm text-sr-ink-muted">
                   Review signed-in devices and revoke any session immediately.
                 </p>
@@ -534,7 +547,7 @@ export function AccountPrivacySection({
                 <button
                   type="button"
                   disabled={sessionBusyId === '__others__'}
-                  onClick={() => void revokeOthers()}
+                  onClick={() => setConfirmSession('others')}
                   className={BTN_SECONDARY}
                 >
                   Sign out others ({otherSessionsCount})
@@ -570,7 +583,7 @@ export function AccountPrivacySection({
                   <button
                     type="button"
                     disabled={sessionBusyId === session.jti}
-                    onClick={() => void revokeOne(session)}
+                    onClick={() => setConfirmSession(session)}
                     className={BTN_SECONDARY}
                   >
                     {sessionBusyId === session.jti ? 'Revoking…' : session.isCurrent ? 'Sign out' : 'Revoke'}
@@ -591,7 +604,7 @@ export function AccountPrivacySection({
             </span>
             <div>
               <h3 className="text-base font-bold text-sr-ink">
-                Notification &amp; Privacy Preferences
+                Notification and privacy preferences
               </h3>
               <p className="mt-0.5 text-sm text-sr-ink-muted">
                 These preferences are saved to your account and synced across devices.
@@ -599,75 +612,63 @@ export function AccountPrivacySection({
             </div>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-2">
             <p className="text-xs font-bold text-sr-ink-muted">
               Notifications
             </p>
-            {(
-              [
-                ['pushEnabled', 'Push notifications', 'Instant device alerts for emergencies and journey updates.'],
-                ['smsEnabled', 'SMS notifications', 'Text backups when mobile data is weak or offline.'],
-                ['emailEnabled', 'Email notifications', 'Account security notices and alert summaries.'],
-                ['checkinReminders', 'Scheduled check-in reminders', 'Reminders before a missed check-in escalates.'],
-                ['safetyAlerts', 'SOS & safety alerts', 'Immediate updates when an alert is triggered or acknowledged.'],
-                ['communityUpdates', 'Community unsafe-zone updates', 'Warnings for newly flagged corridors near you.'],
-              ] as const
-            ).map(([key, title, desc]) => (
-              <label
-                key={key}
-                className="flex min-h-[44px] cursor-pointer items-center justify-between gap-4 rounded-xl border border-sr-border-card bg-sr-inset px-3.5 py-3"
-              >
-                <span className="min-w-0">
-                  <strong className="block text-sm font-bold text-sr-ink">{title}</strong>
-                  <span className="block text-xs text-sr-ink-muted">{desc}</span>
-                </span>
-                <input
-                  type="checkbox"
+            <div className="divide-y divide-sr-border-subtle rounded-xl border border-sr-border-subtle bg-sr-canvas px-4">
+              {(
+                [
+                  ['pushEnabled', 'Push notifications', 'Instant device alerts for emergencies and journey updates.'],
+                  ['smsEnabled', 'SMS notifications', 'Text backups when mobile data is weak or offline.'],
+                  ['emailEnabled', 'Email notifications', 'Account security notices and alert summaries.'],
+                  ['checkinReminders', 'Scheduled check-in reminders', 'Reminders before a missed check-in escalates.'],
+                  ['safetyAlerts', 'SOS & safety alerts', 'Immediate updates when an alert is triggered or acknowledged.'],
+                  ['communityUpdates', 'Community unsafe-zone updates', 'Warnings for newly flagged corridors near you.'],
+                ] as const
+              ).map(([key, title, desc]) => (
+                <Switch
+                  key={key}
+                  label={title}
+                  description={desc}
                   checked={prefs.notifications[key]}
-                  onChange={(e) =>
+                  onChange={(next) =>
                     setPrefs((cur) => ({
                       ...cur,
-                      notifications: { ...cur.notifications, [key]: e.target.checked },
+                      notifications: { ...cur.notifications, [key]: next },
                     }))
                   }
-                  className="h-5 w-5 shrink-0 rounded accent-sr-brand"
                 />
-              </label>
-            ))}
+              ))}
+            </div>
           </div>
 
-          <div className="space-y-3 border-t border-sr-border-subtle pt-4">
+          <div className="space-y-2 pt-2">
             <p className="text-xs font-bold text-sr-ink-muted">
               Privacy
             </p>
-            {(
-              [
-                ['shareLocationWithContactsOnly', 'Share live location with trusted contacts only', 'Restrict active tracking links to your chosen circle.'],
-                ['anonymousZoneReports', 'Anonymous unsafe-zone reports', 'Hide your identity when submitting community reports.'],
-                ['telemetryOptIn', 'Contribute anonymized diagnostics', 'Help improve reliability without personal identifiers.'],
-              ] as const
-            ).map(([key, title, desc]) => (
-              <label
-                key={key}
-                className="flex min-h-[44px] cursor-pointer items-center justify-between gap-4 rounded-xl border border-sr-border-card bg-sr-inset px-3.5 py-3"
-              >
-                <span className="min-w-0">
-                  <strong className="block text-sm font-bold text-sr-ink">{title}</strong>
-                  <span className="block text-xs text-sr-ink-muted">{desc}</span>
-                </span>
-                <input
-                  type="checkbox"
+            <div className="divide-y divide-sr-border-subtle rounded-xl border border-sr-border-subtle bg-sr-canvas px-4">
+              {(
+                [
+                  ['shareLocationWithContactsOnly', 'Share live location with trusted contacts only', 'Restrict active tracking links to your chosen circle.'],
+                  ['anonymousZoneReports', 'Anonymous unsafe-zone reports', 'Hide your identity when submitting community reports.'],
+                  ['telemetryOptIn', 'Contribute anonymized diagnostics', 'Help improve reliability without personal identifiers.'],
+                ] as const
+              ).map(([key, title, desc]) => (
+                <Switch
+                  key={key}
+                  label={title}
+                  description={desc}
                   checked={prefs.privacy[key]}
-                  onChange={(e) =>
+                  onChange={(next) =>
                     setPrefs((cur) => ({
                       ...cur,
-                      privacy: { ...cur.privacy, [key]: e.target.checked },
+                      privacy: { ...cur.privacy, [key]: next },
                     }))
                   }
-                  className="h-5 w-5 shrink-0 rounded accent-sr-brand"
                 />
-              </label>
-            ))}
+              ))}
+            </div>
 
             <label className={LABEL_CLASS}>
               Active journey location retention
@@ -696,6 +697,42 @@ export function AccountPrivacySection({
           </button>
         </form>
       </div>
+
+      <ActionSheet
+        open={confirmSession !== null}
+        title={
+          confirmSession === 'others'
+            ? `Sign out ${otherSessionsCount} other session${otherSessionsCount === 1 ? '' : 's'}?`
+            : confirmSession?.isCurrent
+            ? 'Sign out of this device?'
+            : `Revoke ${confirmSession?.deviceLabel ?? 'session'}?`
+        }
+        message={
+          confirmSession === 'others'
+            ? 'All other signed-in devices will need to authenticate again.'
+            : confirmSession?.isCurrent
+            ? 'Your current browser session will end immediately.'
+            : 'That device will be signed out and must sign in again to access your account.'
+        }
+        confirmLabel={
+          confirmSession === 'others'
+            ? 'Sign out others'
+            : confirmSession?.isCurrent
+            ? 'Sign out'
+            : 'Revoke session'
+        }
+        busy={sessionBusyId !== null}
+        onConfirm={() => {
+          const target = confirmSession;
+          setConfirmSession(null);
+          if (target === 'others') {
+            void revokeOthers();
+          } else if (target) {
+            void revokeOne(target);
+          }
+        }}
+        onCancel={() => setConfirmSession(null)}
+      />
     </div>
   );
 }

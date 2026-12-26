@@ -14,6 +14,10 @@ import {
   message,
 } from '../../lib/ui';
 import { useOnlineStatus } from '../../components/pwa/usePWA';
+import { ActionSheet } from '../../components/ui/ActionSheet';
+import { SwipeRow } from '../../components/ui/SwipeRow';
+import { ContextMenu } from '../../components/ui/ContextMenu';
+import { PullToRefresh } from '../../components/ui/PullToRefresh';
 import type { Contact } from '../../types/app';
 import illEmptyContacts from '../../assets/ill-empty-contacts.svg';
 
@@ -141,9 +145,15 @@ export function Contacts({ setNotice }: { setNotice: (value: string) => void }) 
     }
   }
 
+  const contactToDelete = confirmDeleteId
+    ? resource.data.find((c) => c.id === confirmDeleteId) ?? null
+    : null;
+
   return (
     <div className="grid gap-6 lg:grid-cols-12">
       <section className="space-y-3.5 lg:col-span-7" aria-label="Escalation priority list">
+        <PullToRefresh onRefresh={() => resource.reload()}>
+        <div className="space-y-3.5">
         {resource.loading ? (
           <ResourceState kind="loading" title="Loading trusted circle" detail="Retrieving your emergency contacts." />
         ) : resource.error && !resource.data.length ? (
@@ -171,10 +181,26 @@ export function Contacts({ setNotice }: { setNotice: (value: string) => void }) 
                 return (
                   <li
                     key={contact.id}
-                    className={`rounded-2xl border bg-sr-surface p-5 ${
+                    className={`overflow-hidden rounded-2xl border bg-sr-surface ${
                       isFirst ? 'border-sr-brand' : 'border-sr-border-card'
                     }`}
                   >
+                    <SwipeRow
+                      disabled={editingId === contact.id}
+                      actions={[
+                        {
+                          label: 'Edit',
+                          ariaLabel: `Edit ${contact.contactName}`,
+                          onAction: () => startEdit(contact),
+                        },
+                        {
+                          label: 'Remove',
+                          ariaLabel: `Remove ${contact.contactName}`,
+                          onAction: () => setConfirmDeleteId(contact.id),
+                        },
+                      ]}
+                    >
+                    <div className="p-5">
                     {editingId === contact.id ? (
                       <form className="space-y-3" onSubmit={(e) => void saveEdit(e, contact.id)} noValidate>
                         <label className={LABEL_CLASS}>
@@ -305,38 +331,48 @@ export function Contacts({ setNotice }: { setNotice: (value: string) => void }) 
                           >
                             <Pencil className="h-4 w-4 shrink-0" aria-hidden="true" /> Edit
                           </button>
-                          {confirmDeleteId === contact.id ? (
-                            <>
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => void remove(contact.id)}
-                                className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] border-[1.5px] border-sr-warning bg-sr-warning-soft px-3.5 py-2 text-sm font-bold text-sr-warning-soft-ink hover:opacity-90 disabled:opacity-50"
-                              >
-                                Confirm remove
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteId(null)}
-                                className={BTN_SECONDARY}
-                              >
-                                Keep
-                              </button>
-                            </>
-                          ) : (
-                            <button
-                              type="button"
-                              aria-label={`Remove ${contact.contactName}`}
-                              disabled={busy}
-                              onClick={() => setConfirmDeleteId(contact.id)}
-                              className={`${BTN_SECONDARY} min-w-[44px] px-3`}
-                            >
-                              <Trash2 className="h-4 w-4 shrink-0 text-sr-ink-secondary" aria-hidden="true" />
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            aria-label={`Remove ${contact.contactName}`}
+                            disabled={busy}
+                            onClick={() => setConfirmDeleteId(contact.id)}
+                            className={`${BTN_SECONDARY} min-w-[44px] px-3`}
+                          >
+                            <Trash2 className="h-4 w-4 shrink-0 text-sr-ink-secondary" aria-hidden="true" />
+                          </button>
+                          <ContextMenu
+                            ariaLabel={`More actions for ${contact.contactName}`}
+                            disabled={busy}
+                            items={[
+                              {
+                                label: 'Move up',
+                                icon: ArrowUp,
+                                disabled: idx === 0,
+                                onSelect: () => void move(idx, -1),
+                              },
+                              {
+                                label: 'Move down',
+                                icon: ArrowDown,
+                                disabled: idx === resource.data.length - 1,
+                                onSelect: () => void move(idx, 1),
+                              },
+                              {
+                                label: 'Edit contact',
+                                icon: Pencil,
+                                onSelect: () => startEdit(contact),
+                              },
+                              {
+                                label: 'Remove contact',
+                                icon: Trash2,
+                                onSelect: () => setConfirmDeleteId(contact.id),
+                              },
+                            ]}
+                          />
                         </div>
                       </div>
                     )}
+                    </div>
+                    </SwipeRow>
                   </li>
                 );
               })}
@@ -350,6 +386,8 @@ export function Contacts({ setNotice }: { setNotice: (value: string) => void }) 
             detail="Add family or close friends who can respond quickly in an emergency."
           />
         )}
+        </div>
+        </PullToRefresh>
       </section>
 
       <form
@@ -416,6 +454,19 @@ export function Contacts({ setNotice }: { setNotice: (value: string) => void }) 
           {busy ? 'Saving…' : 'Add to trusted circle'}
         </button>
       </form>
+
+      <ActionSheet
+        open={contactToDelete !== null}
+        title={`Remove ${contactToDelete?.contactName ?? 'contact'}?`}
+        message="They will no longer receive journey updates or emergency alerts from your trusted circle."
+        confirmLabel="Remove contact"
+        cancelLabel="Keep contact"
+        busy={busy}
+        onConfirm={() => {
+          if (contactToDelete) void remove(contactToDelete.id);
+        }}
+        onCancel={() => setConfirmDeleteId(null)}
+      />
     </div>
   );
 }

@@ -16,6 +16,7 @@ body {
   transition: background-color 250ms ease, color 250ms ease;
   min-width: 320px;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 button,
@@ -28,9 +29,6 @@ textarea {
 button,
 a {
   -webkit-tap-highlight-color: transparent;
-}
-
-button {
   touch-action: manipulation;
 }
 

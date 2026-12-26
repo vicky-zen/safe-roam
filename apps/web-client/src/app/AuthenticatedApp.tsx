@@ -3,7 +3,7 @@ import { CircleAlert, Ellipsis, Phone, PhoneCall, ShieldAlert, ShieldCheck, X, S
 import { api, ApiError, logout } from '../lib/api';
 import { rotatePqcSession } from '../lib/quantumCrypto';
 import { flushOfflineQueue, queuePing, queueSos, requestBackgroundSync } from '../lib/pingQueue';
-import { BTN_EMERGENCY, BTN_SECONDARY, NAV_ITEMS, VIEW_META, BrandMark, message } from '../lib/ui';
+import { BTN_EMERGENCY, NAV_ITEMS, VIEW_META, BrandMark, message } from '../lib/ui';
 import type { ClientConfig, Session, User, View } from '../types/app';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { FeatureLoader } from '../components/ui/FeatureLoader';
@@ -11,6 +11,7 @@ import { QuantumCipherBadge } from '../components/QuantumCipherBadge';
 import { PWAInstallButton } from '../components/pwa/PWAInstallButton';
 import { PWABanners } from '../components/pwa/PWABanners';
 import { ThemeToggle } from '../components/ui/ThemeToggle';
+import { Sheet } from '../components/ui/Sheet';
 
 const Auth = lazy(() => import('../features/auth/AuthView'));
 const Home = lazy(() => import('../features/journey/HomeView'));
@@ -41,6 +42,8 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
   const shakeListener = useRef<((event: DeviceMotionEvent) => void) | null>(null);
   const shakeFiredRef = useRef(false);
   const hadSessionRef = useRef(false);
+  const largeTitleSentinelRef = useRef<HTMLDivElement | null>(null);
+  const [largeTitleCollapsed, setLargeTitleCollapsed] = useState(false);
 
   const loadSession = useCallback(async () => {
     try {
@@ -348,6 +351,20 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
     []
   );
 
+  useEffect(() => {
+    setLargeTitleCollapsed(false);
+    const sentinel = largeTitleSentinelRef.current;
+    if (!sentinel || typeof IntersectionObserver === 'undefined') return undefined;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setLargeTitleCollapsed(!entry.isIntersecting);
+      },
+      { rootMargin: '-56px 0px 0px 0px', threshold: 0 }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [view, user]);
+
   if (booting) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-sr-canvas">
@@ -391,6 +408,17 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
 
   return (
     <div className="min-h-dvh bg-sr-canvas text-sr-ink transition-colors lg:flex">
+      {/* Skip links — first in DOM order for keyboard & screen-reader users */}
+      <div className="sr-skip-links">
+        <a href="#main-content" className="sr-skip-link">
+          Skip to main content
+        </a>
+        <a href={`tel:${config.market.emergencyNumber}`} className="sr-skip-link sr-skip-link-emergency">
+          <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Call {config.market.emergencyNumber}</span>
+        </a>
+      </div>
+
       {/* Desktop Navigation Rail */}
       <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-64 lg:shrink-0 lg:flex-col lg:justify-between lg:border-r lg:border-sr-border-card lg:bg-sr-surface lg:px-4 lg:py-6">
         <div className="space-y-6">
@@ -417,7 +445,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
                   onClick={() => navigate(item.id)}
                   className={`flex min-h-[44px] w-full items-center gap-3 rounded-[10px] border-l-[3px] px-3 py-2 text-sm font-bold transition-colors ${
                     isActive
-                      ? 'border-l-[#D92D4B] bg-sr-brand text-sr-brand-ink dark:border-l-[#F04462]'
+                      ? 'border-l-sr-emergency bg-sr-brand text-sr-brand-ink dark:border-l-sr-brand-text'
                       : 'border-l-transparent text-sr-ink-secondary hover:bg-sr-inset hover:text-sr-ink'
                   }`}
                 >
@@ -437,7 +465,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
             onClick={() => navigate('settings')}
             className={`flex min-h-[44px] w-full items-center gap-3 rounded-[10px] border-l-[3px] px-3 py-2 text-sm font-bold transition-colors ${
               view === 'settings'
-                ? 'border-l-[#D92D4B] bg-sr-brand text-sr-brand-ink dark:border-l-[#F04462]'
+                ? 'border-l-sr-emergency bg-sr-brand text-sr-brand-ink dark:border-l-sr-brand-text'
                 : 'border-l-transparent text-sr-ink-secondary hover:bg-sr-inset hover:text-sr-ink'
             }`}
           >
@@ -462,17 +490,26 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
       {/* Main Content Stage */}
       <div className="flex min-w-0 flex-1 flex-col pb-24 lg:pb-10">
         {/* Clean Single-Row Top Bar — keeps Call 112 prominent at 360px */}
-        <header className="sticky top-0 z-30 border-b border-sr-border-card bg-sr-surface pt-safe">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-6 sm:py-3 lg:px-10">
+        <header className="sr-material-bar sticky top-0 z-30 border-b border-sr-border-card pt-safe">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 py-2.5 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] sm:gap-4 sm:py-3 sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] lg:px-10">
             <div className="flex min-w-0 items-center gap-2 sm:gap-3">
               <span className="lg:hidden">
                 <BrandMark size="sm" />
               </span>
               <div className="min-w-0">
-                <p className="hidden text-xs font-semibold text-sr-ink-muted sm:block">
+                <p className="hidden text-xs font-semibold text-sr-ink-muted lg:block">
                   SafeRoam <span className="mx-1 text-sr-border-card">/</span> {meta.eyebrow}
                 </p>
-                <h1 className="truncate text-base font-bold tracking-tight text-sr-ink sm:text-xl">
+                {/* Compact mobile title reveals smoothly as large title scrolls away */}
+                <span
+                  aria-hidden="true"
+                  className={`block truncate text-base font-bold tracking-tight text-sr-ink transition-[opacity,transform] duration-200 lg:hidden ${
+                    largeTitleCollapsed ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-1.5 opacity-0'
+                  }`}
+                >
+                  {view === 'home' ? `${greeting}, ${user.name?.split(' ')[0]}` : meta.title}
+                </span>
+                <h1 className="hidden truncate text-xl font-bold tracking-tight text-sr-ink lg:block">
                   {view === 'home' ? `${greeting}, ${user.name?.split(' ')[0]}` : meta.title}
                 </h1>
               </div>
@@ -499,7 +536,20 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 sm:px-6 sm:pt-6 lg:px-10">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-6xl flex-1 pt-4 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] focus:outline-none sm:pt-6 sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] md:pr-[max(2rem,env(safe-area-inset-right))] md:pl-[max(2rem,env(safe-area-inset-left))] lg:px-10"
+        >
+          {/* Collapsing Large Title on compact viewports */}
+          <div className="mb-4 lg:hidden">
+            <p className="text-caption-1 font-semibold text-sr-ink-muted">{meta.eyebrow}</p>
+            <h1 className="text-large-title mt-0.5 text-sr-ink break-words">
+              {view === 'home' ? `${greeting}, ${user.name?.split(' ')[0]}` : meta.title}
+            </h1>
+            <div ref={largeTitleSentinelRef} className="h-px w-full" aria-hidden="true" />
+          </div>
+
           {/* PWA Offline / Reconnected / Update Banners */}
           <PWABanners emergencyNumber={config.market.emergencyNumber} userName={user.name} />
 
@@ -517,7 +567,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
                 {error ? (
                   <CircleAlert className="h-5 w-5 shrink-0" aria-hidden="true" />
                 ) : (
-                  <ShieldCheck className="h-5 w-5 shrink-0 text-[#146B46] dark:text-[#3AC489]" aria-hidden="true" />
+                  <ShieldCheck className="h-5 w-5 shrink-0 text-sr-success" aria-hidden="true" />
                 )}
                 <span className="min-w-0 break-words">{error || notice}</span>
               </span>
@@ -573,7 +623,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
                     setShakeDeadlineMs(null);
                     setShakeRemainingSec(null);
                   }}
-                  className={BTN_SECONDARY}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-surface px-3.5 py-2 text-sm font-bold text-sr-ink hover:bg-sr-inset"
                 >
                   <X className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Cancel SOS</span>
@@ -642,7 +692,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
       {/* Mobile Bottom Navigation Bar — minimum 12px labels, red accent active state */}
       <nav
         aria-label="Primary navigation"
-        className="fixed right-0 bottom-0 left-0 z-40 grid min-h-16 grid-cols-5 items-center border-t border-sr-border-card bg-sr-surface pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden"
+        className="sr-material-bar fixed right-0 bottom-0 left-0 z-40 grid min-h-16 grid-cols-5 items-center border-t border-sr-border-card pt-1 pr-[max(0.25rem,env(safe-area-inset-right))] pb-[max(0.25rem,env(safe-area-inset-bottom))] pl-[max(0.25rem,env(safe-area-inset-left))] lg:hidden"
       >
         {mobileNav.map((item) => {
           const Icon = item.icon;
@@ -678,69 +728,47 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
       </nav>
 
       {/* Mobile Action Sheet */}
-      {mobileMenuOpen && (
-        <>
-          <button
-            type="button"
-            aria-label="Close navigation menu"
-            onClick={() => setMobileMenuOpen(false)}
-            className="fixed inset-0 z-40 bg-black/60 lg:hidden"
-          />
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-label="More SafeRoam features"
-            className="fixed right-0 bottom-0 left-0 z-50 rounded-t-2xl border-t border-sr-border-card bg-sr-surface px-5 pt-3 pb-[max(2rem,env(safe-area-inset-bottom))] shadow-2xl lg:hidden"
-          >
-            <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-sr-border-subtle dark:bg-sr-border-card" />
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-base font-bold text-sr-ink">Safety Workspace</h2>
+      <Sheet
+        open={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
+        title="Safety Workspace"
+        initialDetent="medium"
+      >
+        <div className="grid grid-cols-2 gap-3 pt-1">
+          {[
+            ...NAV_ITEMS.filter((item) => ['checkins', 'zones', 'tools'].includes(item.id)),
+            { id: 'settings' as View, label: 'Settings', icon: SettingsIcon },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
               <button
+                key={item.id}
                 type="button"
-                aria-label="Close"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-sr-border-control bg-sr-inset text-sr-ink"
+                onClick={() => navigate(item.id)}
+                className="flex min-h-[60px] items-start gap-3 rounded-xl border border-sr-border-card bg-sr-canvas p-3.5 text-left transition-colors hover:bg-sr-inset"
               >
-                <X className="h-4 w-4" aria-hidden="true" />
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-sr-border-subtle bg-sr-surface text-sr-brand-text">
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <strong className="block truncate text-sm font-bold text-sr-ink">{item.label}</strong>
+                  <span className="mt-0.5 block truncate text-xs text-sr-ink-muted">
+                    {VIEW_META[item.id].eyebrow}
+                  </span>
+                </span>
               </button>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              {[
-                ...NAV_ITEMS.filter((item) => ['checkins', 'zones', 'tools'].includes(item.id)),
-                { id: 'settings' as View, label: 'Settings', icon: SettingsIcon },
-              ].map((item) => {
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => navigate(item.id)}
-                    className="flex min-h-[60px] items-start gap-3 rounded-xl border border-sr-border-card bg-sr-canvas p-3.5 text-left transition-colors hover:bg-sr-inset"
-                  >
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-sr-border-subtle bg-sr-surface text-sr-brand-text">
-                      <Icon className="h-4 w-4" aria-hidden="true" />
-                    </span>
-                    <span className="min-w-0">
-                      <strong className="block truncate text-sm font-bold text-sr-ink">{item.label}</strong>
-                      <span className="mt-0.5 block truncate text-xs text-sr-ink-muted">
-                        {VIEW_META[item.id].eyebrow}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="mt-4 space-y-2 border-t border-sr-border-subtle pt-4">
-              <PWAInstallButton variant="sidebar" />
-              <ThemeToggle />
-            </div>
-          </section>
-        </>
-      )}
+            );
+          })}
+        </div>
+        <div className="mt-4 space-y-2 border-t border-sr-border-subtle pt-4">
+          <PWAInstallButton variant="sidebar" />
+          <ThemeToggle />
+        </div>
+      </Sheet>
 
       {/* Discreet Incoming Call Overlay */}
       {fakeCall && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-[#0A0A0B]/98 px-6 py-16 text-[#F5F3EF]">
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-[#0A0A0B]/98 pt-[max(4rem,env(safe-area-inset-top))] pr-[max(1.5rem,env(safe-area-inset-right))] pb-[max(4rem,env(safe-area-inset-bottom))] pl-[max(1.5rem,env(safe-area-inset-left))] text-[#F5F3EF]">
           <div className="text-center">
             <p className="text-xs font-semibold tracking-[0.2em] uppercase text-[#A1A1AA]">Incoming Call</p>
             <h2 className="mt-3 text-4xl font-bold tracking-tight">{config.fakeCallCallerName}</h2>
