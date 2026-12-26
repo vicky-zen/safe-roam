@@ -16,6 +16,11 @@ import {
   verifyGatewayIdentityHeaders,
   verifyInternalServiceToken,
 } from './security.js';
+import {
+  createChildTraceparent,
+  escapePromLabelValue,
+  OtelTelemetry,
+} from './telemetry.js';
 
 export interface ServiceConfig {
   readonly serviceName: string;
@@ -23,6 +28,8 @@ export interface ServiceConfig {
   readonly port: number;
   readonly version: string;
   readonly internalAuthSecret?: string;
+  readonly otelEndpoint?: string;
+  readonly otelFetchImpl?: typeof fetch;
   readonly readinessCheck?: () => Promise<boolean>;
   readonly onShutdown?: () => Promise<void>;
   readonly customMetrics?: () => string[];
@@ -225,8 +232,22 @@ export class InMemoryOutbox implements OutboxStore {
   }
 }
 
+function normalizeSpanRoute(pathname: string): string {
+  return pathname
+    .replace(/\/sessions\/track\/[^/]+/g, '/sessions/track/:shareToken')
+    .replace(/\/alerts\/emergency\/[^/]+/g, '/alerts/emergency/:token')
+    .replace(/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '/:id')
+    .replace(/\/[0-9a-f]{24,}/gi, '/:token');
+}
+
 export function createMicroserviceServer(config: ServiceConfig, handleRoute: RouteHandler) {
   const logger = createStructuredLogger(config.serviceName, config.domain);
+  const telemetry = new OtelTelemetry({
+    serviceName: config.serviceName,
+    serviceVersion: config.version,
+    endpoint: config.otelEndpoint,
+    fetchImpl: config.otelFetchImpl,
+  });
   const startedAt = Date.now();
   let requestsTotal = 0;
   let errorsTotal = 0;
@@ -256,9 +277,9 @@ export function createMicroserviceServer(config: ServiceConfig, handleRoute: Rou
     const parsedUrl = new URL(req.url ?? '/', 'http://localhost');
     const pathname = parsedUrl.pathname;
     const requestId = (req.headers['x-request-id'] as string | undefined) || crypto.randomUUID();
-    const traceparent =
-      (req.headers['traceparent'] as string | undefined) ||
-      `00-${crypto.randomBytes(16).toString('hex')}-${crypto.randomBytes(8).toString('hex')}-01`;
+    const inboundTraceparent = req.headers['traceparent'] as string | undefined;
+    const childTrace = createChildTraceparent(inboundTraceparent);
+    const traceparent = childTrace.traceparent;
 
     if (method === 'GET' && pathname === '/health/live') {
       sendJson(res, 200, { status: 'ok', service: config.serviceName, uptimeMs: Date.now() - startedAt }, requestId, traceparent);
@@ -286,25 +307,46 @@ export function createMicroserviceServer(config: ServiceConfig, handleRoute: Rou
     if (method === 'GET' && pathname === '/metrics') {
       res.statusCode = 200;
       res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
+      const svcLabel = escapePromLabelValue(config.serviceName);
+      const domLabel = escapePromLabelValue(config.domain);
       const lines = [
         `# HELP saferoam_http_requests_total Total HTTP requests handled by this microservice`,
         `# TYPE saferoam_http_requests_total counter`,
-        `saferoam_http_requests_total{service="${config.serviceName}",domain="${config.domain}"} ${requestsTotal}`,
+        `saferoam_http_requests_total{service="${svcLabel}",domain="${domLabel}"} ${requestsTotal}`,
         `# HELP saferoam_http_errors_total Total HTTP 5xx errors`,
         `# TYPE saferoam_http_errors_total counter`,
-        `saferoam_http_errors_total{service="${config.serviceName}",domain="${config.domain}"} ${errorsTotal}`,
+        `saferoam_http_errors_total{service="${svcLabel}",domain="${domLabel}"} ${errorsTotal}`,
         `# HELP saferoam_http_request_duration_ms_sum Cumulative HTTP request duration in ms`,
         `# TYPE saferoam_http_request_duration_ms_sum counter`,
-        `saferoam_http_request_duration_ms_sum{service="${config.serviceName}"} ${durationMsSum}`,
+        `saferoam_http_request_duration_ms_sum{service="${svcLabel}"} ${durationMsSum}`,
         `# HELP saferoam_process_uptime_seconds Service uptime in seconds`,
         `# TYPE saferoam_process_uptime_seconds gauge`,
-        `saferoam_process_uptime_seconds{service="${config.serviceName}"} ${Math.floor((Date.now() - startedAt) / 1000)}`,
+        `saferoam_process_uptime_seconds{service="${svcLabel}"} ${Math.floor((Date.now() - startedAt) / 1000)}`,
         ...(config.customMetrics ? config.customMetrics() : []),
         '',
       ];
       res.end(lines.join('\n'));
       return;
     }
+
+    const spanRoute = normalizeSpanRoute(pathname);
+    const serverSpan = telemetry.startSpan(`${method} ${spanRoute}`, {
+      parentTraceparent: inboundTraceparent,
+      kind: 'SERVER',
+      attributes: {
+        'http.method': method,
+        'http.route': spanRoute,
+        'saferoam.service': config.serviceName,
+        'saferoam.domain': config.domain,
+        'saferoam.request_id': requestId,
+      },
+    });
+    const spanTraceparent = serverSpan.traceparent;
+    res.once('finish', () => {
+      serverSpan.setAttribute('http.status_code', res.statusCode);
+      serverSpan.setStatus(res.statusCode >= 500 ? 'ERROR' : 'OK');
+      serverSpan.end();
+    });
 
     const readJson = async <T = Record<string, unknown>>(): Promise<T> => {
       const chunks: Buffer[] = [];
@@ -329,7 +371,7 @@ export function createMicroserviceServer(config: ServiceConfig, handleRoute: Rou
           new ForbiddenError('Valid internal service authentication is required.'),
           requestId
         );
-        sendJson(res, mapped.statusCode, mapped.body, requestId, traceparent);
+        sendJson(res, mapped.statusCode, mapped.body, requestId, spanTraceparent);
         return;
       }
     }
@@ -343,14 +385,14 @@ export function createMicroserviceServer(config: ServiceConfig, handleRoute: Rou
       pathname,
       query: parsedUrl.searchParams,
       requestId,
-      traceparent,
+      traceparent: spanTraceparent,
       userId: verifiedIdentity?.userId ?? null,
       isAdmin: verifiedIdentity?.isAdmin ?? false,
       isDuress: verifiedIdentity?.isDuress ?? false,
       mfaVerified: verifiedIdentity?.mfaVerified ?? false,
       role: verifiedIdentity?.role || null,
       readJson,
-      sendJson: (status, body) => sendJson(res, status, body, requestId, traceparent),
+      sendJson: (status, body) => sendJson(res, status, body, requestId, spanTraceparent),
     };
 
     void Promise.resolve(handleRoute(ctx))
@@ -361,7 +403,7 @@ export function createMicroserviceServer(config: ServiceConfig, handleRoute: Rou
             404,
             { success: false, code: 'NOT_FOUND', message: `Not found: ${method} ${pathname}`, requestId },
             requestId,
-            traceparent
+            spanTraceparent
           );
         }
       })
@@ -372,6 +414,7 @@ export function createMicroserviceServer(config: ServiceConfig, handleRoute: Rou
         }
         if (mapped.statusCode >= 500) {
           errorsTotal += 1;
+          serverSpan.recordException(err);
           logger.error('Unhandled microservice request error', {
             requestId,
             method,
@@ -381,7 +424,7 @@ export function createMicroserviceServer(config: ServiceConfig, handleRoute: Rou
           });
         }
         if (!res.writableEnded) {
-          sendJson(res, mapped.statusCode, mapped.body, requestId, traceparent);
+          sendJson(res, mapped.statusCode, mapped.body, requestId, spanTraceparent);
         }
       });
   });
@@ -408,6 +451,7 @@ export function createMicroserviceServer(config: ServiceConfig, handleRoute: Rou
     if (config.onShutdown) {
       await config.onShutdown();
     }
+    await telemetry.shutdown();
   };
 
   const start = () => {
@@ -430,5 +474,5 @@ export function createMicroserviceServer(config: ServiceConfig, handleRoute: Rou
     process.on('SIGINT', () => shutdown('SIGINT'));
   };
 
-  return { server, logger, listen, stop, start };
+  return { server, logger, telemetry, listen, stop, start };
 }

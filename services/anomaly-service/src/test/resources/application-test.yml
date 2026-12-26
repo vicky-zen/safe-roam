@@ -19,5 +19,9 @@ anomaly:
     dedup-default-cooldown-seconds: 5
 
 saferoam:
+  services:
+    journey-url: http://localhost:4002
+    alerting-url: http://localhost:4003
   api:
+    internal-service-token: test-only-internal-service-token-at-least-32-bytes
     internal-hmac-secret: test-only-hmac-secret-at-least-32-bytes

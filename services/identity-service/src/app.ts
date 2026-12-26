@@ -6,9 +6,11 @@ import {
   adminUsersQuerySchema,
   changePasswordBodySchema,
   closeRedisClient,
+  confirmVerificationBodySchema,
   createContactBodySchema,
   createMicroserviceServer,
   createRedisClient,
+  deleteAccountBodySchema,
   fcmTokenBodySchema,
   forgotPasswordBodySchema,
   InMemoryOutbox,
@@ -29,6 +31,7 @@ import {
   RedisLoginLockoutStore,
   registerBodySchema,
   reorderContactsBodySchema,
+  requestVerificationBodySchema,
   resetPasswordBodySchema,
   resolveRedisOutageMode,
   resolveRequiredSecret,
@@ -36,6 +39,7 @@ import {
   toDeadLetterTopic,
   UnauthorizedError,
   updateContactBodySchema,
+  updatePreferencesBodySchema,
   type DeadLetterPublisher,
   type EventBusPublisher,
   type LoginLockoutStore,
@@ -44,7 +48,7 @@ import {
   type RedisScriptExecutor,
   type SqlExecutor,
 } from '@saferoam/contracts';
-import { IdentityApplicationService } from './application/identity.service.js';
+import { IdentityApplicationService, type IdentityServiceHooks } from './application/identity.service.js';
 import {
   MfaSecretCipher,
   resolveMfaEncryptionKey,
@@ -74,6 +78,8 @@ export interface IdentityAppOptions {
   readonly redis?: RedisScriptExecutor;
   readonly redisUrl?: string | null;
   readonly redisOutageMode?: RedisOutageMode;
+  readonly onSendVerificationCode?: IdentityServiceHooks['onSendVerificationCode'];
+  readonly onFinalizeUserDeletion?: IdentityServiceHooks['onFinalizeUserDeletion'];
 }
 
 function extractAccessToken(headers: Record<string, string | string[] | undefined>): string | null {
@@ -152,6 +158,11 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
     });
     lockoutStore = redisLockoutStore;
   } else {
+    if (process.env.NODE_ENV?.trim().toLowerCase() === 'production') {
+      throw new Error(
+        'Missing required REDIS_URL in production environment. Distributed login lockout requires Redis outside development and test modes.'
+      );
+    }
     lockoutStore = new MemoryLoginLockoutStore(clockNow);
   }
 
@@ -159,6 +170,8 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
     now: clockNow,
     flushOutbox: flushOutboxFn,
     lockoutStore,
+    onSendVerificationCode: options.onSendVerificationCode,
+    onFinalizeUserDeletion: options.onFinalizeUserDeletion,
   });
 
   const server = createMicroserviceServer(
@@ -237,6 +250,7 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
           totpCode: body.totpCode,
           recoveryCode: body.recoveryCode,
           remoteAddress: clientIp,
+          userAgent: typeof ctx.req.headers['user-agent'] === 'string' ? ctx.req.headers['user-agent'] : undefined,
           traceparent: ctx.traceparent,
         });
         ctx.res.setHeader(
@@ -245,7 +259,11 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
         );
         ctx.sendJson(200, {
           success: true,
-          data: { expiresIn: result.expiresIn, user: result.user },
+          data: {
+            expiresIn: result.expiresIn,
+            user: result.user,
+            ...(result.deletionCanceled ? { deletionCanceled: true } : {}),
+          },
         });
         return true;
       }
@@ -476,9 +494,18 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
         }
       }
 
+      if (ctx.method === 'POST' && ctx.pathname === '/internal/v1/privacy/finalize-deletions') {
+        const finalized = await useCases.finalizeDueDeletions();
+        ctx.sendJson(200, { success: true, data: finalized });
+        return true;
+      }
+
       // ── Authenticated User, MFA & Contacts Endpoints ────────────
       const accessToken = extractAccessToken(ctx.req.headers);
       const claims = accessToken ? await useCases.verifyAccessToken(accessToken) : null;
+      if (accessToken && !claims) {
+        throw new UnauthorizedError('Session expired or revoked.');
+      }
       const effectiveUserId = claims?.sub ?? ctx.userId;
       if (!effectiveUserId) {
         throw new UnauthorizedError('Authentication required.');
@@ -503,6 +530,77 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
           body.currentPassword,
           body.duressPassword ? body.duressPassword : null
         );
+        ctx.sendJson(200, { success: true, data: result });
+        return true;
+      }
+
+      if (ctx.method === 'POST' && ctx.pathname === '/users/verification/request') {
+        const body = parseWithSchema(requestVerificationBodySchema, await ctx.readJson(), 'verification code request');
+        const result = await useCases.requestVerification(effectiveUserId, body.channel);
+        ctx.sendJson(200, { success: true, data: result });
+        return true;
+      }
+
+      if (ctx.method === 'POST' && ctx.pathname === '/users/verification/confirm') {
+        const body = parseWithSchema(confirmVerificationBodySchema, await ctx.readJson(), 'verification code confirmation');
+        const result = await useCases.confirmVerification(effectiveUserId, body.channel, body.code);
+        ctx.sendJson(200, { success: true, data: result });
+        return true;
+      }
+
+      if (ctx.method === 'GET' && ctx.pathname === '/users/sessions') {
+        const sessions = await useCases.listSessions(effectiveUserId, claims?.jti ?? null);
+        ctx.sendJson(200, { success: true, data: sessions });
+        return true;
+      }
+
+      if (ctx.method === 'POST' && ctx.pathname === '/users/sessions/revoke-others') {
+        const result = await useCases.revokeOtherSessions(effectiveUserId, claims?.jti ?? null);
+        ctx.sendJson(200, { success: true, data: result });
+        return true;
+      }
+
+      const userSessionMatch = ctx.pathname.match(/^\/users\/sessions\/([^/]+)$/);
+      if (ctx.method === 'DELETE' && userSessionMatch) {
+        const targetJti = decodeURIComponent(userSessionMatch[1]!);
+        const result = await useCases.revokeSessionById(effectiveUserId, targetJti);
+        if (claims?.jti && claims.jti === targetJti) {
+          ctx.res.setHeader('Set-Cookie', 'sr_access=; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=0');
+        }
+        ctx.sendJson(200, { success: true, data: result });
+        return true;
+      }
+
+      if (ctx.method === 'GET' && ctx.pathname === '/users/preferences') {
+        const preferences = await useCases.getPreferences(effectiveUserId);
+        ctx.sendJson(200, { success: true, data: preferences });
+        return true;
+      }
+
+      if (ctx.method === 'PUT' && ctx.pathname === '/users/preferences') {
+        const body = parseWithSchema(updatePreferencesBodySchema, await ctx.readJson(), 'preferences update');
+        const updated = await useCases.updatePreferences(effectiveUserId, body);
+        ctx.sendJson(200, { success: true, data: updated });
+        return true;
+      }
+
+      if (ctx.method === 'GET' && ctx.pathname === '/users/export') {
+        const payload = await useCases.exportUserData(effectiveUserId, claims?.jti ?? null);
+        const dateStamp = payload.exportedAt.slice(0, 10);
+        ctx.res.setHeader('Content-Disposition', `attachment; filename="saferoam-export-${dateStamp}.json"`);
+        ctx.sendJson(200, { success: true, data: payload });
+        return true;
+      }
+
+      if (ctx.method === 'POST' && ctx.pathname === '/users/delete') {
+        const body = parseWithSchema(deleteAccountBodySchema, await ctx.readJson(), 'account deletion request');
+        const result = await useCases.requestAccountDeletion(
+          effectiveUserId,
+          body.currentPassword,
+          body.confirmation,
+          ctx.traceparent
+        );
+        ctx.res.setHeader('Set-Cookie', 'sr_access=; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=0');
         ctx.sendJson(200, { success: true, data: result });
         return true;
       }

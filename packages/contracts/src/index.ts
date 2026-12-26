@@ -9,3 +9,6 @@ export * from './service-kit.js';
 export * from './validation.js';
 export * from './incidents.js';
 export * from './governance.js';
+export * from './account-privacy.js';
+export * from './telemetry.js';
+export * from './audit-chain.js';

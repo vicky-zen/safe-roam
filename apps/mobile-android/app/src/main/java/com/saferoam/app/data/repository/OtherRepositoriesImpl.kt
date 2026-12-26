@@ -124,7 +124,7 @@ class ContactRepositoryImpl @Inject constructor(
         return Result.success(request)
     }
 
-    override suspend fun updatePriorities(orderedIds: List<String>): Result<ReorderContactsResponse> {
+    override suspend fun updatePriorities(orderedIds: List<String>): Result<List<ContactResponse>> {
         val validatedRequest = buildAndValidateUpdatePrioritiesRequest(orderedIds)
         if (validatedRequest.isFailure) return Result.failure(validatedRequest.exceptionOrNull() ?: Exception("Unknown error"))
 

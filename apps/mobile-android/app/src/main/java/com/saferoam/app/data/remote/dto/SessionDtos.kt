@@ -3,6 +3,12 @@ package com.saferoam.app.data.remote.dto
 import kotlinx.serialization.Serializable
 
 @Serializable
+data class SessionMetadata(
+    @kotlinx.serialization.SerialName("clientPlatform")
+    val clientPlatform: String = "android"
+)
+
+@Serializable
 data class StartSessionRequest(
     @kotlinx.serialization.SerialName("originLat")
     val originLat: Double,
@@ -23,7 +29,9 @@ data class StartSessionRequest(
     @kotlinx.serialization.SerialName("distanceMeters")
     val distanceMeters: Int? = null,
     @kotlinx.serialization.SerialName("routePolyline")
-    val routePolyline: String? = null
+    val routePolyline: String? = null,
+    @kotlinx.serialization.SerialName("metadata")
+    val metadata: SessionMetadata? = SessionMetadata()
 )
 
 @Serializable
@@ -31,17 +39,17 @@ data class StartSessionResponse(
     @kotlinx.serialization.SerialName("sessionId")
     val sessionId: String,
     @kotlinx.serialization.SerialName("routeId")
-    val routeId: String,
+    val routeId: String? = null,
     @kotlinx.serialization.SerialName("status")
-    val status: String,
+    val status: String = "active",
     @kotlinx.serialization.SerialName("shareToken")
     val shareToken: String,
     @kotlinx.serialization.SerialName("startedAt")
-    val startedAt: String,
+    val startedAt: String? = null,
     @kotlinx.serialization.SerialName("expectedEndAt")
-    val expectedEndAt: String?,
+    val expectedEndAt: String? = null,
     @kotlinx.serialization.SerialName("transportMode")
-    val transportMode: String
+    val transportMode: String = "walk"
 )
 
 @Serializable
@@ -60,26 +68,38 @@ data class PingRequest(
 
 @Serializable
 data class PingResponse(
-    @kotlinx.serialization.SerialName("pingId")
-    val pingId: Int,
-    @kotlinx.serialization.SerialName("sessionId")
-    val sessionId: String,
-    @kotlinx.serialization.SerialName("lat")
-    val lat: String,
-    @kotlinx.serialization.SerialName("lng")
-    val lng: String,
-    @kotlinx.serialization.SerialName("pingedAt")
-    val pingedAt: String
+    @kotlinx.serialization.SerialName("accepted")
+    val accepted: Boolean? = null,
+    @kotlinx.serialization.SerialName("deduplicated")
+    val deduplicated: Boolean? = null
+)
+
+@Serializable
+data class BatchPingsRequest(
+    @kotlinx.serialization.SerialName("pings")
+    val pings: List<PingRequest>
+)
+
+@Serializable
+data class BatchPingsResponse(
+    @kotlinx.serialization.SerialName("accepted")
+    val accepted: Int? = null,
+    @kotlinx.serialization.SerialName("deduplicated")
+    val deduplicated: Int? = null
+)
+
+@Serializable
+data class TrackingTokenResponse(
+    @kotlinx.serialization.SerialName("shareToken")
+    val shareToken: String,
+    @kotlinx.serialization.SerialName("expiresAt")
+    val expiresAt: String? = null
 )
 
 @Serializable
 data class EndSessionResponse(
-    @kotlinx.serialization.SerialName("sessionId")
-    val sessionId: String,
-    @kotlinx.serialization.SerialName("status")
-    val status: String,
-    @kotlinx.serialization.SerialName("endedAt")
-    val endedAt: String
+    @kotlinx.serialization.SerialName("ok")
+    val ok: Boolean = true
 )
 
 @Serializable
@@ -92,12 +112,14 @@ data class SosRequest(
 data class SosResponse(
     @kotlinx.serialization.SerialName("alertId")
     val alertId: String,
-    @kotlinx.serialization.SerialName("sessionId")
-    val sessionId: String,
-    @kotlinx.serialization.SerialName("status")
-    val status: String,
-    @kotlinx.serialization.SerialName("triggeredAt")
-    val triggeredAt: String
+    @kotlinx.serialization.SerialName("idempotencyKey")
+    val idempotencyKey: String,
+    @kotlinx.serialization.SerialName("deduplicated")
+    val deduplicated: Boolean = false,
+    @kotlinx.serialization.SerialName("deliveryStatus")
+    val deliveryStatus: String,
+    @kotlinx.serialization.SerialName("deliveryError")
+    val deliveryError: String? = null
 )
 
 @Serializable
@@ -110,26 +132,32 @@ data class SessionCheckinResponse(
 
 @Serializable
 data class SessionListItem(
-    @kotlinx.serialization.SerialName("id")
+    @kotlinx.serialization.SerialName("sessionId")
     val id: String,
     @kotlinx.serialization.SerialName("status")
     val status: String,
     @kotlinx.serialization.SerialName("transportMode")
-    val transportMode: String,
+    val transportMode: String = "walk",
     @kotlinx.serialization.SerialName("originAddress")
-    val originAddress: String?,
+    val originAddress: String? = null,
     @kotlinx.serialization.SerialName("destAddress")
-    val destAddress: String?,
+    val destAddress: String? = null,
     @kotlinx.serialization.SerialName("startedAt")
     val startedAt: String,
     @kotlinx.serialization.SerialName("endedAt")
-    val endedAt: String?,
+    val endedAt: String? = null,
     @kotlinx.serialization.SerialName("pingCount")
-    val pingCount: Int,
+    val pingCount: Int = 0,
     @kotlinx.serialization.SerialName("hasAlert")
-    val hasAlert: Boolean,
+    val hasAlert: Boolean = false,
     @kotlinx.serialization.SerialName("shareToken")
-    val shareToken: String?
+    val shareToken: String? = null,
+    @kotlinx.serialization.SerialName("expectedEndAt")
+    val expectedEndAt: String? = null,
+    @kotlinx.serialization.SerialName("lastPingAt")
+    val lastPingAt: String? = null,
+    @kotlinx.serialization.SerialName("clientPlatform")
+    val clientPlatform: String? = null
 )
 
 @Serializable
@@ -187,19 +215,29 @@ data class ActiveSessionSummary(
     @kotlinx.serialization.SerialName("status")
     val status: String,
     @kotlinx.serialization.SerialName("transportMode")
-    val transportMode: String,
+    val transportMode: String = "walk",
     @kotlinx.serialization.SerialName("shareToken")
-    val shareToken: String?,
+    val shareToken: String? = null,
     @kotlinx.serialization.SerialName("startedAt")
     val startedAt: String,
     @kotlinx.serialization.SerialName("expectedEndAt")
-    val expectedEndAt: String?,
+    val expectedEndAt: String? = null,
     @kotlinx.serialization.SerialName("lastPingAt")
-    val lastPingAt: String?,
+    val lastPingAt: String? = null,
     @kotlinx.serialization.SerialName("escalationLevel")
-    val escalationLevel: Int,
+    val escalationLevel: Int = 0,
     @kotlinx.serialization.SerialName("destAddress")
-    val destAddress: String?
+    val destAddress: String? = null,
+    @kotlinx.serialization.SerialName("snoozedUntil")
+    val snoozedUntil: String? = null,
+    @kotlinx.serialization.SerialName("pingCount")
+    val pingCount: Int? = null,
+    @kotlinx.serialization.SerialName("hasAlert")
+    val hasAlert: Boolean? = null,
+    @kotlinx.serialization.SerialName("lastLat")
+    val lastLat: String? = null,
+    @kotlinx.serialization.SerialName("lastLng")
+    val lastLng: String? = null
 )
 
 @Serializable
@@ -231,7 +269,7 @@ data class SnoozeRequest(
 @Serializable
 data class SnoozeResponse(
     @kotlinx.serialization.SerialName("sessionId")
-    val sessionId: String,
+    val sessionId: String? = null,
     @kotlinx.serialization.SerialName("snoozedUntil")
     val snoozedUntil: String
 )

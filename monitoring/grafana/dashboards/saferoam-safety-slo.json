@@ -1,0 +1,170 @@
+{
+  "id": null,
+  "uid": "saferoam-safety-slo",
+  "title": "SafeRoam — Safety Delivery, Outbox & Audit SLOs",
+  "tags": ["saferoam", "sos", "notifications", "outbox", "audit"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "SOS Delivery Latency (p50 / p95 / p99)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 5 },
+              { "color": "red", "value": 15 }
+            ]
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum by (le, channel) (rate(saferoam_sos_delivery_latency_seconds_bucket{status=~\"sent|delivered\"}[5m])))",
+          "legendFormat": "p50 {{channel}}"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, channel) (rate(saferoam_sos_delivery_latency_seconds_bucket{status=~\"sent|delivered\"}[5m])))",
+          "legendFormat": "p95 {{channel}}"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by (le, channel) (rate(saferoam_sos_delivery_latency_seconds_bucket{status=~\"sent|delivered\"}[5m])))",
+          "legendFormat": "p99 {{channel}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Failed Notifications by Channel / Provider / Reason",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 0.1 }
+            ]
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (channel, provider, reason_class) (rate(saferoam_notification_failures_total[5m]))",
+          "legendFormat": "{{channel}} / {{provider}} ({{reason_class}})"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Oldest Pending Outbox Age (Lag)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 30 },
+              { "color": "red", "value": 120 }
+            ]
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "max by (service) (saferoam_outbox_oldest_pending_age_seconds)",
+          "legendFormat": "{{service}} oldest pending age"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Outbox Publish Lag (p95)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, service) (rate(saferoam_outbox_publish_lag_seconds_bucket[5m])))",
+          "legendFormat": "{{service}} p95 publish lag"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Outbox Backlog & Failed (DLQ) Counts",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 16 },
+      "targets": [
+        {
+          "expr": "sum by (service) (saferoam_outbox_pending_count)",
+          "legendFormat": "{{service}} pending"
+        },
+        {
+          "expr": "sum by (service) (saferoam_outbox_failed_count)",
+          "legendFormat": "{{service}} failed/DLQ"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Alert Delivery Outcomes & Fallbacks",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 16 },
+      "targets": [
+        {
+          "expr": "sum(rate(saferoam_alert_deliveries_sent_total[5m]))",
+          "legendFormat": "sent/s"
+        },
+        {
+          "expr": "sum(rate(saferoam_alert_deliveries_delivered_receipts_total[5m]))",
+          "legendFormat": "delivered receipts/s"
+        },
+        {
+          "expr": "sum(rate(saferoam_alert_deliveries_fallback_total[5m]))",
+          "legendFormat": "fallbacks/s"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Audit Log Hash Chain Integrity",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 16 },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "BROKEN", "color": "red" }, "1": { "text": "VALID", "color": "green" } } }
+          ]
+        }
+      },
+      "targets": [
+        {
+          "expr": "saferoam_audit_chain_valid",
+          "legendFormat": "chain status"
+        }
+      ]
+    }
+  ]
+}

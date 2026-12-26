@@ -555,6 +555,52 @@ export interface AdminEscalation {
   locationRedacted: boolean;
 }
 
+export interface GeocodeSearchResult {
+  name: string;
+  lat: number;
+  lon: number;
+  displayName?: string | null;
+}
+
+export type EmergencyServiceType = "police" | "hospital" | "pharmacy" | "help_center";
+
+export interface EmergencyServiceDto {
+  id: string;
+  name: string;
+  type: EmergencyServiceType;
+  lat: number;
+  lng: number;
+  phone?: string | null;
+  address?: string | null;
+}
+
+export interface RouteGeometry {
+  routePolyline: string;
+  distanceMeters: number;
+  expectedDurationS: number;
+}
+
+export interface PingResult {
+  accepted?: boolean;
+  deduplicated?: boolean;
+}
+
+export interface EndSessionResult {
+  ok: boolean;
+}
+
+export interface ManualSosResult {
+  alertId: string;
+  idempotencyKey: string;
+  deduplicated: boolean;
+  deliveryStatus: string;
+  deliveryError?: string | null;
+}
+
+export interface EmergencyAcknowledgeResponse {
+  status: string;
+}
+
 export interface ApiEnvelope<T> {
   success: boolean;
   data: T;
@@ -588,10 +634,21 @@ export type ApiPathMethodMap = {
   '/users/me': 'GET';
   '/users/fcm-token': 'PUT';
   '/users/duress-password': 'PUT';
+  '/users/verification/request': 'POST';
+  '/users/verification/confirm': 'POST';
+  '/users/sessions': 'GET';
+  '/users/sessions/revoke-others': 'POST';
+  '/users/sessions/{jti}': 'DELETE';
+  '/users/preferences': 'GET' | 'PUT';
+  '/users/export': 'GET';
+  '/users/delete': 'POST';
   '/contacts': 'GET' | 'POST';
   '/contacts/{contactId}': 'PATCH' | 'DELETE';
   '/contacts/reorder': 'PUT';
   '/geocode/search': 'GET';
+  '/geocode/reverse': 'GET';
+  '/geocode/nearby': 'GET';
+  '/routing/route': 'GET';
   '/sessions/start': 'POST';
   '/sessions/active': 'GET';
   '/sessions/history': 'GET';
@@ -649,6 +706,7 @@ export type ApiPathMethodMap = {
   '/admin/escalations/{alertId}/escalate': 'POST';
   '/admin/escalations/{alertId}/resolve': 'POST';
   '/admin/audit-logs': 'GET';
+  '/admin/audit-logs/verify': 'GET';
   '/admin/feature-flags': 'GET';
   '/admin/feature-flags/{flagKey}': 'PATCH';
   '/admin/webhooks': 'GET' | 'POST';

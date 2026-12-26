@@ -4,10 +4,16 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Connect, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { createMockApiMiddleware } from './mock-api';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ADMIN_DIST_DIR = path.resolve(__dirname, '../web-admin/dist/admin/browser');
+const MOCK_PATH_PATTERN = /(^|[\\/])mock-api(\.[cm]?[jt]s|[\\/]|$)/;
+const FORBIDDEN_PROD_PATTERNS = [
+  'createMockApiMiddleware',
+  'saferoam-mock-api',
+  'SafeRoamAdmin2026!',
+  'SafeRoam2026!',
+];
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -86,27 +92,75 @@ function adminConsolePlugin(): Plugin {
   };
 }
 
-function mockApiPlugin(enabled: boolean): Plugin {
+function blockMockInProductionPlugin(): Plugin {
   return {
-    name: 'saferoam-mock-api',
-    configureServer(server) {
-      if (enabled) server.middlewares.use(createMockApiMiddleware());
+    name: 'saferoam-block-mock-in-production',
+    enforce: 'pre',
+    resolveId(source) {
+      if (MOCK_PATH_PATTERN.test(source)) {
+        throw new Error(`Mock module "${source}" must never be imported in production builds.`);
+      }
+      return null;
     },
-    configurePreviewServer(server) {
-      if (enabled) server.middlewares.use(createMockApiMiddleware());
+    generateBundle(_options, bundle) {
+      for (const [fileName, output] of Object.entries(bundle)) {
+        if (output.type !== 'chunk') continue;
+        for (const forbidden of FORBIDDEN_PROD_PATTERNS) {
+          if (output.code.includes(forbidden)) {
+            throw new Error(
+              `Production bundle chunk "${fileName}" contains forbidden mock marker "${forbidden}".`
+            );
+          }
+        }
+      }
     },
   };
 }
 
-export default defineConfig(({ mode }) => {
+function mockApiPlugin(enabled: boolean): Plugin {
+  return {
+    name: 'saferoam-mock-api',
+    async configureServer(server) {
+      if (!enabled) return;
+      const { createMockApiMiddleware } = await import('./mock-api.ts');
+      server.middlewares.use(createMockApiMiddleware());
+    },
+  };
+}
+
+export default defineConfig(({ command, mode }) => {
   const environment = loadEnv(mode, process.cwd(), '');
   const proxyTarget = environment.SAFEROAM_API_PROXY_TARGET;
   const hasProxy =
     /^https?:\/\//.test(proxyTarget ?? '') &&
     !(proxyTarget ?? '').includes('api.saferoam.app');
+  const isProd = mode === 'production';
+  const enableMock = command === 'serve' && !isProd && !hasProxy;
 
   return {
-    plugins: [react(), tailwindcss(), adminConsolePlugin(), mockApiPlugin(!hasProxy)],
+    define: {
+      __SAFEROAM_DEMO_MODE__: JSON.stringify(!isProd && !hasProxy),
+    },
+    plugins: [
+      react(),
+      tailwindcss(),
+      adminConsolePlugin(),
+      ...(isProd ? [blockMockInProductionPlugin()] : [mockApiPlugin(enableMock)]),
+    ],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined;
+            if (id.includes('react-dom') || id.includes('/react/')) return 'vendor-react';
+            if (id.includes('lucide-react')) return 'vendor-icons';
+            if (id.includes('firebase')) return 'vendor-firebase';
+            if (id.includes('@noble/post-quantum')) return 'vendor-pqc';
+            return undefined;
+          },
+        },
+      },
+    },
     server: {
       port: 3000,
       host: '0.0.0.0',

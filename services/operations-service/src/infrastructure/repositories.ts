@@ -1,8 +1,16 @@
+import crypto from 'node:crypto';
 import {
+  AUDIT_CHAIN_GENESIS_HASH,
+  AUDIT_CHAIN_VERSION,
+  computeAuditEntryHash,
   ConflictError,
   decodeCursor,
+  resolveAuditChainHmacKey,
+  verifyAuditLogChain,
   type AccessGrantDurationHours,
   type AccessGrantStatus,
+  type AuditChainVerificationResult,
+  type ChainedAuditEntry,
   type GrantableAdminRole,
   type IncidentSeverity,
   type IncidentStatus,
@@ -145,26 +153,79 @@ function mapSupportTicket(r: SupportTicketRow): SupportTicket {
   };
 }
 
+function normalizeAuditTimestamp(value: string | Date): string {
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
 export class PostgresOperationsRepository implements OperationsRepository {
-  constructor(private readonly db: SqlExecutor) {}
+  private readonly hmacKey: string | undefined;
+
+  constructor(
+    private readonly db: SqlExecutor,
+    options: { readonly auditChainHmacKey?: string } = {}
+  ) {
+    this.hmacKey = resolveAuditChainHmacKey(options.auditChainHmacKey);
+  }
 
   public async recordAudit(log: StoredAuditLog): Promise<StoredAuditLog> {
-    await this.db.query(
-      `INSERT INTO audit_logs (id, actor_id, actor_role, action, resource_type, resource_id, outcome, metadata, recorded_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9)`,
-      [
-        log.id,
-        log.actorId,
-        log.actorRole,
-        log.action,
-        log.resourceType,
-        log.resourceId,
-        log.outcome,
-        log.metadata ? JSON.stringify(log.metadata) : null,
-        log.recordedAt,
-      ]
-    );
-    return log;
+    const recordedAtIso = normalizeAuditTimestamp(log.recordedAt);
+    return this.db.withTransaction(async (tx) => {
+      // Serialize chain appends across replicas to prevent forks
+      await tx.query(`SELECT pg_advisory_xact_lock(741852963)`);
+      const latestRes = await tx.query<{ seq: string | number; entry_hash: string | null }>(
+        `SELECT seq, entry_hash FROM audit_logs ORDER BY seq DESC LIMIT 1`
+      );
+      const latest = latestRes.rows[0];
+      const nextSeq = latest ? Number(latest.seq) + 1 : 1;
+      const prevHash = latest?.entry_hash ?? AUDIT_CHAIN_GENESIS_HASH;
+      const entryHash = computeAuditEntryHash(
+        {
+          chainVersion: AUDIT_CHAIN_VERSION,
+          seq: nextSeq,
+          id: log.id,
+          actorId: log.actorId,
+          actorRole: log.actorRole,
+          action: log.action,
+          resourceType: log.resourceType,
+          resourceId: log.resourceId,
+          outcome: log.outcome,
+          metadata: log.metadata ?? null,
+          recordedAt: recordedAtIso,
+        },
+        prevHash,
+        this.hmacKey
+      );
+
+      await tx.query(
+        `INSERT INTO audit_logs
+           (id, actor_id, actor_role, action, resource_type, resource_id, outcome, metadata, recorded_at, seq, prev_hash, entry_hash, chain_version)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12, $13)`,
+        [
+          log.id,
+          log.actorId,
+          log.actorRole,
+          log.action,
+          log.resourceType,
+          log.resourceId,
+          log.outcome,
+          log.metadata ? JSON.stringify(log.metadata) : null,
+          recordedAtIso,
+          nextSeq,
+          prevHash,
+          entryHash,
+          AUDIT_CHAIN_VERSION,
+        ]
+      );
+
+      return {
+        ...log,
+        recordedAt: recordedAtIso,
+        seq: nextSeq,
+        prevHash,
+        entryHash,
+        chainVersion: AUDIT_CHAIN_VERSION,
+      };
+    });
   }
 
   public async listAuditLogs(limit: number, cursor?: string | null): Promise<StoredAuditLog[]> {
@@ -186,7 +247,11 @@ export class PostgresOperationsRepository implements OperationsRepository {
       resource_id: string;
       outcome: 'success' | 'denied' | 'failure';
       metadata: Record<string, string | number | boolean | null> | null;
-      recorded_at: string;
+      recorded_at: string | Date;
+      seq?: string | number | null;
+      prev_hash?: string | null;
+      entry_hash?: string | null;
+      chain_version?: number | null;
     }>(
       `SELECT * FROM audit_logs ${whereSql} ORDER BY recorded_at DESC, id DESC LIMIT $${params.length}`,
       params
@@ -200,13 +265,57 @@ export class PostgresOperationsRepository implements OperationsRepository {
       resourceId: r.resource_id,
       outcome: r.outcome,
       metadata: r.metadata ?? undefined,
-      recordedAt: r.recorded_at,
+      recordedAt: r.recorded_at instanceof Date ? r.recorded_at.toISOString() : r.recorded_at,
+      seq: r.seq != null ? Number(r.seq) : undefined,
+      prevHash: r.prev_hash ?? undefined,
+      entryHash: r.entry_hash ?? undefined,
+      chainVersion: r.chain_version ?? undefined,
     }));
   }
 
   public async countAuditLogs(): Promise<number> {
     const res = await this.db.query<{ count: string }>(`SELECT COUNT(*)::text AS count FROM audit_logs`);
     return Number(res.rows[0]?.count ?? 0);
+  }
+
+  public async verifyAuditChain(): Promise<AuditChainVerificationResult> {
+    const res = await this.db.query<{
+      id: string;
+      actor_id: string;
+      actor_role: string;
+      action: string;
+      resource_type: string;
+      resource_id: string;
+      outcome: string;
+      metadata: Record<string, unknown> | null;
+      recorded_at: string | Date;
+      seq: string | number;
+      prev_hash: string | null;
+      entry_hash: string | null;
+      chain_version: number;
+    }>(
+      `SELECT id, actor_id, actor_role, action, resource_type, resource_id, outcome, metadata, recorded_at, seq, prev_hash, entry_hash, chain_version
+       FROM audit_logs
+       ORDER BY seq ASC`
+    );
+
+    const entries: ChainedAuditEntry[] = res.rows.map((r) => ({
+      chainVersion: Number(r.chain_version ?? AUDIT_CHAIN_VERSION),
+      seq: Number(r.seq),
+      id: r.id,
+      actorId: r.actor_id,
+      actorRole: r.actor_role,
+      action: r.action,
+      resourceType: r.resource_type,
+      resourceId: r.resource_id,
+      outcome: r.outcome,
+      metadata: r.metadata ?? null,
+      recordedAt: normalizeAuditTimestamp(r.recorded_at),
+      prevHash: r.prev_hash ?? '',
+      entryHash: r.entry_hash ?? '',
+    }));
+
+    return verifyAuditLogChain(entries, this.hmacKey);
   }
 
   public async listFeatureFlags(): Promise<FeatureFlag[]> {
@@ -581,8 +690,32 @@ export class PostgresOperationsRepository implements OperationsRepository {
     grant: AdminAccessGrant,
     event: AdminAccessGrantEvent
   ): Promise<{ grant: AdminAccessGrant; events: AdminAccessGrantEvent[] }> {
+    const nowIso = new Date().toISOString();
     try {
       return await this.db.withTransaction(async (tx) => {
+        // Expire stale pending/approved grants for the same (target_admin_id, target_role)
+        // inside the same transaction so the partial unique index does not block re-requests.
+        const expiredRes = await tx.query<{ id: string }>(
+          `UPDATE admin_access_grants
+              SET status = 'expired',
+                  version = version + 1,
+                  updated_at = $3::timestamptz
+            WHERE target_admin_id = $1
+              AND target_role = $2
+              AND status IN ('pending', 'pending_second_approval', 'approved')
+              AND expires_at <= $3::timestamptz
+            RETURNING id`,
+          [grant.targetAdminId, grant.targetRole, nowIso]
+        );
+        for (const row of expiredRes.rows) {
+          await tx.query(
+            `INSERT INTO admin_access_grant_events
+               (id, grant_id, event, actor_id, actor_role, recorded_at)
+             VALUES ($1, $2, 'expired', 'system', 'system', $3::timestamptz)`,
+            [crypto.randomUUID(), row.id, nowIso]
+          );
+        }
+
         await tx.query(
           `INSERT INTO admin_access_grants
              (id, requester_id, target_admin_id, target_role, duration_hours, reason, status,
@@ -911,9 +1044,44 @@ export class InMemoryOperationsRepository implements OperationsRepository {
     ],
   ]);
 
+  private readonly auditChainHmacKey: string | undefined;
+
+  constructor(options: { readonly auditChainHmacKey?: string } = {}) {
+    this.auditChainHmacKey = resolveAuditChainHmacKey(options.auditChainHmacKey);
+  }
+
   public async recordAudit(log: StoredAuditLog): Promise<StoredAuditLog> {
-    this.auditLogs.unshift(log);
-    return log;
+    const recordedAtIso = normalizeAuditTimestamp(log.recordedAt);
+    const latest = this.auditLogs[0];
+    const nextSeq = latest?.seq !== undefined ? latest.seq + 1 : 1;
+    const prevHash = latest?.entryHash ?? AUDIT_CHAIN_GENESIS_HASH;
+    const entryHash = computeAuditEntryHash(
+      {
+        chainVersion: AUDIT_CHAIN_VERSION,
+        seq: nextSeq,
+        id: log.id,
+        actorId: log.actorId,
+        actorRole: log.actorRole,
+        action: log.action,
+        resourceType: log.resourceType,
+        resourceId: log.resourceId,
+        outcome: log.outcome,
+        metadata: log.metadata ?? null,
+        recordedAt: recordedAtIso,
+      },
+      prevHash,
+      this.auditChainHmacKey
+    );
+    const stored: StoredAuditLog = {
+      ...log,
+      recordedAt: recordedAtIso,
+      seq: nextSeq,
+      prevHash,
+      entryHash,
+      chainVersion: AUDIT_CHAIN_VERSION,
+    };
+    this.auditLogs.unshift(stored);
+    return stored;
   }
 
   public async listAuditLogs(limit: number, cursor?: string | null): Promise<StoredAuditLog[]> {
@@ -937,6 +1105,25 @@ export class InMemoryOperationsRepository implements OperationsRepository {
 
   public async countAuditLogs(): Promise<number> {
     return this.auditLogs.length;
+  }
+
+  public async verifyAuditChain(): Promise<AuditChainVerificationResult> {
+    const entries: ChainedAuditEntry[] = this.auditLogs.map((log) => ({
+      chainVersion: log.chainVersion ?? AUDIT_CHAIN_VERSION,
+      seq: log.seq ?? 0,
+      id: log.id,
+      actorId: log.actorId,
+      actorRole: log.actorRole,
+      action: log.action,
+      resourceType: log.resourceType,
+      resourceId: log.resourceId,
+      outcome: log.outcome,
+      metadata: log.metadata ?? null,
+      recordedAt: normalizeAuditTimestamp(log.recordedAt),
+      prevHash: log.prevHash ?? '',
+      entryHash: log.entryHash ?? '',
+    }));
+    return verifyAuditLogChain(entries, this.auditChainHmacKey);
   }
 
   public async listFeatureFlags(): Promise<FeatureFlag[]> {
@@ -1139,7 +1326,10 @@ export class InMemoryOperationsRepository implements OperationsRepository {
     event: AdminAccessGrantEvent
   ): Promise<{ grant: AdminAccessGrant; events: AdminAccessGrantEvent[] }> {
     const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const staleGrants: AdminAccessGrant[] = [];
     // Enforce partial unique index on (targetAdminId, targetRole) for open/approved unexpired grants.
+    // Check for unexpired conflicts before mutating stale rows to match Postgres transaction rollback.
     for (const existing of this.accessGrants.values()) {
       const isOpenStatus =
         existing.status === 'pending' ||
@@ -1148,13 +1338,30 @@ export class InMemoryOperationsRepository implements OperationsRepository {
       if (
         isOpenStatus &&
         existing.targetAdminId === grant.targetAdminId &&
-        existing.targetRole === grant.targetRole &&
-        Date.parse(existing.expiresAt) > nowMs
+        existing.targetRole === grant.targetRole
       ) {
-        throw new ConflictError(
-          `An active or pending "${grant.targetRole}" grant already exists for this administrator.`
-        );
+        if (Date.parse(existing.expiresAt) > nowMs) {
+          throw new ConflictError(
+            `An active or pending "${grant.targetRole}" grant already exists for this administrator.`
+          );
+        }
+        staleGrants.push(existing);
       }
+    }
+    for (const stale of staleGrants) {
+      stale.status = 'expired';
+      stale.version += 1;
+      stale.updatedAt = nowIso;
+      this.accessGrantEvents.push(
+        Object.freeze({
+          id: crypto.randomUUID(),
+          grantId: stale.id,
+          event: 'expired',
+          actorId: 'system',
+          actorRole: 'system',
+          recordedAt: nowIso,
+        })
+      );
     }
     const copy: AdminAccessGrant = { ...grant };
     this.accessGrants.set(copy.id, copy);

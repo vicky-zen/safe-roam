@@ -1139,4 +1139,85 @@ test('PostgreSQL smoke: migrations, boot of all 6 database-backed services, and 
     .get('operations')
     .query('SELECT COUNT(*)::int AS cnt FROM admin_webhooks WHERE name = $1', ['Smoke SOC Webhook']);
   assert.equal(pgHooks.rows[0].cnt, 1);
+
+  // Verify real PostgreSQL partial unique index + transactional stale-grant expiry on re-request
+  const { PostgresOperationsRepository } = await import(
+    '../services/operations-service/dist/infrastructure/repositories.js'
+  );
+  const opsRepo = new PostgresOperationsRepository(serviceDbs.get('operations'));
+  const targetAdminId = crypto.randomUUID();
+  const staleGrantId = crypto.randomUUID();
+  const freshGrantId = crypto.randomUUID();
+  await opsRepo.createAccessGrantWithEvent(
+    {
+      id: staleGrantId,
+      requesterId: userId,
+      targetAdminId,
+      targetRole: 'auditor',
+      durationHours: 1,
+      reason: 'Expired smoke grant',
+      status: 'approved',
+      requestedAt: '2020-01-01T00:00:00.000Z',
+      expiresAt: '2020-01-01T01:00:00.000Z',
+      approvedBy: userId,
+      approvedAt: '2020-01-01T00:05:00.000Z',
+      secondApprovedBy: null,
+      secondApprovedAt: null,
+      rejectedBy: null,
+      rejectedAt: null,
+      revokedBy: null,
+      revokedAt: null,
+      decisionNote: null,
+      version: 1,
+      updatedAt: '2020-01-01T00:05:00.000Z',
+    },
+    {
+      id: crypto.randomUUID(),
+      grantId: staleGrantId,
+      event: 'requested',
+      actorId: userId,
+      actorRole: 'super_admin',
+      recordedAt: '2020-01-01T00:00:00.000Z',
+    }
+  );
+  await opsRepo.createAccessGrantWithEvent(
+    {
+      id: freshGrantId,
+      requesterId: userId,
+      targetAdminId,
+      targetRole: 'auditor',
+      durationHours: 4,
+      reason: 'Renewed smoke grant',
+      status: 'pending',
+      requestedAt: new Date().toISOString(),
+      expiresAt: '2099-01-01T00:00:00.000Z',
+      approvedBy: null,
+      approvedAt: null,
+      secondApprovedBy: null,
+      secondApprovedAt: null,
+      rejectedBy: null,
+      rejectedAt: null,
+      revokedBy: null,
+      revokedAt: null,
+      decisionNote: null,
+      version: 1,
+      updatedAt: new Date().toISOString(),
+    },
+    {
+      id: crypto.randomUUID(),
+      grantId: freshGrantId,
+      event: 'requested',
+      actorId: userId,
+      actorRole: 'super_admin',
+      recordedAt: new Date().toISOString(),
+    }
+  );
+  const expiredRow = await opsRepo.getAccessGrantById(staleGrantId);
+  assert.equal(expiredRow?.status, 'expired');
+  assert.equal(expiredRow?.version, 2);
+  const expiredEvents = (await opsRepo.listAccessGrantEventsByGrantIds([staleGrantId])).get(staleGrantId) ?? [];
+  assert.deepEqual(
+    expiredEvents.map((e) => e.event),
+    ['requested', 'expired']
+  );
 });

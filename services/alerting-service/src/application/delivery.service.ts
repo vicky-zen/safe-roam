@@ -1,5 +1,11 @@
 import crypto from 'node:crypto';
 import {
+  PrometheusHistogram,
+  PrometheusLabeledCounter,
+  SOS_DELIVERY_LATENCY_BUCKETS_SECONDS,
+  type OtelTelemetry,
+} from '@saferoam/contracts';
+import {
   summarizeAlertDeliveries,
   type AlertDeliveryRecord,
   type AlertDeliveryRepository,
@@ -158,6 +164,7 @@ export interface DeliveryOrchestratorOptions {
   readonly retryBaseDelayMs?: number;
   readonly retryMaxDelayMs?: number;
   readonly publicAppUrl?: string;
+  readonly telemetry?: OtelTelemetry;
   readonly logger?: {
     info: (msg: string, fields?: Record<string, unknown>) => void;
     warn: (msg: string, fields?: Record<string, unknown>) => void;
@@ -208,6 +215,15 @@ export class AlertDeliveryOrchestrator {
     failedTotal: 0,
     fallbackTriggeredTotal: 0,
   };
+  private readonly sosDeliveryLatency = new PrometheusHistogram(
+    'saferoam_sos_delivery_latency_seconds',
+    'End-to-end latency in seconds from alert creation to notification provider dispatch/delivery',
+    SOS_DELIVERY_LATENCY_BUCKETS_SECONDS
+  );
+  private readonly notificationFailures = new PrometheusLabeledCounter(
+    'saferoam_notification_failures_total',
+    'Total notification delivery failures partitioned by channel, provider, and reason class'
+  );
 
   constructor(
     private readonly alertRepo: AlertRepository,
@@ -229,6 +245,20 @@ export class AlertDeliveryOrchestrator {
 
   public getStats(): DeliveryOrchestratorStats {
     return { ...this.stats };
+  }
+
+  public getMetricLines(): string[] {
+    return [
+      ...this.sosDeliveryLatency.toPrometheusLines(),
+      ...this.notificationFailures.toPrometheusLines(),
+    ];
+  }
+
+  private observeAlertLatency(alert: AlertRecord, channel: DeliveryChannel, status: DeliveryStatus): void {
+    const createdMs = Date.parse(alert.createdAt);
+    if (!Number.isFinite(createdMs)) return;
+    const elapsedSeconds = Math.max(0, (Date.now() - createdMs) / 1000);
+    this.sosDeliveryLatency.observe(elapsedSeconds, { channel, status });
   }
 
   private getProvider(channel: DeliveryChannel): NotificationProvider | undefined {
@@ -429,7 +459,7 @@ export class AlertDeliveryOrchestrator {
         updatedAt: now,
       };
       await this.deliveryRepo.create(record);
-      await this.attemptDelivery(record, effectiveAlert);
+      await this.attemptDelivery(record, effectiveAlert, traceparent);
     }
 
     const finalDeliveries = await this.deliveryRepo.listByAlertId(alert.id);
@@ -531,7 +561,8 @@ export class AlertDeliveryOrchestrator {
    */
   public async attemptDelivery(
     delivery: AlertDeliveryRecord,
-    alertOverride?: AlertRecord
+    alertOverride?: AlertRecord,
+    traceparent?: string
   ): Promise<AlertDeliveryRecord> {
     if (delivery.status === 'sent' || delivery.status === 'delivered') {
       return delivery;
@@ -545,6 +576,20 @@ export class AlertDeliveryOrchestrator {
     const now = new Date().toISOString();
     const provider = this.getProvider(delivery.channel);
     const nextAttempts = delivery.attempts + 1;
+    const providerLabel = provider?.providerName ?? `unconfigured_${delivery.channel}`;
+
+    const span = this.options.telemetry?.startSpan('alert.delivery.attempt', {
+      parentTraceparent: traceparent,
+      kind: 'CLIENT',
+      attributes: {
+        'saferoam.channel': delivery.channel,
+        'saferoam.provider': providerLabel,
+        'saferoam.alert_type': alert.alertType,
+        'saferoam.severity': alert.severity,
+        'saferoam.attempt': nextAttempts,
+        'saferoam.escalation_level': delivery.escalationLevel ?? 1,
+      },
+    });
 
     if (!provider || !provider.isConfigured()) {
       const reason = `No configured ${delivery.channel} provider available.`;
@@ -558,6 +603,15 @@ export class AlertDeliveryOrchestrator {
       };
       await this.deliveryRepo.update(failed);
       this.stats.failedTotal += 1;
+      this.notificationFailures.inc({
+        channel: delivery.channel,
+        provider: providerLabel,
+        reason_class: 'unconfigured',
+      });
+      span?.setAttribute('saferoam.delivery_status', 'failed');
+      span?.setAttribute('saferoam.failure_reason_class', 'unconfigured');
+      span?.setStatus('ERROR', reason);
+      span?.end();
       await this.triggerFallbackIfAvailable(failed, alert);
       return failed;
     }
@@ -596,9 +650,14 @@ export class AlertDeliveryOrchestrator {
       };
       await this.deliveryRepo.update(updated);
       this.stats.sentTotal += 1;
+      this.observeAlertLatency(alert, delivery.channel, result.status);
       if (result.status === 'delivered') {
         this.stats.deliveredReceiptsTotal += 1;
       }
+      span?.setAttribute('saferoam.provider', result.provider);
+      span?.setAttribute('saferoam.delivery_status', result.status);
+      span?.setStatus('OK');
+      span?.end();
       return updated;
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
@@ -622,6 +681,15 @@ export class AlertDeliveryOrchestrator {
         };
         await this.deliveryRepo.update(retrying);
         this.stats.retriedTotal += 1;
+        this.notificationFailures.inc({
+          channel: delivery.channel,
+          provider: provider.providerName,
+          reason_class: 'retryable_error',
+        });
+        span?.setAttribute('saferoam.delivery_status', 'retrying');
+        span?.setAttribute('saferoam.failure_reason_class', 'retryable_error');
+        span?.setStatus('ERROR', 'Retryable delivery error');
+        span?.end();
         this.options.logger?.warn('Alert delivery attempt failed; scheduled retry', {
           deliveryId: delivery.id,
           alertId: delivery.alertId,
@@ -634,6 +702,7 @@ export class AlertDeliveryOrchestrator {
         return retrying;
       }
 
+      const reasonClass = retryable ? 'retries_exhausted' : 'permanent_error';
       const failed: AlertDeliveryRecord = {
         ...delivery,
         provider: provider.providerName,
@@ -645,6 +714,15 @@ export class AlertDeliveryOrchestrator {
       };
       await this.deliveryRepo.update(failed);
       this.stats.failedTotal += 1;
+      this.notificationFailures.inc({
+        channel: delivery.channel,
+        provider: provider.providerName,
+        reason_class: reasonClass,
+      });
+      span?.setAttribute('saferoam.delivery_status', 'failed');
+      span?.setAttribute('saferoam.failure_reason_class', reasonClass);
+      span?.setStatus('ERROR', reasonClass);
+      span?.end();
       this.options.logger?.error('Alert delivery failed permanently; checking channel fallback', {
         deliveryId: delivery.id,
         alertId: delivery.alertId,
@@ -792,10 +870,19 @@ export class AlertDeliveryOrchestrator {
 
     if (nextStatus === 'delivered' && existing.status !== 'delivered') {
       this.stats.deliveredReceiptsTotal += 1;
+      const alert = await this.alertRepo.findById(updated.alertId);
+      if (alert) {
+        this.observeAlertLatency(alert, updated.channel, 'delivered');
+      }
     }
 
     if (nextStatus === 'failed' || nextStatus === 'bounced') {
       this.stats.failedTotal += 1;
+      this.notificationFailures.inc({
+        channel: updated.channel,
+        provider: updated.provider,
+        reason_class: nextStatus === 'bounced' ? 'provider_receipt_bounced' : 'provider_receipt_failed',
+      });
       const alert = await this.alertRepo.findById(updated.alertId);
       if (alert) {
         await this.triggerFallbackIfAvailable(updated, alert);

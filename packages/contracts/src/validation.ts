@@ -443,6 +443,67 @@ export const geocodeSearchQuerySchema = z.object({
     }),
 });
 
+function finiteCoordQuerySchema(label: string, min: number, max: number) {
+  return z
+    .string({ message: `${label} is required.` })
+    .trim()
+    .min(1, `${label} is required.`)
+    .refine((val) => /^-?\d+(?:\.\d+)?$/.test(val), `${label} must be a valid decimal number.`)
+    .transform((val, ctx) => {
+      const n = Number(val);
+      if (!Number.isFinite(n) || n < min || n > max) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `${label} must be between ${min} and ${max}.`,
+        });
+        return z.NEVER;
+      }
+      return n;
+    });
+}
+
+function boundedIntQuerySchema(label: string, defaultVal: number, min: number, max: number) {
+  return z
+    .string()
+    .trim()
+    .optional()
+    .transform((val, ctx) => {
+      if (!val) return defaultVal;
+      if (!/^\d+$/.test(val)) {
+        ctx.addIssue({ code: 'custom', message: `${label} must be an integer between ${min} and ${max}.` });
+        return z.NEVER;
+      }
+      const n = Number.parseInt(val, 10);
+      if (!Number.isFinite(n) || n < min || n > max) {
+        ctx.addIssue({ code: 'custom', message: `${label} must be an integer between ${min} and ${max}.` });
+        return z.NEVER;
+      }
+      return n;
+    });
+}
+
+export const geocodeReverseQuerySchema = z.object({
+  lat: finiteCoordQuerySchema('lat', -90, 90),
+  lng: finiteCoordQuerySchema('lng', -180, 180),
+});
+
+export const geocodeNearbyQuerySchema = z.object({
+  lat: finiteCoordQuerySchema('lat', -90, 90),
+  lng: finiteCoordQuerySchema('lng', -180, 180),
+  radius: boundedIntQuerySchema('radius', 3000, 100, 15000),
+  limit: boundedIntQuerySchema('limit', 20, 1, 50),
+});
+
+export const ROUTING_MODES = ['walk', 'driving', 'cycling'] as const;
+
+export const routingRouteQuerySchema = z.object({
+  originLat: finiteCoordQuerySchema('originLat', -90, 90),
+  originLng: finiteCoordQuerySchema('originLng', -180, 180),
+  destLat: finiteCoordQuerySchema('destLat', -90, 90),
+  destLng: finiteCoordQuerySchema('destLng', -180, 180),
+  mode: z.enum(ROUTING_MODES).optional().default('walk'),
+});
+
 export const startSessionBodySchema = z
   .object({
     originLat: latitudeSchema.optional(),

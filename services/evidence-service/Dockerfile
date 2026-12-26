@@ -1,21 +1,21 @@
 # syntax=docker/dockerfile:1.7
 FROM node:22-slim AS builder
 WORKDIR /app
-RUN printf '{"name":"saferoam-evidence-build","private":true,"workspaces":["packages/contracts","services/evidence-service"]}\n' > package.json
+COPY package.json package-lock.json ./
 COPY packages/contracts/package.json packages/contracts/tsconfig.json ./packages/contracts/
 COPY packages/contracts/src ./packages/contracts/src
 COPY services/evidence-service/package.json services/evidence-service/tsconfig.json ./services/evidence-service/
 COPY services/evidence-service/src ./services/evidence-service/src
-RUN npm install --ignore-scripts \
+RUN npm ci --workspace=packages/contracts --workspace=services/evidence-service --include-workspace-root=false --ignore-scripts \
   && npm --workspace=packages/contracts run build \
   && npm --workspace=services/evidence-service run build
 
 FROM node:22-slim AS deps
 WORKDIR /app
-RUN printf '{"name":"saferoam-evidence-runtime","private":true,"workspaces":["packages/contracts","services/evidence-service"]}\n' > package.json
+COPY package.json package-lock.json ./
 COPY packages/contracts/package.json ./packages/contracts/
 COPY services/evidence-service/package.json ./services/evidence-service/
-RUN npm install --omit=dev --ignore-scripts \
+RUN npm ci --workspace=packages/contracts --workspace=services/evidence-service --include-workspace-root=false --omit=dev --ignore-scripts \
   && rm -rf node_modules/@saferoam
 
 FROM node:22-slim AS runtime

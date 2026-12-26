@@ -176,4 +176,31 @@ CREATE INDEX IF NOT EXISTS idx_admin_access_grant_events_grant_recorded
   ON admin_access_grant_events (grant_id, recorded_at ASC, id ASC);
 `,
   },
+  {
+    version: '005_audit_log_hash_chain',
+    name: 'Add tamper-evident hash chain columns and append-only immutability trigger on audit_logs',
+    upSql: `
+ALTER TABLE audit_logs
+  ADD COLUMN IF NOT EXISTS seq BIGSERIAL,
+  ADD COLUMN IF NOT EXISTS prev_hash TEXT,
+  ADD COLUMN IF NOT EXISTS entry_hash TEXT,
+  ADD COLUMN IF NOT EXISTS chain_version INTEGER NOT NULL DEFAULT 1;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_audit_logs_seq
+  ON audit_logs (seq);
+
+CREATE OR REPLACE FUNCTION saferoam_prevent_audit_log_mutation()
+RETURNS TRIGGER AS $$
+BEGIN
+  RAISE EXCEPTION 'audit_logs is append-only and cannot be modified or deleted';
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_audit_logs_immutable ON audit_logs;
+CREATE TRIGGER trg_audit_logs_immutable
+  BEFORE UPDATE OR DELETE ON audit_logs
+  FOR EACH ROW
+  EXECUTE FUNCTION saferoam_prevent_audit_log_mutation();
+`,
+  },
 ];

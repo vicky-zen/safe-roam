@@ -1,18 +1,23 @@
 import crypto from 'node:crypto';
 import {
   adminJourneysQuerySchema,
+  BadGatewayError,
   batchPingsBodySchema,
   createCheckinBodySchema,
   createMicroserviceServer,
+  geocodeNearbyQuerySchema,
+  geocodeReverseQuerySchema,
   geocodeSearchQuerySchema,
   InMemoryOutbox,
   KafkaEventPublisher,
+  NotFoundError,
   OutboxRelayWorker,
   parseKafkaBrokers,
   parseQueryWithSchema,
   parseWithSchema,
   pingBodySchema,
   resolveAes256KeyBase64,
+  routingRouteQuerySchema,
   sessionHistoryQuerySchema,
   snoozeSessionBodySchema,
   startSessionBodySchema,
@@ -53,6 +58,73 @@ export interface JourneyAppOptions {
   readonly outboxBaseBackoffMs?: number;
   readonly outboxMaxBackoffMs?: number;
   readonly autoStartRelay?: boolean;
+  /** Optional fetch override for deterministic unit/contract tests. */
+  readonly fetchFn?: typeof fetch;
+  readonly otelEndpoint?: string;
+  readonly otelFetchImpl?: typeof fetch;
+}
+
+const ALLOWED_GEO_ROUTING_HOSTS = new Set([
+  'nominatim.openstreetmap.org',
+  'overpass-api.de',
+  'router.project-osrm.org',
+]);
+
+function assertAllowlistedUpstream(url: URL): string {
+  if (url.protocol !== 'https:' || !ALLOWED_GEO_ROUTING_HOSTS.has(url.hostname)) {
+    throw new BadGatewayError('Blocked disallowed upstream host.');
+  }
+  return url.toString();
+}
+
+function normalizeNominatimItem(raw: unknown): {
+  name: string;
+  lat: number;
+  lon: number;
+  displayName: string | null;
+} | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const row = raw as Record<string, unknown>;
+  const lat = Number(row.lat);
+  const lon = Number(row.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  const displayName =
+    typeof row.display_name === 'string' && row.display_name.trim().length > 0
+      ? row.display_name.trim()
+      : null;
+  const name =
+    typeof row.name === 'string' && row.name.trim().length > 0
+      ? row.name.trim()
+      : displayName ?? `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+  return { name, lat, lon, displayName };
+}
+
+function mapOverpassAmenityType(amenity: string): 'police' | 'hospital' | 'pharmacy' | 'help_center' {
+  switch (amenity) {
+    case 'police':
+      return 'police';
+    case 'hospital':
+      return 'hospital';
+    case 'pharmacy':
+      return 'pharmacy';
+    default:
+      return 'help_center';
+  }
+}
+
+function formatOverpassAddress(tags: Record<string, unknown>): string | null {
+  const full = typeof tags['addr:full'] === 'string' ? tags['addr:full'].trim() : '';
+  if (full) return full;
+  const parts = [tags['addr:housenumber'], tags['addr:street'], tags['addr:city']]
+    .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+    .map((v) => v.trim());
+  return parts.length > 0 ? parts.join(', ') : null;
+}
+
+function osrmProfileForMode(mode: 'walk' | 'driving' | 'cycling'): 'foot' | 'driving' | 'cycling' {
+  if (mode === 'driving') return 'driving';
+  if (mode === 'cycling') return 'cycling';
+  return 'foot';
 }
 
 export function createJourneyApp(options: JourneyAppOptions = {}) {
@@ -61,6 +133,7 @@ export function createJourneyApp(options: JourneyAppOptions = {}) {
   const key = resolveAes256KeyBase64('DATA_ENCRYPTION_KEY_BASE64', {
     explicitKey: options.encryptionKey,
   });
+  const fetchFn = options.fetchFn ?? fetch;
   const repository = options.repository ?? new InMemoryJourneyRepository();
   const outbox = options.outbox ?? new InMemoryOutbox();
   const cipher = new CoordinateCipher(key);
@@ -116,6 +189,8 @@ export function createJourneyApp(options: JourneyAppOptions = {}) {
       port,
       version,
       internalAuthSecret: options.internalAuthSecret,
+      otelEndpoint: options.otelEndpoint,
+      otelFetchImpl: options.otelFetchImpl,
       readinessCheck: options.db ? () => options.db!.ping() : undefined,
       onShutdown: async () => {
         outboxRelay?.stop();
@@ -130,18 +205,7 @@ export function createJourneyApp(options: JourneyAppOptions = {}) {
       customMetrics: () => {
         const lines: string[] = [];
         if (outboxRelay) {
-          const stats = outboxRelay.getStats();
-          lines.push(
-            `# HELP saferoam_outbox_published_total Outbox events published to Kafka`,
-            `# TYPE saferoam_outbox_published_total counter`,
-            `saferoam_outbox_published_total{service="journey-service"} ${stats.publishedTotal}`,
-            `# HELP saferoam_outbox_failed_attempts_total Outbox publish attempts that failed`,
-            `# TYPE saferoam_outbox_failed_attempts_total counter`,
-            `saferoam_outbox_failed_attempts_total{service="journey-service"} ${stats.failedAttemptsTotal}`,
-            `# HELP saferoam_outbox_dead_lettered_total Outbox events moved to failed/DLQ state`,
-            `# TYPE saferoam_outbox_dead_lettered_total counter`,
-            `saferoam_outbox_dead_lettered_total{service="journey-service"} ${stats.deadLetteredTotal}`
-          );
+          lines.push(...outboxRelay.getMetricLines('journey-service'));
         }
         if (checkinScheduler) {
           const cStats = checkinScheduler.getStats();
@@ -225,7 +289,7 @@ export function createJourneyApp(options: JourneyAppOptions = {}) {
         throw new UnauthorizedError('Authentication required.');
       }
 
-      // ── Allowlisted geocoding proxy ─────────────────────────────
+      // ── Allowlisted geocoding & routing proxies ─────────────────
       if (ctx.method === 'GET' && ctx.pathname === '/geocode/search') {
         const query = parseQueryWithSchema(geocodeSearchQuerySchema, ctx.query, 'geocode query');
         const q = query.q;
@@ -233,26 +297,204 @@ export function createJourneyApp(options: JourneyAppOptions = {}) {
           ctx.sendJson(200, { success: true, data: [] });
           return true;
         }
-        const countrycodes = query.countrycodes;
-        const limit = query.limit;
         const safeUrl = new URL('https://nominatim.openstreetmap.org/search');
         safeUrl.searchParams.set('format', 'json');
         safeUrl.searchParams.set('q', q);
-        safeUrl.searchParams.set('countrycodes', countrycodes);
-        safeUrl.searchParams.set('limit', String(limit));
+        safeUrl.searchParams.set('countrycodes', query.countrycodes);
+        safeUrl.searchParams.set('limit', String(query.limit));
+        let upstream: Response;
         try {
-          const upstream = await fetch(safeUrl.toString(), {
+          upstream = await fetchFn(assertAllowlistedUpstream(safeUrl), {
             headers: { 'User-Agent': 'SafeRoam-Journey-Service/2.0' },
             signal: AbortSignal.timeout(4000),
           });
-          if (upstream.ok) {
-            ctx.sendJson(200, { success: true, data: await upstream.json() });
-            return true;
-          }
         } catch {
-          // Controlled fallback
+          throw new BadGatewayError('Geocoding provider is temporarily unavailable.');
         }
-        ctx.sendJson(200, { success: true, data: [] });
+        if (!upstream.ok) {
+          throw new BadGatewayError('Geocoding provider returned an error.');
+        }
+        let payload: unknown;
+        try {
+          payload = await upstream.json();
+        } catch {
+          throw new BadGatewayError('Geocoding provider returned invalid JSON.');
+        }
+        const normalized = Array.isArray(payload)
+          ? payload
+              .map(normalizeNominatimItem)
+              .filter((item): item is NonNullable<typeof item> => item !== null)
+          : [];
+        ctx.sendJson(200, { success: true, data: normalized });
+        return true;
+      }
+
+      if (ctx.method === 'GET' && ctx.pathname === '/geocode/reverse') {
+        const query = parseQueryWithSchema(
+          geocodeReverseQuerySchema,
+          ctx.query,
+          'reverse geocode query'
+        );
+        const safeUrl = new URL('https://nominatim.openstreetmap.org/reverse');
+        safeUrl.searchParams.set('format', 'json');
+        safeUrl.searchParams.set('lat', String(query.lat));
+        safeUrl.searchParams.set('lon', String(query.lng));
+        let upstream: Response;
+        try {
+          upstream = await fetchFn(assertAllowlistedUpstream(safeUrl), {
+            headers: { 'User-Agent': 'SafeRoam-Journey-Service/2.0' },
+            signal: AbortSignal.timeout(4000),
+          });
+        } catch {
+          throw new BadGatewayError('Reverse geocoding provider is temporarily unavailable.');
+        }
+        if (!upstream.ok) {
+          throw new BadGatewayError('Reverse geocoding provider returned an error.');
+        }
+        let payload: unknown;
+        try {
+          payload = await upstream.json();
+        } catch {
+          throw new BadGatewayError('Reverse geocoding provider returned invalid JSON.');
+        }
+        const normalized = normalizeNominatimItem(payload);
+        if (!normalized) {
+          throw new NotFoundError('No address found for the supplied coordinates.');
+        }
+        ctx.sendJson(200, { success: true, data: normalized });
+        return true;
+      }
+
+      if (ctx.method === 'GET' && ctx.pathname === '/geocode/nearby') {
+        const query = parseQueryWithSchema(
+          geocodeNearbyQuerySchema,
+          ctx.query,
+          'nearby services query'
+        );
+        // Strictly validated finite numbers only — zero Overpass query injection surface.
+        const overpassQuery =
+          `[out:json][timeout:5];` +
+          `(node["amenity"~"^(police|hospital|pharmacy|fire_station)$"](around:${query.radius},${query.lat},${query.lng});` +
+          `way["amenity"~"^(police|hospital|pharmacy|fire_station)$"](around:${query.radius},${query.lat},${query.lng}););` +
+          `out center ${query.limit};`;
+        const safeUrl = new URL('https://overpass-api.de/api/interpreter');
+        let upstream: Response;
+        try {
+          upstream = await fetchFn(assertAllowlistedUpstream(safeUrl), {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+              'User-Agent': 'SafeRoam-Journey-Service/2.0',
+            },
+            body: `data=${encodeURIComponent(overpassQuery)}`,
+            signal: AbortSignal.timeout(6000),
+          });
+        } catch {
+          throw new BadGatewayError('Nearby emergency services provider is temporarily unavailable.');
+        }
+        if (!upstream.ok) {
+          throw new BadGatewayError('Nearby emergency services provider returned an error.');
+        }
+        let payload: unknown;
+        try {
+          payload = await upstream.json();
+        } catch {
+          throw new BadGatewayError('Nearby emergency services provider returned invalid JSON.');
+        }
+        const elements =
+          payload && typeof payload === 'object' && Array.isArray((payload as Record<string, unknown>).elements)
+            ? ((payload as Record<string, unknown>).elements as unknown[])
+            : [];
+        const services = elements
+          .slice(0, query.limit)
+          .map((el) => {
+            if (!el || typeof el !== 'object') return null;
+            const item = el as Record<string, unknown>;
+            const center =
+              item.center && typeof item.center === 'object'
+                ? (item.center as Record<string, unknown>)
+                : null;
+            const lat = Number(item.lat ?? center?.lat);
+            const lng = Number(item.lon ?? center?.lon);
+            if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+            const tags =
+              item.tags && typeof item.tags === 'object'
+                ? (item.tags as Record<string, unknown>)
+                : {};
+            const amenity = typeof tags.amenity === 'string' ? tags.amenity : 'help_center';
+            const type = mapOverpassAmenityType(amenity);
+            const rawName = typeof tags.name === 'string' ? tags.name.trim() : '';
+            const name = rawName || amenity.replace(/_/g, ' ');
+            const phone =
+              typeof tags.phone === 'string' && tags.phone.trim()
+                ? tags.phone.trim()
+                : typeof tags['contact:phone'] === 'string' && tags['contact:phone'].trim()
+                  ? tags['contact:phone'].trim()
+                  : null;
+            const idPrefix = typeof item.type === 'string' ? item.type : 'node';
+            const id = `${idPrefix}-${String(item.id ?? `${lat.toFixed(5)}_${lng.toFixed(5)}`)}`;
+            return {
+              id,
+              name,
+              type,
+              lat,
+              lng,
+              phone,
+              address: formatOverpassAddress(tags),
+            };
+          })
+          .filter((svc): svc is NonNullable<typeof svc> => svc !== null);
+        ctx.sendJson(200, { success: true, data: services });
+        return true;
+      }
+
+      if (ctx.method === 'GET' && ctx.pathname === '/routing/route') {
+        const query = parseQueryWithSchema(routingRouteQuerySchema, ctx.query, 'routing query');
+        const profile = osrmProfileForMode(query.mode);
+        const safeUrl = new URL(
+          `https://router.project-osrm.org/route/v1/${profile}/${query.originLng},${query.originLat};${query.destLng},${query.destLat}`
+        );
+        safeUrl.searchParams.set('overview', 'full');
+        safeUrl.searchParams.set('geometries', 'polyline');
+        let upstream: Response;
+        try {
+          upstream = await fetchFn(assertAllowlistedUpstream(safeUrl), {
+            headers: { 'User-Agent': 'SafeRoam-Journey-Service/2.0' },
+            signal: AbortSignal.timeout(5000),
+          });
+        } catch {
+          throw new BadGatewayError('Routing provider is temporarily unavailable.');
+        }
+        if (!upstream.ok) {
+          throw new BadGatewayError('Routing provider returned an error.');
+        }
+        let payload: unknown;
+        try {
+          payload = await upstream.json();
+        } catch {
+          throw new BadGatewayError('Routing provider returned invalid JSON.');
+        }
+        const routes =
+          payload && typeof payload === 'object' && Array.isArray((payload as Record<string, unknown>).routes)
+            ? ((payload as Record<string, unknown>).routes as unknown[])
+            : [];
+        const first = routes[0] && typeof routes[0] === 'object' ? (routes[0] as Record<string, unknown>) : null;
+        if (!first || typeof first.geometry !== 'string' || !first.geometry.length) {
+          throw new NotFoundError('No route found between origin and destination.');
+        }
+        const distanceMeters = Math.round(Number(first.distance));
+        const expectedDurationS = Math.round(Number(first.duration));
+        if (!Number.isFinite(distanceMeters) || !Number.isFinite(expectedDurationS)) {
+          throw new BadGatewayError('Routing provider returned invalid route metrics.');
+        }
+        ctx.sendJson(200, {
+          success: true,
+          data: {
+            routePolyline: first.geometry,
+            distanceMeters,
+            expectedDurationS,
+          },
+        });
         return true;
       }
 
@@ -377,6 +619,7 @@ export function createJourneyApp(options: JourneyAppOptions = {}) {
 
   if (publisher) {
     outboxRelay = new OutboxRelayWorker(outbox, publisher, {
+      serviceName: 'journey-service',
       pollIntervalMs:
         options.outboxPollIntervalMs ?? parseInt(process.env.OUTBOX_POLL_INTERVAL_MS ?? '1000', 10),
       maxAttempts: options.outboxMaxAttempts ?? parseInt(process.env.OUTBOX_MAX_ATTEMPTS ?? '10', 10),

@@ -39,7 +39,7 @@ public class AppConfig {
                 .info(new Info()
                         .title("SafeRoam Anomaly Intelligence API")
                         .version("1.0.0")
-                        .description("Real-time anomaly detection, rules evaluation, risk scoring and webhook delivery")
+                        .description("Private internal anomaly detection, Kafka read models, risk scoring (stub heuristic mode when ML scoring is disabled), and webhook delivery")
                         .contact(new Contact().name("SafeRoam Platform Team")))
                 .addSecurityItem(new SecurityRequirement()
                         .addList("X-Internal-Timestamp")

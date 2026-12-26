@@ -565,6 +565,8 @@ flowchart TD
 | Evidence | `mime_type`, `file_size_bytes`, `sha256_checksum`, `pqc_key_id`, `pqc_encapsulated_key`, `storage_bucket` |
 | Operations | `ip_address`, `user_agent`, `correlation_id`, `previous_hash` |
 
+> **Note (Identity lockout design):** `failed_login_attempts` and `locked_until` are **not** stored as PostgreSQL columns; login lockout counters live in **Redis by design** (`RedisLoginLockoutStore` with Lua sliding-window scripts, falling back to `MemoryLoginLockoutStore` in development and test modes only). No audit scores were changed for this note.
+
 `alert_deliveries` should track contact ID, channel, provider message ID, attempts, status, retry information, failure reason and timestamps. Hash-chaining is recommended for audit logs.
 
 ---

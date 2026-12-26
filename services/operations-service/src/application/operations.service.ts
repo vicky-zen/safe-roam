@@ -188,6 +188,10 @@ export class OperationsApplicationService {
     };
   }
 
+  public async verifyAuditChain() {
+    return this.repo.verifyAuditChain();
+  }
+
   public async listFeatureFlags() {
     return this.repo.listFeatureFlags();
   }

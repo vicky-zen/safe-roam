@@ -2,7 +2,6 @@ package com.saferoam.app
 
 import com.saferoam.app.data.remote.dto.ContactResponse
 import com.saferoam.app.data.remote.dto.CreateContactRequest
-import com.saferoam.app.data.remote.dto.ReorderContactsResponse
 import com.saferoam.app.domain.repository.ContactRepository
 import com.saferoam.app.feature.contacts.ContactsUiState
 import com.saferoam.app.feature.contacts.ContactsViewModel
@@ -180,8 +179,8 @@ class ContactsViewModelTest {
 
         override suspend fun createContact(request: CreateContactRequest): Result<ContactResponse> = createContactResult
 
-        override suspend fun updatePriorities(orderedIds: List<String>): Result<ReorderContactsResponse> {
-            return Result.success(ReorderContactsResponse(orderedIds.size))
+        override suspend fun updatePriorities(orderedIds: List<String>): Result<List<ContactResponse>> {
+            return Result.success(emptyList())
         }
 
         override suspend fun getContactDetails(id: String): Result<ContactResponse> {

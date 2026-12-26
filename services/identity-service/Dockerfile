@@ -1,21 +1,21 @@
 # syntax=docker/dockerfile:1.7
 FROM node:22-slim AS builder
 WORKDIR /app
-RUN printf '{"name":"saferoam-identity-build","private":true,"workspaces":["packages/contracts","services/identity-service"]}\n' > package.json
+COPY package.json package-lock.json ./
 COPY packages/contracts/package.json packages/contracts/tsconfig.json ./packages/contracts/
 COPY packages/contracts/src ./packages/contracts/src
 COPY services/identity-service/package.json services/identity-service/tsconfig.json ./services/identity-service/
 COPY services/identity-service/src ./services/identity-service/src
-RUN npm install --ignore-scripts \
+RUN npm ci --workspace=packages/contracts --workspace=services/identity-service --include-workspace-root=false --ignore-scripts \
   && npm --workspace=packages/contracts run build \
   && npm --workspace=services/identity-service run build
 
 FROM node:22-slim AS deps
 WORKDIR /app
-RUN printf '{"name":"saferoam-identity-runtime","private":true,"workspaces":["packages/contracts","services/identity-service"]}\n' > package.json
+COPY package.json package-lock.json ./
 COPY packages/contracts/package.json ./packages/contracts/
 COPY services/identity-service/package.json ./services/identity-service/
-RUN npm install --omit=dev --ignore-scripts \
+RUN npm ci --workspace=packages/contracts --workspace=services/identity-service --include-workspace-root=false --omit=dev --ignore-scripts \
   && rm -rf node_modules/@saferoam
 
 FROM node:22-slim AS runtime

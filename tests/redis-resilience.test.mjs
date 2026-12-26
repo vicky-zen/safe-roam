@@ -903,3 +903,58 @@ test('SR-11: fail_open outage mode permits requests with degraded header when Re
     assert.equal(res.status, 401);
   }
 });
+
+test('SR-11: production startup fails when REDIS_URL is unset while test/dev keep in-memory fallback', () => {
+  const prevNodeEnv = process.env.NODE_ENV;
+  const prevRedisUrl = process.env.REDIS_URL;
+  try {
+    delete process.env.REDIS_URL;
+
+    process.env.NODE_ENV = 'production';
+    assert.throws(
+      () =>
+        createApiGatewayApp({
+          signingSecret: SIGNING_SECRET,
+          internalAuthSecret: INTERNAL_SECRET,
+          redisUrl: '',
+        }),
+      /Missing required REDIS_URL in production/
+    );
+    assert.throws(
+      () =>
+        createIdentityApp({
+          signingSecret: SIGNING_SECRET,
+          internalAuthSecret: INTERNAL_SECRET,
+          mfaEncryptionKey: MFA_KEY,
+          redisUrl: '',
+          autoStartRelay: false,
+        }),
+      /Missing required REDIS_URL in production/
+    );
+
+    // Non-production modes keep in-memory fallback cleanly
+    for (const envMode of ['test', 'development']) {
+      process.env.NODE_ENV = envMode;
+      const gw = createApiGatewayApp({
+        signingSecret: SIGNING_SECRET,
+        internalAuthSecret: INTERNAL_SECRET,
+        redisUrl: '',
+      });
+      assert.equal(gw.redisRateLimiter, null);
+
+      const id = createIdentityApp({
+        signingSecret: SIGNING_SECRET,
+        internalAuthSecret: INTERNAL_SECRET,
+        mfaEncryptionKey: MFA_KEY,
+        redisUrl: '',
+        autoStartRelay: false,
+      });
+      assert.ok(id);
+    }
+  } finally {
+    if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevNodeEnv;
+    if (prevRedisUrl === undefined) delete process.env.REDIS_URL;
+    else process.env.REDIS_URL = prevRedisUrl;
+  }
+});

@@ -99,7 +99,8 @@ fun AlertDetailsScreen(
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Column {
                         Text(text = "SEVERITY SCORE", style = MaterialTheme.typography.labelSmall.copy(color = TextMuted))
-                        Text(text = "${(alert.severityScore * 100).toInt()}% Anomaly Rating", style = MaterialTheme.typography.bodyLarge.copy(color = Color.White, fontWeight = FontWeight.Bold))
+                        val scoreLabel = alert.severityScore?.let { "${(it * 100).toInt()}% Anomaly Rating" } ?: "Not scored"
+                        Text(text = scoreLabel, style = MaterialTheme.typography.bodyLarge.copy(color = Color.White, fontWeight = FontWeight.Bold))
                     }
 
                     Column {

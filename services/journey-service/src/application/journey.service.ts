@@ -106,7 +106,7 @@ export class JourneyApplicationService {
         clientPlatform: s.clientPlatform,
         expectedEndAt: s.expectedEndAt ? Math.floor(Date.parse(s.expectedEndAt) / 1000) : null,
         lastPingAt: s.lastPingAt ? Math.floor(Date.parse(s.lastPingAt) / 1000) : null,
-        snoozed: Boolean(s.snoozedUntil && s.snoozedUntil > Date.now()),
+        isSnoozed: Boolean(s.snoozedUntil && s.snoozedUntil > Date.now()),
         atKnownStop: false,
         lastPing: coords,
       };

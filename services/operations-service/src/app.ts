@@ -147,6 +147,9 @@ export function createOperationsApp(options: OperationsAppOptions = {}) {
     }
   };
 
+  let auditChainValidGauge = 1;
+  let auditChainHeadSeqGauge = 0;
+
   const server = createMicroserviceServer(
     {
       serviceName: 'operations-service',
@@ -156,6 +159,14 @@ export function createOperationsApp(options: OperationsAppOptions = {}) {
       internalAuthSecret: options.internalAuthSecret,
       readinessCheck: options.db ? () => options.db!.ping() : undefined,
       onShutdown: options.db ? () => options.db!.close() : undefined,
+      customMetrics: () => [
+        `# HELP saferoam_audit_chain_valid Whether the latest audit log hash-chain verification passed (1=valid, 0=broken)`,
+        `# TYPE saferoam_audit_chain_valid gauge`,
+        `saferoam_audit_chain_valid{service="operations-service"} ${auditChainValidGauge}`,
+        `# HELP saferoam_audit_chain_head_seq Latest verified sequence number in the audit log hash chain`,
+        `# TYPE saferoam_audit_chain_head_seq gauge`,
+        `saferoam_audit_chain_head_seq{service="operations-service"} ${auditChainHeadSeqGauge}`,
+      ],
     },
     async (ctx) => {
       const clientIp = extractClientIp(ctx.req.headers, ctx.req.socket.remoteAddress);
@@ -2219,6 +2230,15 @@ export function createOperationsApp(options: OperationsAppOptions = {}) {
       }
 
       // ── Audit Logs, Feature Flags & Webhooks ────────────────────
+      if (ctx.method === 'GET' && ctx.pathname === '/admin/audit-logs/verify') {
+        await requirePermission('audit:read', 'admin.audit_logs.verify', 'audit_log', 'chain');
+        const verification = await useCases.verifyAuditChain();
+        auditChainValidGauge = verification.valid ? 1 : 0;
+        auditChainHeadSeqGauge = verification.headSeq;
+        ctx.sendJson(200, { success: true, data: verification });
+        return true;
+      }
+
       if (ctx.method === 'GET' && ctx.pathname === '/admin/audit-logs') {
         await requirePermission('audit:read', 'admin.audit_logs.read', 'audit_log', 'collection');
         const query = parseQueryWithSchema(auditLogsQuerySchema, ctx.query, 'audit logs query');

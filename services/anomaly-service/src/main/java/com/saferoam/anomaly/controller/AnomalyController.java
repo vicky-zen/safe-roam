@@ -67,7 +67,7 @@ public class AnomalyController {
 
     @PatchMapping("/{id}")
     @Operation(summary = "Update anomaly status (validates state machine transitions)")
-    @PreAuthorize("hasAnyRole('ADMIN','RESPONDER')")
+    @PreAuthorize("hasAnyRole('INTERNAL_SERVICE','ADMIN','RESPONDER')")
     public ResponseEntity<AnomalyEventResponse> update(
             @PathVariable UUID id,
             @Valid @RequestBody AnomalyUpdateRequest req
@@ -77,7 +77,7 @@ public class AnomalyController {
 
     @PatchMapping("/bulk")
     @Operation(summary = "Bulk update anomaly status (max 100)")
-    @PreAuthorize("hasAnyRole('ADMIN','RESPONDER')")
+    @PreAuthorize("hasAnyRole('INTERNAL_SERVICE','ADMIN','RESPONDER')")
     public ResponseEntity<Map<String, Object>> bulkUpdate(
             @Valid @RequestBody AnomalyBulkUpdateRequest req
     ) {

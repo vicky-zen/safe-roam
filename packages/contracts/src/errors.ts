@@ -11,6 +11,7 @@ export type ErrorCode =
   | 'PAYLOAD_TOO_LARGE'
   | 'CIRCUIT_OPEN'
   | 'UPSTREAM_TIMEOUT'
+  | 'BAD_GATEWAY'
   | 'SERVICE_UNAVAILABLE'
   | 'INTERNAL_ERROR';
 
@@ -122,6 +123,12 @@ export class UpstreamTimeoutError extends DomainError {
       operation,
       timeoutMs,
     });
+  }
+}
+
+export class BadGatewayError extends DomainError {
+  constructor(message = 'Upstream service returned an invalid response.') {
+    super(message, 502, 'BAD_GATEWAY');
   }
 }
 

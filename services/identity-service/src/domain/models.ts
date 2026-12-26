@@ -5,7 +5,9 @@ import {
   ValidationError,
   verifySignedSessionToken,
   type SessionClaims,
+  type UserPreferences,
   type UserRole,
+  type VerificationChannel,
 } from '@saferoam/contracts';
 
 export { signSessionToken, verifySignedSessionToken, type SessionClaims, type UserRole };
@@ -19,6 +21,15 @@ export interface IdentityUser {
   isSuspended?: boolean;
   suspensionReason?: string | null;
   deletedAt?: string | null;
+  deletionRequestedAt?: string | null;
+  deletionScheduledFor?: string | null;
+  deletionFinalizedAt?: string | null;
+  emailVerified?: boolean;
+  emailVerifiedAt?: string | null;
+  phoneVerified?: boolean;
+  phoneVerifiedAt?: string | null;
+  notificationPreferences?: UserPreferences['notifications'];
+  privacyPreferences?: UserPreferences['privacy'];
   salt: string;
   passwordHash: string;
   duressSalt?: string | null;
@@ -31,6 +42,31 @@ export interface IdentityUser {
   fcmToken: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface VerificationCodeRecord {
+  id: string;
+  userId: string;
+  channel: VerificationChannel;
+  target: string;
+  codeHash: string;
+  attempts: number;
+  maxAttempts: number;
+  expiresAt: string;
+  consumedAt: string | null;
+  createdAt: string;
+}
+
+export interface UserSessionRecord {
+  jti: string;
+  userId: string;
+  deviceLabel: string;
+  userAgent: string | null;
+  ipAddress: string | null;
+  createdAt: string;
+  lastSeenAt: string;
+  expiresAt: string;
+  revokedAt: string | null;
 }
 
 export interface AdminUserProjection {
@@ -73,6 +109,7 @@ export interface PasswordResetRecord {
 
 export interface IdentityRepository {
   findUserByEmail(email: string): Promise<IdentityUser | null>;
+  findUserByEmailIncludingPendingDeletion(email: string): Promise<IdentityUser | null>;
   findUserById(userId: string): Promise<IdentityUser | null>;
   findUsersByIds(userIds: readonly string[]): Promise<IdentityUser[]>;
   listUsers(options?: ListUsersOptions): Promise<IdentityUser[]>;
@@ -82,8 +119,13 @@ export interface IdentityRepository {
     userId: string,
     patch: { name?: string; email?: string; phone?: string }
   ): Promise<IdentityUser | null>;
+  updateUserPreferences(userId: string, preferences: UserPreferences): Promise<IdentityUser | null>;
   setUserSuspended(userId: string, suspended: boolean, reason: string | null): Promise<IdentityUser | null>;
   softDeleteUser(userId: string): Promise<boolean>;
+  scheduleAccountDeletion(userId: string, requestedAtIso: string, scheduledForIso: string): Promise<IdentityUser | null>;
+  cancelAccountDeletion(userId: string): Promise<IdentityUser | null>;
+  listPendingDeletionsDue(nowIso: string): Promise<IdentityUser[]>;
+  finalizeAccountDeletion(userId: string, pseudonym: string, finalizedAtIso: string): Promise<boolean>;
   updateUserPasswords(
     userId: string,
     salt: string,
@@ -99,7 +141,16 @@ export interface IdentityRepository {
   updateFcmToken(userId: string, fcmToken: string | null): Promise<void>;
   revokeSession(jti: string, expiresAt: string): Promise<void>;
   isSessionRevoked(jti: string): Promise<boolean>;
+  upsertUserSession(session: UserSessionRecord): Promise<void>;
+  listUserSessions(userId: string, nowIso: string): Promise<UserSessionRecord[]>;
+  revokeUserSession(userId: string, jti: string, revokedAtIso: string): Promise<UserSessionRecord | null>;
+  revokeOtherUserSessions(userId: string, keepJti: string, revokedAtIso: string): Promise<number>;
   setSessionRevokedBefore(userId: string, revokedBeforeIso: string): Promise<string | null>;
+  createVerificationCode(record: VerificationCodeRecord): Promise<void>;
+  findLatestVerificationCode(userId: string, channel: VerificationChannel): Promise<VerificationCodeRecord | null>;
+  incrementVerificationAttempts(codeId: string): Promise<number>;
+  consumeVerificationCode(codeId: string, consumedAtIso: string): Promise<void>;
+  markChannelVerified(userId: string, channel: VerificationChannel, verifiedAtIso: string): Promise<IdentityUser | null>;
   consumeTotpStep(userId: string, step: number): Promise<boolean>;
   listActiveAdminsByRoles(roles: readonly string[]): Promise<IdentityUser[]>;
   createPasswordResetToken(record: PasswordResetRecord): Promise<void>;

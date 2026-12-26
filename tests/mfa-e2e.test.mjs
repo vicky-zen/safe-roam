@@ -500,7 +500,10 @@ test('MFA PWA wiring: local QR canvas rendering, MFA_REQUIRED challenge, recover
   const root = process.cwd();
   const card = fs.readFileSync(path.join(root, 'apps/web-client/src/components/MfaSettingsCard.tsx'), 'utf8');
   const api = fs.readFileSync(path.join(root, 'apps/web-client/src/lib/api.ts'), 'utf8');
-  const app = fs.readFileSync(path.join(root, 'apps/web-client/src/App.tsx'), 'utf8');
+  const app = [
+    fs.readFileSync(path.join(root, 'apps/web-client/src/features/auth/AuthView.tsx'), 'utf8'),
+    fs.readFileSync(path.join(root, 'apps/web-client/src/features/settings/SettingsView.tsx'), 'utf8'),
+  ].join('\n');
 
   // Local QR rendering only (no external QR image service or raw HTML injection)
   assert.match(card, /import QRCode from 'qrcode'/);

@@ -34,7 +34,8 @@ keda:
 env:
   ANOMALY_SERVICE_PORT: "8081"
   KAFKA_ENABLED: "true"
-  NODE_API_URL: "http://journey-service.saferoam-safety.svc.cluster.local:4002"
+  JOURNEY_SERVICE_URL: "http://journey-service.saferoam-safety.svc.cluster.local:4002"
+  ALERTING_SERVICE_URL: "http://alerting-service.saferoam-safety.svc.cluster.local:4003"
   ANOMALY_JPA_DDL_AUTO: "validate"
 networkPolicy:
   enabled: true
@@ -59,6 +60,9 @@ externalSecrets:
     - secretKey: INTERNAL_HMAC_SECRET
       remoteKey: saferoam/shared/hmac
       property: secret
+    - secretKey: INTERNAL_SERVICE_TOKEN
+      remoteKey: saferoam/shared/internal-auth
+      property: service_token
     - secretKey: KAFKA_BROKERS
       remoteKey: saferoam/shared/kafka
       property: brokers

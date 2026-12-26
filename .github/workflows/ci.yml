@@ -26,15 +26,56 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     env:
       TEST_DATABASE_URL: postgresql://saferoam:saferoam_ci_password@127.0.0.1:5432/saferoam_ci?sslmode=disable
       DB_SSL_MODE: disable
+      TEST_REDIS_URL: redis://127.0.0.1:6379
+      TEST_KAFKA_BROKERS: 127.0.0.1:9092
+      TEST_S3_ENDPOINT: http://127.0.0.1:9000
+      TEST_S3_BUCKET_NAME: saferoam-evidence
+      TEST_AWS_ACCESS_KEY_ID: saferoam_minio
+      TEST_AWS_SECRET_ACCESS_KEY: saferoam_minio_ci_pw
+      TEST_AWS_REGION: us-east-1
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
+      - name: Start Redpanda (Kafka) & MinIO (S3)
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name saferoam-ci-redpanda \
+            -p 127.0.0.1:9092:9092 -p 127.0.0.1:9644:9644 \
+            redpandadata/redpanda:v24.3.7 \
+            redpanda start \
+            --kafka-addr=internal://0.0.0.0:29092,external://0.0.0.0:9092 \
+            --advertise-kafka-addr=internal://127.0.0.1:29092,external://127.0.0.1:9092 \
+            --mode=dev-container --smp=1 --memory=512M --default-log-level=warn
+          docker run -d --name saferoam-ci-minio \
+            -p 127.0.0.1:9000:9000 \
+            -e MINIO_ROOT_USER="${TEST_AWS_ACCESS_KEY_ID}" \
+            -e MINIO_ROOT_PASSWORD="${TEST_AWS_SECRET_ACCESS_KEY}" \
+            minio/minio:latest server /data
+          for i in $(seq 1 30); do
+            if docker exec saferoam-ci-redpanda rpk cluster health 2>/dev/null | grep -q 'Healthy:.*true' \
+              && curl -sf http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1; then
+              echo "Redpanda and MinIO healthy."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Timed out waiting for Redpanda/MinIO" >&2
+          exit 1
       - name: Install Monorepo Dependencies
         run: npm ci
       - name: Typecheck & Build Node Microservices
@@ -45,9 +86,13 @@ jobs:
         run: npm test
       - name: Run Live PostgreSQL Migration & Service Smoke Suite
         run: npm run test:postgres
+      - name: Run Empty & Step-by-Step Migration Verification
+        run: node scripts/verify-infra.mjs migrations
+      - name: Run Full Infra E2E Flow (Fake Notification Adapters)
+        run: node scripts/verify-infra.mjs e2e
 
   web-client:
-    name: PWA Lint & Production Build
+    name: PWA Lint, Unit Tests & Production Build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -59,11 +104,13 @@ jobs:
         run: npm ci
       - name: Lint PWA (TypeScript)
         run: npm run lint:client
+      - name: Run PWA Unit Tests (Vitest)
+        run: npx vitest run tests/pwa/
       - name: Build PWA Production Bundle
         run: npm run build:client
 
   web-admin:
-    name: Admin Console Angular Production Build
+    name: Admin Console Angular Unit Tests & Production Build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -73,6 +120,8 @@ jobs:
           cache: npm
       - name: Install Monorepo Dependencies
         run: npm ci
+      - name: Run Angular Unit Tests
+        run: npm --prefix apps/web-admin run test -- --watch=false
       - name: Build Angular Production Bundle
         run: npm run build:admin
 
@@ -114,6 +163,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       INTERNAL_HMAC_SECRET: ci-only-hmac-secret-at-least-32-bytes
+      INTERNAL_SERVICE_TOKEN: ci-only-internal-token-at-least-32-bytes
       POSTGRES_PASSWORD: saferoam_ci_password
     defaults:
       run:

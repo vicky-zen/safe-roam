@@ -721,25 +721,33 @@ test('Indexes: audit section 11.2 and pagination migrations match real table nam
   );
   assert.equal(EVIDENCE_MIGRATIONS.at(-1)?.version, '004_add_pqc_key_management');
 
-  // Operations: migration 002 (003 adds incidents/tickets, 004 adds governance grants)
+  // Operations: migration 002 (003 adds incidents/tickets, 004 adds governance grants, 005 adds hash chain)
   const ops002 = OPERATIONS_MIGRATIONS.find((m) => m.version === '002_add_audit_logs_pagination_index');
   assert.ok(ops002, 'Missing 002_add_audit_logs_pagination_index');
   assert.match(
     ops002.upSql,
     /CREATE INDEX IF NOT EXISTS idx_audit_logs_recorded_id\s+ON audit_logs \(recorded_at DESC, id DESC\)/i
   );
-  assert.equal(OPERATIONS_MIGRATIONS.at(-1)?.version, '004_add_governance_grants');
+  assert.equal(OPERATIONS_MIGRATIONS.at(-1)?.version, '005_audit_log_hash_chain');
 });
 
 test('Clients: web-client and web-admin implement cursor pagination helpers and controls', () => {
   const apiTs = fs.readFileSync(path.resolve('apps/web-client/src/lib/api.ts'), 'utf8');
-  const appTsx = fs.readFileSync(path.resolve('apps/web-client/src/App.tsx'), 'utf8');
+  const appTsx = [
+    'apps/web-client/src/hooks/useResources.ts',
+    'apps/web-client/src/features/journey/JourneysView.tsx',
+    'apps/web-client/src/features/community/UnsafeZonesView.tsx',
+    'apps/web-client/src/features/alerts/AlertsView.tsx',
+    'apps/web-client/src/features/vault/ToolsView.tsx',
+  ]
+    .map((p) => fs.readFileSync(path.resolve(p), 'utf8'))
+    .join('\n');
   const adminSvc = fs.readFileSync(path.resolve('apps/web-admin/src/app/services/admin.service.ts'), 'utf8');
   const auditTs = fs.readFileSync(path.resolve('apps/web-admin/src/app/components/audit-logs/audit-logs.component.ts'), 'utf8');
   const auditHtml = fs.readFileSync(path.resolve('apps/web-admin/src/app/components/audit-logs/audit-logs.component.html'), 'utf8');
 
   assert.match(apiTs, /export async function apiPage</);
-  assert.match(appTsx, /function useCursorList<T>/);
+  assert.match(appTsx, /export function useCursorList<T>/);
   assert.match(appTsx, /useCursorList<Session>\('\/sessions\/history'/);
   assert.match(appTsx, /useCursorList<Zone>\('\/zones'/);
   assert.match(appTsx, /useCursorList<Alert>\('\/alerts'/);

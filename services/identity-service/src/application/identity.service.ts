@@ -3,6 +3,8 @@ import {
   buildCursorPage,
   buildOtpAuthUri,
   ConflictError,
+  DATA_RETENTION_POLICY,
+  describeUserAgent,
   findMatchingTotpStep,
   ForbiddenError,
   generateRecoveryCodes,
@@ -13,7 +15,9 @@ import {
   MemoryLoginLockoutStore,
   MfaRequiredError,
   normalizeAdminRole,
+  normalizeUserPreferences,
   NotFoundError,
+  pseudonymizeSubjectId,
   RateLimitError,
   UnauthorizedError,
   ValidationError,
@@ -22,7 +26,9 @@ import {
   type LoginLockoutStore,
   type OutboxFlushResult,
   type OutboxStore,
+  type UserPreferences,
   type UserRole,
+  type VerificationChannel,
 } from '@saferoam/contracts';
 import {
   assertStrongPassword,
@@ -61,10 +67,27 @@ const MAX_FAILED_LOGIN_PER_IP = 20;
 const FAILED_LOGIN_WINDOW_MS = 15 * 60_000;
 const ACCOUNT_LOCKOUT_MS = 15 * 60_000;
 
+const VERIFICATION_CODE_TTL_MS = 10 * 60_000;
+const VERIFICATION_RESEND_COOLDOWN_MS = 60_000;
+const VERIFICATION_MAX_ATTEMPTS = 5;
+const DELETION_GRACE_PERIOD_MS = DATA_RETENTION_POLICY.accountGracePeriodDays * 24 * 60 * 60_000;
+
 export interface IdentityServiceHooks {
   readonly now?: () => number;
   readonly flushOutbox?: () => Promise<OutboxFlushResult & { readonly lastError?: string }>;
   readonly lockoutStore?: LoginLockoutStore;
+  readonly onSendVerificationCode?: (input: {
+    userId: string;
+    channel: VerificationChannel;
+    target: string;
+    code: string;
+    expiresAt: string;
+  }) => Promise<void>;
+  readonly onFinalizeUserDeletion?: (input: {
+    userId: string;
+    pseudonym: string;
+    policy: typeof DATA_RETENTION_POLICY;
+  }) => Promise<void>;
 }
 
 export class IdentityApplicationService {
@@ -208,10 +231,12 @@ export class IdentityApplicationService {
     totpCode?: string;
     recoveryCode?: string;
     remoteAddress?: string;
+    userAgent?: string;
     traceparent?: string;
   }): Promise<{
     token: string;
     expiresIn: number;
+    deletionCanceled?: boolean;
     user: {
       id: string;
       email: string;
@@ -222,6 +247,8 @@ export class IdentityApplicationService {
       mfaEnabled: boolean;
       mfaEnrollmentRequired: boolean;
       mfaRecoveryCodesRemaining: number;
+      emailVerified: boolean;
+      phoneVerified: boolean;
     };
   }> {
     const email = String(input.email ?? '').trim().toLowerCase();
@@ -232,7 +259,7 @@ export class IdentityApplicationService {
     await this.checkLoginLockout(emailKey);
     if (ipKey) await this.checkLoginLockout(ipKey);
 
-    const user = await this.repo.findUserByEmail(email);
+    const user = await this.repo.findUserByEmailIncludingPendingDeletion(email);
     if (!user) {
       // Constant-work decoy scrypt to resist account enumeration via timing
       derivePasswordHash(password, '0000000000000000');
@@ -287,6 +314,14 @@ export class IdentityApplicationService {
       throw new ForbiddenError('This account has been suspended by an administrator.');
     }
 
+    const loginNowMs = this.now();
+    if (user.deletionFinalizedAt) {
+      throw new UnauthorizedError('Invalid email or password.');
+    }
+    if (user.deletionScheduledFor && Date.parse(user.deletionScheduledFor) <= loginNowMs) {
+      throw new ForbiddenError('The deletion grace period for this account has expired.');
+    }
+
     // Enforce RFC 6238 TOTP MFA on standard logins when enrolled.
     // Covert duress logins bypass MFA prompt intentionally so a coerced user triggers silent SOS without alerting the coercer.
     let mfaVerified = false;
@@ -336,7 +371,30 @@ export class IdentityApplicationService {
     await this.clearLoginFailures(emailKey);
     if (ipKey) await this.clearLoginFailures(ipKey);
 
+    let deletionCanceled = false;
+    if (!isDuress && user.deletedAt && user.deletionScheduledFor && Date.parse(user.deletionScheduledFor) > loginNowMs) {
+      await this.repo.cancelAccountDeletion(user.id);
+      user.deletedAt = null;
+      user.deletionRequestedAt = null;
+      user.deletionScheduledFor = null;
+      deletionCanceled = true;
+      await this.outbox.enqueue(
+        'identity-service',
+        KAFKA_TOPICS.AUDIT_EVENTS,
+        'account.deletion_canceled',
+        'user',
+        user.id,
+        {
+          subjectPseudonym: pseudonymizeSubjectId(user.id, this.signingSecret),
+          canceledAt: new Date(loginNowMs).toISOString(),
+        },
+        `account-delete-cancel:${user.id}:${loginNowMs}`,
+        input.traceparent
+      );
+    }
+
     const role: UserRole = user.role && isAdminRole(user.role) ? user.role : 'user';
+    const sessionJti = crypto.randomUUID();
     const token = signSessionToken(
       {
         sub: user.id,
@@ -346,11 +404,24 @@ export class IdentityApplicationService {
         isAdmin: isAdminRole(role),
         isDuress,
         mfaVerified,
-        jti: crypto.randomUUID(),
+        jti: sessionJti,
       },
       this.signingSecret,
       900
     );
+
+    const sessionCreatedIso = new Date(loginNowMs).toISOString();
+    await this.repo.upsertUserSession({
+      jti: sessionJti,
+      userId: user.id,
+      deviceLabel: describeUserAgent(input.userAgent),
+      userAgent: input.userAgent ? input.userAgent.slice(0, 512) : null,
+      ipAddress: input.remoteAddress ? input.remoteAddress.slice(0, 128) : null,
+      createdAt: sessionCreatedIso,
+      lastSeenAt: sessionCreatedIso,
+      expiresAt: new Date(loginNowMs + 900_000).toISOString(),
+      revokedAt: null,
+    });
 
     if (isDuress) {
       const nowMs = this.hooks.now ? this.hooks.now() : Date.now();
@@ -383,6 +454,7 @@ export class IdentityApplicationService {
     return {
       token,
       expiresIn: 900,
+      ...(deletionCanceled ? { deletionCanceled: true } : {}),
       user: {
         id: user.id,
         email: user.email,
@@ -393,6 +465,8 @@ export class IdentityApplicationService {
         mfaEnabled: Boolean(user.mfaEnabled),
         mfaEnrollmentRequired: isAdminRole(role) && !user.mfaEnabled,
         mfaRecoveryCodesRemaining: user.mfaRecoveryCodeHashes?.length ?? 0,
+        emailVerified: Boolean(user.emailVerified),
+        phoneVerified: Boolean(user.phoneVerified),
       },
     };
   }
@@ -723,6 +797,10 @@ export class IdentityApplicationService {
     const user = await this.repo.findUserById(userId);
     if (!user) throw new NotFoundError('User not found.');
     const role: UserRole = user.role && isAdminRole(user.role) ? user.role : 'user';
+    const preferences = normalizeUserPreferences({
+      notifications: user.notificationPreferences,
+      privacy: user.privacyPreferences,
+    });
     return {
       id: user.id,
       name: user.name,
@@ -733,7 +811,290 @@ export class IdentityApplicationService {
       mfaEnabled: Boolean(user.mfaEnabled),
       mfaEnrollmentRequired: isAdminRole(role) && !user.mfaEnabled,
       mfaRecoveryCodesRemaining: user.mfaRecoveryCodeHashes?.length ?? 0,
+      emailVerified: Boolean(user.emailVerified),
+      emailVerifiedAt: user.emailVerifiedAt ?? null,
+      phoneVerified: Boolean(user.phoneVerified),
+      phoneVerifiedAt: user.phoneVerifiedAt ?? null,
+      notificationPreferences: preferences.notifications,
+      privacyPreferences: preferences.privacy,
+      deletionScheduledFor: user.deletionScheduledFor ?? null,
     };
+  }
+
+  public async requestVerification(userId: string, channel: VerificationChannel) {
+    const user = await this.repo.findUserById(userId);
+    if (!user) throw new NotFoundError('User not found.');
+    const target = channel === 'email' ? user.email : user.phone;
+    if (!target) {
+      throw new ValidationError(`No ${channel} address is configured on this account.`);
+    }
+    const alreadyVerified = channel === 'email' ? Boolean(user.emailVerified) : Boolean(user.phoneVerified);
+    if (alreadyVerified) {
+      return { channel, target, alreadyVerified: true, sent: false };
+    }
+
+    const nowMs = this.now();
+    const latest = await this.repo.findLatestVerificationCode(userId, channel);
+    if (latest && nowMs - Date.parse(latest.createdAt) < VERIFICATION_RESEND_COOLDOWN_MS) {
+      throw new RateLimitError(`Please wait a moment before requesting another ${channel} verification code.`);
+    }
+
+    const code = String(crypto.randomInt(100000, 1000000));
+    const expiresAt = new Date(nowMs + VERIFICATION_CODE_TTL_MS).toISOString();
+    await this.repo.createVerificationCode({
+      id: crypto.randomUUID(),
+      userId,
+      channel,
+      target,
+      codeHash: hashOpaqueToken(`${userId}:${channel}:${code}`),
+      attempts: 0,
+      maxAttempts: VERIFICATION_MAX_ATTEMPTS,
+      expiresAt,
+      consumedAt: null,
+      createdAt: new Date(nowMs).toISOString(),
+    });
+
+    if (this.hooks.onSendVerificationCode) {
+      await this.hooks.onSendVerificationCode({ userId, channel, target, code, expiresAt });
+    }
+
+    await this.outbox.enqueue(
+      'identity-service',
+      KAFKA_TOPICS.AUDIT_EVENTS,
+      'account.verification_requested',
+      'user',
+      userId,
+      {
+        subjectPseudonym: pseudonymizeSubjectId(userId, this.signingSecret),
+        channel,
+        expiresAt,
+      },
+      `verify-req:${userId}:${channel}:${nowMs}`
+    );
+
+    return { channel, target, alreadyVerified: false, sent: true, expiresAt };
+  }
+
+  public async confirmVerification(userId: string, channel: VerificationChannel, code: string) {
+    const user = await this.repo.findUserById(userId);
+    if (!user) throw new NotFoundError('User not found.');
+    const latest = await this.repo.findLatestVerificationCode(userId, channel);
+    if (!latest || latest.consumedAt) {
+      throw new ValidationError(`No active ${channel} verification code found. Request a new code.`);
+    }
+    const nowMs = this.now();
+    if (Date.parse(latest.expiresAt) <= nowMs) {
+      throw new ValidationError('This verification code has expired. Request a new code.');
+    }
+    if (latest.attempts >= latest.maxAttempts) {
+      throw new RateLimitError('Too many invalid verification attempts. Request a new code.');
+    }
+
+    const expected = Buffer.from(latest.codeHash, 'hex');
+    const actual = Buffer.from(hashOpaqueToken(`${userId}:${channel}:${code.trim()}`), 'hex');
+    const match = expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+    if (!match) {
+      await this.repo.incrementVerificationAttempts(latest.id);
+      throw new ValidationError('Invalid verification code.');
+    }
+
+    const verifiedAt = new Date(nowMs).toISOString();
+    await this.repo.consumeVerificationCode(latest.id, verifiedAt);
+    const updated = await this.repo.markChannelVerified(userId, channel, verifiedAt);
+    return {
+      channel,
+      verified: true,
+      verifiedAt,
+      emailVerified: Boolean(updated?.emailVerified),
+      phoneVerified: Boolean(updated?.phoneVerified),
+    };
+  }
+
+  public async listSessions(userId: string, currentJti: string | null) {
+    const nowIso = new Date(this.now()).toISOString();
+    const sessions = await this.repo.listUserSessions(userId, nowIso);
+    return sessions.map((s) => ({
+      jti: s.jti,
+      deviceLabel: s.deviceLabel,
+      ipAddress: s.ipAddress,
+      createdAt: s.createdAt,
+      lastSeenAt: s.lastSeenAt,
+      expiresAt: s.expiresAt,
+      isCurrent: Boolean(currentJti && s.jti === currentJti),
+    }));
+  }
+
+  public async revokeSessionById(userId: string, targetJti: string) {
+    const revokedAt = new Date(this.now()).toISOString();
+    const revoked = await this.repo.revokeUserSession(userId, targetJti, revokedAt);
+    if (!revoked) throw new NotFoundError('Active session not found.');
+    return { revoked: true, jti: revoked.jti, revokedAt };
+  }
+
+  public async revokeOtherSessions(userId: string, currentJti: string | null) {
+    if (!currentJti) {
+      throw new UnauthorizedError('Active session token required.');
+    }
+    const revokedAt = new Date(this.now()).toISOString();
+    const revokedCount = await this.repo.revokeOtherUserSessions(userId, currentJti, revokedAt);
+    return { revokedCount };
+  }
+
+  public async getPreferences(userId: string): Promise<UserPreferences> {
+    const user = await this.repo.findUserById(userId);
+    if (!user) throw new NotFoundError('User not found.');
+    return normalizeUserPreferences({
+      notifications: user.notificationPreferences,
+      privacy: user.privacyPreferences,
+    });
+  }
+
+  public async updatePreferences(
+    userId: string,
+    patch: {
+      notifications?: Partial<UserPreferences['notifications']>;
+      privacy?: Partial<UserPreferences['privacy']>;
+    }
+  ): Promise<UserPreferences> {
+    const existing = await this.repo.findUserById(userId);
+    if (!existing) throw new NotFoundError('User not found.');
+    const merged = normalizeUserPreferences({
+      notifications: { ...(existing.notificationPreferences ?? {}), ...(patch.notifications ?? {}) },
+      privacy: { ...(existing.privacyPreferences ?? {}), ...(patch.privacy ?? {}) },
+    });
+    await this.repo.updateUserPreferences(userId, merged);
+    return merged;
+  }
+
+  public async exportUserData(userId: string, currentJti: string | null) {
+    const user = await this.repo.findUserById(userId);
+    if (!user) throw new NotFoundError('User not found.');
+    const [contacts, activeSessions] = await Promise.all([
+      this.repo.listActiveContacts(userId),
+      this.listSessions(userId, currentJti),
+    ]);
+    const preferences = normalizeUserPreferences({
+      notifications: user.notificationPreferences,
+      privacy: user.privacyPreferences,
+    });
+    return {
+      exportedAt: new Date(this.now()).toISOString(),
+      schemaVersion: '1.0',
+      profile: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        role: user.role && isAdminRole(user.role) ? user.role : 'user',
+        emailVerified: Boolean(user.emailVerified),
+        emailVerifiedAt: user.emailVerifiedAt ?? null,
+        phoneVerified: Boolean(user.phoneVerified),
+        phoneVerifiedAt: user.phoneVerifiedAt ?? null,
+        mfaEnabled: Boolean(user.mfaEnabled),
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt,
+      },
+      preferences,
+      trustedContacts: contacts.map((c) => ({
+        id: c.id,
+        contactName: c.contactName,
+        contactPhone: c.contactPhone,
+        contactEmail: c.contactEmail,
+        priorityLevel: c.priorityLevel,
+        createdAt: c.createdAt,
+      })),
+      activeSessions,
+      retentionPolicy: DATA_RETENTION_POLICY,
+      excludedSecretsNotice:
+        'Password hashes, salts, duress credentials, MFA secrets, recovery codes, and session tokens are never included in exports.',
+    };
+  }
+
+  public async requestAccountDeletion(
+    userId: string,
+    currentPassword: string,
+    confirmation: string,
+    traceparent?: string
+  ) {
+    if (confirmation !== 'DELETE') {
+      throw new ValidationError('Type DELETE to confirm account deletion.');
+    }
+    const user = await this.repo.findUserById(userId);
+    if (!user) throw new NotFoundError('User not found.');
+    if (!timingSafePasswordMatch(currentPassword, user.salt, user.passwordHash)) {
+      throw new UnauthorizedError('Current password is incorrect.');
+    }
+
+    const nowMs = this.now();
+    const requestedAt = new Date(nowMs).toISOString();
+    const scheduledFor = new Date(nowMs + DELETION_GRACE_PERIOD_MS).toISOString();
+    await this.repo.scheduleAccountDeletion(userId, requestedAt, scheduledFor);
+    await this.repo.revokeOtherUserSessions(userId, '__none__', requestedAt);
+
+    await this.outbox.enqueue(
+      'identity-service',
+      KAFKA_TOPICS.AUDIT_EVENTS,
+      'account.deletion_scheduled',
+      'user',
+      userId,
+      {
+        subjectPseudonym: pseudonymizeSubjectId(userId, this.signingSecret),
+        requestedAt,
+        scheduledFor,
+        gracePeriodDays: DATA_RETENTION_POLICY.accountGracePeriodDays,
+        retentionPolicy: DATA_RETENTION_POLICY,
+      },
+      `account-delete-schedule:${userId}:${nowMs}`,
+      traceparent
+    );
+
+    return {
+      scheduled: true,
+      requestedAt,
+      scheduledFor,
+      gracePeriodDays: DATA_RETENTION_POLICY.accountGracePeriodDays,
+      cancelableBySignIn: DATA_RETENTION_POLICY.gracePeriodCancelableBySignIn,
+      retentionPolicy: DATA_RETENTION_POLICY,
+    };
+  }
+
+  public async finalizeDueDeletions(): Promise<{ finalizedCount: number; pseudonyms: string[] }> {
+    const nowMs = this.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const dueUsers = await this.repo.listPendingDeletionsDue(nowIso);
+    const pseudonyms: string[] = [];
+
+    for (const user of dueUsers) {
+      const pseudonym = pseudonymizeSubjectId(user.id, this.signingSecret);
+      const finalized = await this.repo.finalizeAccountDeletion(user.id, pseudonym, nowIso);
+      if (!finalized) continue;
+      pseudonyms.push(pseudonym);
+
+      if (this.hooks.onFinalizeUserDeletion) {
+        await this.hooks.onFinalizeUserDeletion({
+          userId: user.id,
+          pseudonym,
+          policy: DATA_RETENTION_POLICY,
+        });
+      }
+
+      await this.outbox.enqueue(
+        'identity-service',
+        KAFKA_TOPICS.AUDIT_EVENTS,
+        'account.deletion_finalized',
+        'user',
+        pseudonym,
+        {
+          subjectPseudonym: pseudonym,
+          finalizedAt: nowIso,
+          alertsRetainUntil: new Date(nowMs + DATA_RETENTION_POLICY.alertsRetentionDays * 86_400_000).toISOString(),
+          retentionPolicy: DATA_RETENTION_POLICY,
+        },
+        `account-delete-finalize:${pseudonym}`
+      );
+    }
+
+    return { finalizedCount: pseudonyms.length, pseudonyms };
   }
 
   public async setDuressPassword(

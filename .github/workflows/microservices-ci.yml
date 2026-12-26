@@ -108,6 +108,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       INTERNAL_HMAC_SECRET: ci-only-hmac-secret-at-least-32-bytes
+      INTERNAL_SERVICE_TOKEN: ci-only-internal-token-at-least-32-bytes
       POSTGRES_PASSWORD: saferoam_ci_password
     steps:
       - uses: actions/checkout@v4

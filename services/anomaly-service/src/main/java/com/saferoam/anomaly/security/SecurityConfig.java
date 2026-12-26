@@ -10,24 +10,11 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 /**
- * Spring Security configuration for the Anomaly Engine.
+ * Spring Security configuration for the private Anomaly Intelligence Service.
  *
- * Auth strategy: private service requests signed with HMAC-SHA256.
- *
- * Protected routes:
- *  - POST  /api/pings      → ROLE_NODE_SERVICE or ROLE_ADMIN  (T03)
- *  - POST  /v1/detect      → ROLE_ADMIN                       (T04)
- *  - POST  /v1/batch-detect→ ROLE_ADMIN                       (T04)
- *  - GET   /v1/models      → ROLE_ADMIN                       (T04)
- *  - POST  /v1/models/train→ ROLE_ADMIN (model-poisoning risk)(T04)
- *  - GET   /v1/models/**   → ROLE_ADMIN                       (T04)
- *  - GET   /v1/alerts      → ROLE_ADMIN                       (T04)
- *  - POST  /v1/feedback    → ROLE_ADMIN                       (T04)
- *
- * Public routes (no key required):
- *  - /v1/health, /actuator/**, /swagger-ui/**, /api-docs/**
- *  - /api/v1/anomalies/**, /api/v1/rules/**, /api/v1/webhooks/**,
- *    /api/v1/entities/** (these rely on @PreAuthorize in their controllers)
+ * This service is strictly internal (never routed publicly via api-gateway).
+ * All non-probe endpoints require valid internal HMAC-SHA256 authentication
+ * ({@code ROLE_INTERNAL_SERVICE}) verified by {@link HmacAuthFilter}.
  */
 @Configuration
 @EnableWebSecurity
@@ -43,42 +30,35 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-            // Stateless REST API — no session, no CSRF
             .csrf(csrf -> csrf.disable())
             .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-
-            // Install the internal HMAC filter before the standard auth filter.
             .addFilterBefore(hmacAuthFilter, UsernamePasswordAuthenticationFilter.class)
-
             .authorizeHttpRequests(auth -> auth
-                // ── Public / infrastructure endpoints ──────────────────────
+                // ── Cluster-internal health & metrics probes ─────────────────
                 .requestMatchers(
-                    "/v1/health",
+                    "/health",
                     "/health/**",
+                    "/v1/health",
                     "/info",
-                    "/actuator/**",
-                    "/swagger-ui/**",
-                    "/swagger-ui.html",
-                    "/api-docs/**"
+                    "/prometheus",
+                    "/metrics",
+                    "/actuator/health",
+                    "/actuator/health/**",
+                    "/actuator/info",
+                    "/actuator/prometheus"
                 ).permitAll()
 
-                // ── Ping ingestion: requires an authenticated Node HMAC (T03) ──
-                // The authenticated Node service receives the minimum role used by
-                // the existing controller method guards.
-                .requestMatchers("/api/pings").hasRole("ADMIN")
+                // ── Internal ingestion & ML endpoints ────────────────────────
+                .requestMatchers("/api/pings").hasAnyRole("INTERNAL_SERVICE", "ADMIN")
+                .requestMatchers("/v1/**").hasAnyRole("INTERNAL_SERVICE", "ADMIN")
 
-                // ── Platform / ML endpoints: authenticated Node HMAC required ──
-                .requestMatchers("/v1/**").hasRole("ADMIN")
+                // ── Internal API & OpenAPI docs (authenticated only) ─────────
+                .requestMatchers("/api/v1/**", "/swagger-ui/**", "/swagger-ui.html", "/api-docs/**")
+                    .hasAnyRole("INTERNAL_SERVICE", "ADMIN", "RESPONDER")
 
-                // ── Named API routes: access controlled by @PreAuthorize ───
-                // Allow through here; controllers enforce their own roles.
-                .requestMatchers("/api/v1/**").authenticated()
-
-                // ── Deny all other unauthenticated requests ─────────────────
+                // ── Deny everything else unless authenticated ────────────────
                 .anyRequest().authenticated()
             )
-
-            // Return 401 JSON instead of a redirect for unauthenticated requests
             .exceptionHandling(ex -> ex
                 .authenticationEntryPoint((request, response, authException) -> {
                     response.setContentType("application/json");

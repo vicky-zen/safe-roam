@@ -11,7 +11,8 @@ import com.saferoam.anomaly.enums.Severity;
 import com.saferoam.anomaly.enums.Status;
 import com.saferoam.anomaly.metrics.AnomalyMetrics;
 import com.saferoam.anomaly.queue.MessagePublisher;
-import com.saferoam.anomaly.queue.model.AnomalyCreatedEvent;
+import com.saferoam.anomaly.queue.model.AnomalyCreatedPayload;
+import com.saferoam.anomaly.queue.model.EventEnvelope;
 import com.saferoam.anomaly.queue.model.SignalMessage;
 import com.saferoam.anomaly.repository.AnomalyEventRepository;
 import com.saferoam.anomaly.risk.RiskScoreCalculator;
@@ -28,20 +29,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 /**
- * Core anomaly processing pipeline — 10 sequential steps.
- *
- * Step 1:  Consume signal
- * Step 2:  Fetch entity context (from cache or DB/API)
- * Step 3:  Evaluate active rules
- * Step 4:  Call ML Scoring Service
- * Step 5:  Deduplicate (Redis TTL lock)
- * Step 6:  Persist anomaly event
- * Step 7:  Publish anomaly.created
- * Step 8:  Trigger webhooks
- * Step 9:  Update risk score
- * Step 10: Cache entity context (TTL 5 min)
+ * Core anomaly processing pipeline:
+ * consumes signals, evaluates rules, scores (labeling stub scores honestly),
+ * deduplicates, persists anomaly events, publishes canonical Node-compatible
+ * {@code anomaly.created} {@link EventEnvelope} messages, triggers webhooks,
+ * and recalculates entity risk scores.
  */
 @Slf4j
 @Component
@@ -59,18 +54,15 @@ public class AnomalyProcessor {
     private final ObjectMapper objectMapper;
 
     @Value("${anomaly.kafka.topics.anomaly-created:anomaly.created}")
-    private String anomalyCreatedTopic;
-
-    @Value("${anomaly.ml.scoring.enabled:false}")
-    private boolean mlEnabled;
+    private String anomalyCreatedTopic = "anomaly.created";
 
     /**
-     * Processes a single signal through the full 10-step pipeline.
+     * Processes a single signal through the full pipeline.
      */
     @Transactional
     public void process(SignalMessage signal) {
-        if (signal == null) {
-            log.warn("Received null signal — skipping");
+        if (signal == null || signal.entityId() == null || signal.entityId().isBlank()) {
+            log.warn("Received null or empty-entity signal — skipping");
             return;
         }
 
@@ -80,16 +72,11 @@ public class AnomalyProcessor {
         log.info("Processing signal: entityId={} entityType={}", entityId, entityType);
         long start = System.currentTimeMillis();
 
-        // ── Step 1: Signal consumed (already done by KafkaSignalConsumer) ──
-
-        // ── Step 2: Build enriched signal JsonNode ───────────────────────
         JsonNode enrichedSignal = buildEnrichedSignal(signal);
 
-        // ── Step 3: Evaluate rules ────────────────────────────────────────
         List<RuleMatch> matches = rulesEngine.evaluate(enrichedSignal, entityType);
         if (matches.isEmpty()) {
             log.debug("No rules matched for entityId={}", entityId);
-            // Still cache context and update risk below
             cacheService.cacheEntityContext(entityId, signal);
             riskScoreCalculator.recalculate(entityId, entityType);
             return;
@@ -97,28 +84,39 @@ public class AnomalyProcessor {
 
         log.info("Rules matched: {} matches for entityId={}", matches.size(), entityId);
 
-        // ── Step 4: ML Scoring ────────────────────────────────────────────
-        // Inject first matched type as hint for stub
         ObjectNode signalWithHint = ((ObjectNode) enrichedSignal).deepCopy();
         signalWithHint.put("_anomalyTypeHint", matches.get(0).anomalyType().name());
         ScoringResult scoringResult = mlScoringClient.score(signalWithHint);
-        log.debug("ML scoring: probability={} confidence={}", scoringResult.anomalyProbability(), scoringResult.confidence());
+        if (scoringResult.isStub()) {
+            log.info("STUB scoring applied ({}/{}): probability={} (not real ML)",
+                    scoringResult.scoringMode(), scoringResult.modelName(), scoringResult.anomalyProbability());
+        } else {
+            log.debug("ML scoring ({}): probability={} confidence={}",
+                    scoringResult.modelName(), scoringResult.anomalyProbability(), scoringResult.confidence());
+        }
 
-        // ── Steps 5–10: Process each matched rule ─────────────────────────
+        String sessionId = extractText(signal.metadata(), "sessionId");
+        String userId = extractText(signal.metadata(), "userId");
+        String effectiveUserId = userId != null ? userId : entityId;
+        String traceparent = extractText(signal.metadata(), "traceparent");
+        Double lastLat = extractDouble(signal.location(), "lat");
+        Double lastLng = extractDouble(signal.location(), "lng");
+
         for (RuleMatch match : matches) {
-
-            // Step 5: Deduplicate
-            boolean lockAcquired = cacheService.acquireDedupLock(entityId, match.anomalyType().name(), match.cooldownSeconds());
+            boolean lockAcquired = cacheService.acquireDedupLock(
+                    entityId, match.anomalyType().name(), match.cooldownSeconds());
             if (!lockAcquired) {
                 log.debug("Dedup lock active for entityId={} anomalyType={} — skipping",
                         entityId, match.anomalyType());
                 continue;
             }
 
-            // Step 6: Persist anomaly event
             AnomalyType anomalyType = scoringResult.anomalyType() != null
                     ? scoringResult.anomalyType()
                     : match.anomalyType();
+
+            ObjectNode metadataWithScoring = buildMetadataWithScoring(signal.metadata(), scoringResult);
+            Instant detectedAt = signal.timestamp() != null ? signal.timestamp() : Instant.now();
 
             AnomalyEvent event = AnomalyEvent.builder()
                     .entityId(entityId)
@@ -127,53 +125,154 @@ public class AnomalyProcessor {
                     .severity(match.severity())
                     .confidence(scoringResult.confidence())
                     .status(Status.OPEN)
-                    .detectedAt(signal.timestamp() != null ? signal.timestamp() : Instant.now())
+                    .detectedAt(detectedAt)
                     .location(signal.location())
                     .rawSignal(objectMapper.valueToTree(signal))
-                    .metadata(signal.metadata())
+                    .metadata(metadataWithScoring)
                     .triggerRule(match.ruleName())
                     .build();
 
             AnomalyEvent saved = anomalyEventRepository.save(event);
-            log.info("Anomaly persisted: id={} type={} severity={}", saved.getId(), anomalyType, match.severity());
-            metrics.incrementCreated(anomalyType, match.severity());
+            UUID anomalyId = saved.getId() != null ? saved.getId() : UUID.randomUUID();
+            log.info("Anomaly persisted: id={} type={} severity={} scoringMode={} isStub={}",
+                    anomalyId, anomalyType, match.severity(), scoringResult.scoringMode(), scoringResult.isStub());
+            metrics.incrementCreated(anomalyType, match.severity(), scoringResult.scoringMode());
 
-            // Step 7: Publish anomaly.created event
-            AnomalyCreatedEvent kafkaEvent = new AnomalyCreatedEvent(
-                    saved.getId(), entityId, entityType, anomalyType,
-                    match.severity(), Status.OPEN, saved.getDetectedAt(), saved.getCorrelationId());
-            messagePublisher.publish(anomalyCreatedTopic, entityId, kafkaEvent);
+            EventEnvelope<AnomalyCreatedPayload> envelope = buildAnomalyCreatedEnvelope(
+                    anomalyId,
+                    sessionId,
+                    effectiveUserId,
+                    anomalyType,
+                    match.severity(),
+                    lastLat,
+                    lastLng,
+                    detectedAt,
+                    traceparent);
 
-            // Step 8: Trigger webhooks asynchronously
-            webhookDeliveryService.deliverAsync("anomaly.created",
-                    objectMapper.valueToTree(kafkaEvent));
+            String partitionKey = sessionId != null ? sessionId : effectiveUserId;
+            messagePublisher.publish(anomalyCreatedTopic, partitionKey, envelope);
+
+            webhookDeliveryService.deliverAsync("anomaly.created", objectMapper.valueToTree(envelope));
         }
 
-        // Step 9: Update risk score
         riskScoreCalculator.recalculate(entityId, entityType);
-
-        // Step 10: Cache entity context
         cacheService.cacheEntityContext(entityId, signal);
 
         metrics.recordProcessingTime(System.currentTimeMillis() - start);
         log.info("Signal processing complete for entityId={} in {}ms", entityId, System.currentTimeMillis() - start);
     }
 
+    public EventEnvelope<AnomalyCreatedPayload> buildAnomalyCreatedEnvelope(
+            UUID anomalyId,
+            String sessionId,
+            String userId,
+            AnomalyType anomalyType,
+            Severity severity,
+            Double lastLat,
+            Double lastLng,
+            Instant detectedAt,
+            String traceparent) {
+        String eventId = UUID.randomUUID().toString();
+        String occurredAt = (detectedAt != null ? detectedAt : Instant.now()).toString();
+        String partitionKey = sessionId != null && !sessionId.isBlank() ? sessionId : userId;
+        String idempotencyKey = "anomaly:" + anomalyId;
+
+        AnomalyCreatedPayload payload = new AnomalyCreatedPayload(
+                anomalyId.toString(),
+                sessionId,
+                userId,
+                mapAlertType(anomalyType),
+                mapSeverity(severity),
+                severity.getNumericValue(),
+                lastLat,
+                lastLng);
+
+        return new EventEnvelope<>(
+                eventId,
+                "anomaly.created",
+                EventEnvelope.SCHEMA_VERSION_1_0,
+                "anomaly-service",
+                occurredAt,
+                idempotencyKey,
+                traceparent,
+                partitionKey,
+                payload);
+    }
+
+    static String mapAlertType(AnomalyType anomalyType) {
+        return switch (anomalyType) {
+            case ROUTE_DEVIATION -> "off_route";
+            case INACTIVITY_TIMEOUT, SIGNAL_LOSS -> "ping_silence";
+            case SOS_TRIGGERED -> "manual_sos";
+            default -> anomalyType.name().toLowerCase();
+        };
+    }
+
+    static String mapSeverity(Severity severity) {
+        return switch (severity) {
+            case LOW -> "soft";
+            case MEDIUM -> "medium";
+            case HIGH -> "high";
+            case CRITICAL -> "critical";
+        };
+    }
+
+    private ObjectNode buildMetadataWithScoring(JsonNode existing, ScoringResult scoringResult) {
+        ObjectNode metadata = existing != null && existing.isObject()
+                ? ((ObjectNode) existing).deepCopy()
+                : objectMapper.createObjectNode();
+        ObjectNode scoring = objectMapper.createObjectNode();
+        scoring.put("isStub", scoringResult.isStub());
+        scoring.put("scoringMode", scoringResult.scoringMode());
+        scoring.put("modelName", scoringResult.modelName());
+        scoring.put("probability", scoringResult.anomalyProbability());
+        scoring.put("confidence", scoringResult.confidence());
+        metadata.set("scoring", scoring);
+        return metadata;
+    }
+
     private JsonNode buildEnrichedSignal(SignalMessage signal) {
         ObjectNode node = objectMapper.createObjectNode();
         node.put("entityId", signal.entityId());
         node.put("entityType", signal.entityType());
-        if (signal.timestamp() != null) node.put("timestamp", signal.timestamp().toString());
-        if (signal.location() != null) node.set("location", signal.location());
-        if (signal.sensorData() != null) node.set("sensorData", signal.sensorData());
-        if (signal.metadata() != null) node.set("metadata", signal.metadata());
+        if (signal.timestamp() != null) {
+            node.put("timestamp", signal.timestamp().toString());
+        }
+        if (signal.location() != null) {
+            node.set("location", signal.location());
+        }
+        if (signal.sensorData() != null) {
+            node.set("sensorData", signal.sensorData());
+        }
+        if (signal.metadata() != null) {
+            node.set("metadata", signal.metadata());
+        }
         return node;
     }
 
+    private static String extractText(JsonNode node, String field) {
+        if (node == null || !node.has(field) || node.get(field).isNull()) {
+            return null;
+        }
+        String text = node.get(field).asText();
+        return text == null || text.isBlank() ? null : text;
+    }
+
+    private static Double extractDouble(JsonNode node, String field) {
+        if (node == null || !node.has(field) || node.get(field).isNull() || !node.get(field).isNumber()) {
+            return null;
+        }
+        double value = node.get(field).doubleValue();
+        return Double.isFinite(value) ? value : null;
+    }
+
     private EntityType parseEntityType(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return EntityType.USER;
+        }
         try {
             return EntityType.valueOf(raw.toUpperCase());
-        } catch (Exception e) {
+        } catch (IllegalArgumentException e) {
             log.warn("Unknown entityType '{}' — defaulting to USER", raw);
             return EntityType.USER;
         }

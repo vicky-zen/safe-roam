@@ -135,6 +135,56 @@ ALTER TABLE users
   ADD COLUMN IF NOT EXISTS last_totp_step BIGINT;
 `,
   },
+  {
+    version: '006_account_verification_sessions_prefs_deletion',
+    name: 'Add email/phone verification, notification/privacy preferences, deletion grace-period fields, verification_codes, and user_sessions tables',
+    upSql: `
+ALTER TABLE users
+  ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS phone_verified BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS phone_verified_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS notification_preferences JSONB NOT NULL DEFAULT '{"pushEnabled":true,"smsEnabled":true,"emailEnabled":true,"checkinReminders":true,"safetyAlerts":true,"communityUpdates":true}'::jsonb,
+  ADD COLUMN IF NOT EXISTS privacy_preferences JSONB NOT NULL DEFAULT '{"shareLocationWithContactsOnly":true,"anonymousZoneReports":true,"telemetryOptIn":false,"locationRetentionDays":90}'::jsonb,
+  ADD COLUMN IF NOT EXISTS deletion_requested_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS deletion_scheduled_for TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS deletion_finalized_at TIMESTAMPTZ;
+
+CREATE INDEX IF NOT EXISTS idx_users_deletion_scheduled
+  ON users (deletion_scheduled_for)
+  WHERE deletion_scheduled_for IS NOT NULL AND deletion_finalized_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS verification_codes (
+  id UUID PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  channel TEXT NOT NULL CHECK (channel IN ('email', 'phone')),
+  target TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  max_attempts INTEGER NOT NULL DEFAULT 5,
+  expires_at TIMESTAMPTZ NOT NULL,
+  consumed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_verification_codes_user_channel_created
+  ON verification_codes (user_id, channel, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS user_sessions (
+  jti TEXT PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  device_label TEXT NOT NULL,
+  user_agent TEXT,
+  ip_address TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at TIMESTAMPTZ NOT NULL,
+  revoked_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_user_active
+  ON user_sessions (user_id, last_seen_at DESC)
+  WHERE revoked_at IS NULL;
+`,
+  },
 ];
 
 

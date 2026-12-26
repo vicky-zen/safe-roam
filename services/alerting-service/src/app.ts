@@ -102,6 +102,8 @@ export interface AlertingAppOptions {
   readonly consumerRetryBaseDelayMs?: number;
   readonly consumerRetryMaxDelayMs?: number;
   readonly autoStartWorkers?: boolean;
+  readonly otelEndpoint?: string;
+  readonly otelFetchImpl?: typeof fetch;
 }
 
 const MAX_WEBHOOK_BYTES = 65_536;
@@ -224,6 +226,8 @@ export function createAlertingApp(options: AlertingAppOptions = {}) {
       port,
       version,
       internalAuthSecret,
+      otelEndpoint: options.otelEndpoint,
+      otelFetchImpl: options.otelFetchImpl,
       readinessCheck: options.db ? () => options.db!.ping() : undefined,
       onShutdown: async () => {
         shuttingDown = true;
@@ -238,18 +242,7 @@ export function createAlertingApp(options: AlertingAppOptions = {}) {
       customMetrics: () => {
         const lines: string[] = [];
         if (outboxRelay) {
-          const stats = outboxRelay.getStats();
-          lines.push(
-            `# HELP saferoam_outbox_published_total Outbox events published to Kafka`,
-            `# TYPE saferoam_outbox_published_total counter`,
-            `saferoam_outbox_published_total{service="alerting-service"} ${stats.publishedTotal}`,
-            `# HELP saferoam_outbox_failed_attempts_total Outbox publish attempts that failed`,
-            `# TYPE saferoam_outbox_failed_attempts_total counter`,
-            `saferoam_outbox_failed_attempts_total{service="alerting-service"} ${stats.failedAttemptsTotal}`,
-            `# HELP saferoam_outbox_dead_lettered_total Outbox events moved to failed/DLQ state`,
-            `# TYPE saferoam_outbox_dead_lettered_total counter`,
-            `saferoam_outbox_dead_lettered_total{service="alerting-service"} ${stats.deadLetteredTotal}`
-          );
+          lines.push(...outboxRelay.getMetricLines('alerting-service'));
         }
         if (consumer) {
           const cStats = consumer.getStats();
@@ -282,7 +275,8 @@ export function createAlertingApp(options: AlertingAppOptions = {}) {
             `saferoam_alert_deliveries_failed_total{service="alerting-service"} ${dStats.failedTotal}`,
             `# HELP saferoam_alert_deliveries_fallback_total Automatic channel fallbacks triggered after delivery failure`,
             `# TYPE saferoam_alert_deliveries_fallback_total counter`,
-            `saferoam_alert_deliveries_fallback_total{service="alerting-service"} ${dStats.fallbackTriggeredTotal}`
+            `saferoam_alert_deliveries_fallback_total{service="alerting-service"} ${dStats.fallbackTriggeredTotal}`,
+            ...deliveryOrchestrator.getMetricLines()
           );
         }
         if (escalationScheduler) {
@@ -699,6 +693,7 @@ export function createAlertingApp(options: AlertingAppOptions = {}) {
       retryMaxDelayMs:
         options.deliveryRetryMaxDelayMs ?? parseInt(process.env.DELIVERY_RETRY_MAX_MS ?? '30000', 10),
       publicAppUrl: options.publicAppUrl,
+      telemetry: server.telemetry,
       logger: server.logger,
     }
   );
@@ -726,6 +721,7 @@ export function createAlertingApp(options: AlertingAppOptions = {}) {
 
   if (publisher) {
     outboxRelay = new OutboxRelayWorker(outbox, publisher, {
+      serviceName: 'alerting-service',
       pollIntervalMs:
         options.outboxPollIntervalMs ?? parseInt(process.env.OUTBOX_POLL_INTERVAL_MS ?? '1000', 10),
       maxAttempts: options.outboxMaxAttempts ?? parseInt(process.env.OUTBOX_MAX_ATTEMPTS ?? '10', 10),

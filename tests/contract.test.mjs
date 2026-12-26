@@ -4,7 +4,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 
-import { InMemoryOutbox, KAFKA_TOPICS } from '../packages/contracts/dist/index.js';
+import { InMemoryOutbox, KAFKA_TOPICS, signGatewayIdentityHeaders } from '../packages/contracts/dist/index.js';
 import { parseSimpleYaml } from '../scripts/generate-api-types.mjs';
 
 const ROOT = process.cwd();
@@ -34,6 +34,15 @@ const SERVICE_EXTERNAL_ROUTES = [
   ['GET', '/users/me'],
   ['PUT', '/users/fcm-token'],
   ['PUT', '/users/duress-password'],
+  ['POST', '/users/verification/request'],
+  ['POST', '/users/verification/confirm'],
+  ['GET', '/users/sessions'],
+  ['POST', '/users/sessions/revoke-others'],
+  ['DELETE', '/users/sessions/{jti}'],
+  ['GET', '/users/preferences'],
+  ['PUT', '/users/preferences'],
+  ['GET', '/users/export'],
+  ['POST', '/users/delete'],
   ['GET', '/contacts'],
   ['POST', '/contacts'],
   ['PUT', '/contacts/reorder'],
@@ -41,6 +50,9 @@ const SERVICE_EXTERNAL_ROUTES = [
   ['DELETE', '/contacts/{contactId}'],
   // journey-service
   ['GET', '/geocode/search'],
+  ['GET', '/geocode/reverse'],
+  ['GET', '/geocode/nearby'],
+  ['GET', '/routing/route'],
   ['GET', '/sessions/active'],
   ['GET', '/sessions/history'],
   ['POST', '/sessions/start'],
@@ -113,6 +125,7 @@ const SERVICE_EXTERNAL_ROUTES = [
   ['POST', '/admin/escalations/{alertId}/escalate'],
   ['POST', '/admin/escalations/{alertId}/resolve'],
   ['GET', '/admin/audit-logs'],
+  ['GET', '/admin/audit-logs/verify'],
   ['GET', '/admin/feature-flags'],
   ['PATCH', '/admin/feature-flags/{flagKey}'],
   ['GET', '/admin/webhooks'],
@@ -319,35 +332,317 @@ test('Contract: Android Retrofit API and DTOs align with canonical /api/v1 backe
     path.join(ROOT, 'apps/mobile-android/app/src/main/java/com/saferoam/app/data/remote/dto/ContactDtos.kt'),
     'utf8'
   );
+  const sessionDtos = fs.readFileSync(
+    path.join(ROOT, 'apps/mobile-android/app/src/main/java/com/saferoam/app/data/remote/dto/SessionDtos.kt'),
+    'utf8'
+  );
+  const alertDtos = fs.readFileSync(
+    path.join(ROOT, 'apps/mobile-android/app/src/main/java/com/saferoam/app/data/remote/dto/AlertDtos.kt'),
+    'utf8'
+  );
   const otherDtos = fs.readFileSync(
     path.join(ROOT, 'apps/mobile-android/app/src/main/java/com/saferoam/app/data/remote/dto/OtherDtos.kt'),
     'utf8'
   );
 
+  const spec = parseSimpleYaml(fs.readFileSync(OPENAPI_PATH, 'utf8'));
+  const httpMethods = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options']);
+  const specPairs = new Set();
+  for (const [routePath, ops] of Object.entries(spec.paths ?? {})) {
+    for (const method of Object.keys(ops ?? {})) {
+      if (httpMethods.has(method.toLowerCase())) {
+        specPairs.add(`${method.toUpperCase()} ${normalizeTemplate(routePath)}`);
+      }
+    }
+  }
+
+  // Parse every non-@Deprecated Retrofit call in SafeRoamApi.kt and verify exact method + path parity
+  const lines = apiKt.split(/\r?\n/);
+  let activeDeprecated = false;
+  const activeAndroidCalls = [];
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('//')) continue;
+    if (line.startsWith('@Deprecated(')) {
+      activeDeprecated = true;
+      continue;
+    }
+    const ann = line.match(/^@(GET|POST|PUT|PATCH|DELETE)\("([^"]+)"\)$/);
+    if (ann) {
+      const method = ann[1];
+      const rawPath = ann[2];
+      if (!activeDeprecated) {
+        assert.equal(
+          rawPath.startsWith('api/v1/'),
+          true,
+          `Active Android route must use api/v1/ prefix: ${method} ${rawPath}`
+        );
+        const stripped = '/' + rawPath.slice('api/v1/'.length);
+        const normalized = `${method} ${normalizeTemplate(stripped)}`;
+        assert.equal(
+          specPairs.has(normalized),
+          true,
+          `Active SafeRoamApi.kt endpoint missing from docs/openapi/v1.yaml: ${method} ${stripped}`
+        );
+        activeAndroidCalls.push(normalized);
+      }
+      activeDeprecated = false;
+      continue;
+    }
+    if (line.startsWith('suspend fun ') || line.startsWith('fun ')) {
+      activeDeprecated = false;
+    }
+  }
+  assert.ok(activeAndroidCalls.length >= 45, `Expected >= 45 active Retrofit endpoints, got ${activeAndroidCalls.length}`);
+
   for (const required of [
-    '"api/v1/auth/password/forgot"',
-    '"api/v1/auth/password/reset"',
-    '"api/v1/auth/password/change"',
-    '"api/v1/users/duress-password"',
-    '"api/v1/contacts/reorder"',
-    '@PATCH("api/v1/contacts/{id}")',
-    '@PATCH("api/v1/alerts/{id}/read")',
+    '"api/v1/auth/refresh"',
+    '"api/v1/auth/mfa/enroll"',
+    '"api/v1/auth/mfa/confirm"',
+    '"api/v1/auth/mfa/disable"',
+    '"api/v1/sessions/{id}/pings/batch"',
+    '"api/v1/sessions/{id}/tracking-token"',
+    '"api/v1/alerts/escalation-policy"',
+    '"api/v1/alerts/{id}/deliveries"',
+    '"api/v1/alerts/{id}/resolve"',
+    '"api/v1/evidence/{id}/download-grant"',
+    '"api/v1/evidence/{id}/download"',
+    '"api/v1/crypto/pqc-status"',
+    '"api/v1/crypto/pqc-key"',
+    '"api/v1/crypto/pqc-handshake"',
+    '"api/v1/crypto/pqc-keys/rotate"',
+    '"api/v1/geocode/search"',
+    '"api/v1/geocode/reverse"',
+    '"api/v1/geocode/nearby"',
+    '"api/v1/routing/route"',
     'X-Idempotency-Key',
   ]) {
     assert.equal(apiKt.includes(required), true, `SafeRoamApi.kt missing canonical contract token: ${required}`);
   }
 
+  // Reorder contacts returns List<ContactResponse>, not ReorderContactsResponse
+  assert.equal(
+    apiKt.includes('suspend fun updatePriorities(@Body request: ReorderContactsRequest): SuccessResponse<List<ContactResponse>>'),
+    true,
+    'updatePriorities must return SuccessResponse<List<ContactResponse>>'
+  );
+
+  // Critical DTO field alignments
+  assert.equal(authDtos.includes('SerialName("code")'), true, 'ErrorResponse must include code');
+  assert.equal(authDtos.includes('SerialName("requestId")'), true, 'ErrorResponse must include requestId');
   assert.equal(authDtos.includes('SerialName("newPassword")'), true, 'ResetPasswordRequest must serialize newPassword');
+  assert.equal(authDtos.includes('SerialName("duressPassword")'), true, 'UpdateDuressPasswordRequest must serialize duressPassword');
+  assert.equal(authDtos.includes('SerialName("newDuressPassword")'), false, 'UpdateDuressPasswordRequest must not serialize legacy newDuressPassword');
+  assert.equal(authDtos.includes('data class PageMeta('), true, 'AuthDtos.kt must define PageMeta');
   assert.equal(
     contactDtos.includes('SerialName("orderedContactIds")'),
     true,
     'ReorderContactsRequest must serialize orderedContactIds'
   );
+  assert.equal(sessionDtos.includes('SerialName("accepted")'), true, 'PingResponse must map accepted');
+  assert.equal(sessionDtos.includes('SerialName("ok")'), true, 'EndSessionResponse must map ok');
+  assert.equal(sessionDtos.includes('SerialName("deliveryStatus")'), true, 'SosResponse must map deliveryStatus');
+  assert.equal(sessionDtos.includes('SerialName("sessionId")\n    val id: String'), true, 'SessionListItem.id must serialize from sessionId');
+  assert.equal(alertDtos.includes('data class EmergencyAcknowledgeResponse(\n    @kotlinx.serialization.SerialName("status")\n    val status: String\n)'), true, 'EmergencyAcknowledgeResponse must map status');
   assert.equal(
     /text,\s*photo,\s*audio,\s*video/i.test(otherDtos),
     false,
     'CreateEvidenceRequest.type comment must not list unsupported "video" type'
   );
+  assert.equal(
+    otherDtos.includes('val fileSizeBytes: Long? = null'),
+    true,
+    'EvidenceResponse.fileSizeBytes must be Long? (not String?)'
+  );
+
+  // Verify zero com.example.* test package references remain in Android test suites
+  for (const relRoot of ['apps/mobile-android/app/src/androidTest', 'apps/mobile-android/app/src/test']) {
+    const absRoot = path.join(ROOT, relRoot);
+    if (!fs.existsSync(absRoot)) continue;
+    const stack = [absRoot];
+    while (stack.length > 0) {
+      const dir = stack.pop();
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          stack.push(full);
+        } else if (entry.name.endsWith('.kt')) {
+          const content = fs.readFileSync(full, 'utf8');
+          assert.equal(
+            content.includes('com.example.'),
+            false,
+            `Android test file still references com.example namespace: ${path.relative(ROOT, full)}`
+          );
+        }
+      }
+    }
+  }
+});
+
+test('Contract: journey-service geocoding and routing endpoints enforce auth, validation, normalization, and honest 404/502 errors', async () => {
+  const { createJourneyApp } = await import('../services/journey-service/dist/app.js');
+  const encryptionKey = Buffer.alloc(32, 7);
+  const internalAuthSecret = 'contract-test-internal-secret-value-123456';
+
+  let nextFetchImpl = async () => {
+    throw new Error('Unexpected outbound fetch');
+  };
+  const app = createJourneyApp({
+    port: 0,
+    encryptionKey,
+    internalAuthSecret,
+    autoStartRelay: false,
+    autoStartScheduler: false,
+    fetchFn: (...args) => nextFetchImpl(...args),
+  });
+  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+  const addr = app.server.address();
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  async function req(urlPath, authenticated = true) {
+    const headers = authenticated
+      ? signGatewayIdentityHeaders(
+          { userId: 'user-geo-1', isAdmin: false, isDuress: false, mfaVerified: false, role: 'user' },
+          internalAuthSecret
+        )
+      : {};
+    const res = await fetch(baseUrl + urlPath, { headers });
+    return { status: res.status, body: await res.json() };
+  }
+
+  try {
+    // 1. All four endpoints require authentication
+    for (const p of [
+      '/geocode/search?q=MG+Road',
+      '/geocode/reverse?lat=12.97&lng=77.59',
+      '/geocode/nearby?lat=12.97&lng=77.59',
+      '/routing/route?originLat=12.97&originLng=77.59&destLat=12.98&destLng=77.64',
+    ]) {
+      const r = await req(p, false);
+      assert.equal(r.status, 401, `${p} must return 401 when unauthenticated`);
+    }
+
+    // 2. Strict query validation rejects bad coordinates / radius / mode
+    assert.equal((await req('/geocode/reverse?lat=999&lng=77.59')).status, 400);
+    assert.equal((await req('/geocode/reverse?lat=abc&lng=77.59')).status, 400);
+    assert.equal((await req('/geocode/nearby?lat=12.97&lng=77.59&radius=99999')).status, 400);
+    assert.equal((await req('/routing/route?originLat=12.97&originLng=77.59&destLat=12.98&destLng=77.64&mode=plane')).status, 400);
+
+    // 3. GET /geocode/search returns normalized GeocodeSearchResult[]
+    nextFetchImpl = async (url) => {
+      assert.equal(new URL(String(url)).hostname, 'nominatim.openstreetmap.org');
+      return new Response(
+        JSON.stringify([{ name: 'MG Road', lat: '12.9756', lon: '77.6066', display_name: 'MG Road, Bengaluru' }]),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    };
+    const searchRes = await req('/geocode/search?q=MG+Road&limit=1');
+    assert.equal(searchRes.status, 200);
+    assert.deepEqual(searchRes.body.data, [
+      { name: 'MG Road', lat: 12.9756, lon: 77.6066, displayName: 'MG Road, Bengaluru' },
+    ]);
+
+    // 4. GET /geocode/reverse returns normalized GeocodeSearchResult
+    nextFetchImpl = async (url) => {
+      assert.equal(new URL(String(url)).hostname, 'nominatim.openstreetmap.org');
+      return new Response(
+        JSON.stringify({ name: 'Indiranagar', lat: '12.9784', lon: '77.6408', display_name: 'Indiranagar, Bengaluru' }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    };
+    const revRes = await req('/geocode/reverse?lat=12.9784&lng=77.6408');
+    assert.equal(revRes.status, 200);
+    assert.deepEqual(revRes.body.data, {
+      name: 'Indiranagar',
+      lat: 12.9784,
+      lon: 77.6408,
+      displayName: 'Indiranagar, Bengaluru',
+    });
+
+    // 5. GET /geocode/nearby returns normalized EmergencyServiceDto[]
+    nextFetchImpl = async (url) => {
+      assert.equal(new URL(String(url)).hostname, 'overpass-api.de');
+      return new Response(
+        JSON.stringify({
+          elements: [
+            {
+              type: 'node',
+              id: 101,
+              lat: 12.976,
+              lon: 77.602,
+              tags: { amenity: 'police', name: 'Cubbon Park Police Station', phone: '112', 'addr:street': 'Kasturba Rd' },
+            },
+            {
+              type: 'way',
+              id: 202,
+              center: { lat: 12.979, lon: 77.61 },
+              tags: { amenity: 'fire_station', name: 'Central Fire Station' },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    };
+    const nearbyRes = await req('/geocode/nearby?lat=12.975&lng=77.605&radius=2000&limit=10');
+    assert.equal(nearbyRes.status, 200);
+    assert.deepEqual(nearbyRes.body.data, [
+      {
+        id: 'node-101',
+        name: 'Cubbon Park Police Station',
+        type: 'police',
+        lat: 12.976,
+        lng: 77.602,
+        phone: '112',
+        address: 'Kasturba Rd',
+      },
+      {
+        id: 'way-202',
+        name: 'Central Fire Station',
+        type: 'help_center',
+        lat: 12.979,
+        lng: 77.61,
+        phone: null,
+        address: null,
+      },
+    ]);
+
+    // 6. GET /routing/route returns normalized RouteGeometry and 404 when no route exists
+    nextFetchImpl = async (url) => {
+      assert.equal(new URL(String(url)).hostname, 'router.project-osrm.org');
+      assert.ok(String(url).includes('/route/v1/foot/77.59,12.97;77.64,12.98'));
+      return new Response(
+        JSON.stringify({ routes: [{ geometry: '_p~iF~ps|U_ulLnnqC', distance: 6420.7, duration: 4812.2 }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    };
+    const routeRes = await req('/routing/route?originLat=12.97&originLng=77.59&destLat=12.98&destLng=77.64&mode=walk');
+    assert.equal(routeRes.status, 200);
+    assert.deepEqual(routeRes.body.data, {
+      routePolyline: '_p~iF~ps|U_ulLnnqC',
+      distanceMeters: 6421,
+      expectedDurationS: 4812,
+    });
+
+    nextFetchImpl = async () =>
+      new Response(JSON.stringify({ routes: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    assert.equal(
+      (await req('/routing/route?originLat=12.97&originLng=77.59&destLat=12.98&destLng=77.64')).status,
+      404
+    );
+
+    // 7. Upstream failures honestly return 502 (never fabricated data)
+    nextFetchImpl = async () => new Response('upstream error', { status: 503 });
+    assert.equal((await req('/geocode/search?q=MG+Road')).status, 502);
+    assert.equal((await req('/geocode/reverse?lat=12.97&lng=77.59')).status, 502);
+    assert.equal((await req('/geocode/nearby?lat=12.97&lng=77.59')).status, 502);
+    assert.equal(
+      (await req('/routing/route?originLat=12.97&originLng=77.59&destLat=12.98&destLng=77.64')).status,
+      502
+    );
+  } finally {
+    app.stopWorkers();
+    await new Promise((resolve) => app.server.close(resolve));
+  }
 });
 
 test('Contract: mock-api.ts enforces mode, v: 1, outcome, 100-ping cap, zone vote dedup, auth on /zones, and 404 on unknown /admin/*', () => {

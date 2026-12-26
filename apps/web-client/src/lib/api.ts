@@ -1,5 +1,5 @@
 import { getPqcState, resetPqcSession } from './quantumCrypto';
-import { clearQueuedPings } from './pingQueue';
+import { clearOfflineQueue } from './pingQueue';
 
 const rawApiBase = import.meta.env.VITE_API_URL;
 const configuredApiBase =
@@ -133,17 +133,22 @@ export async function login(
   email: string,
   password: string,
   mfa?: { totpCode?: string; recoveryCode?: string }
-): Promise<void> {
+): Promise<{ deletionCanceled?: boolean }> {
   csrfToken = null;
   const payload: Record<string, string> = { email, password };
   if (mfa?.totpCode) payload.totpCode = mfa.totpCode;
   if (mfa?.recoveryCode) payload.recoveryCode = mfa.recoveryCode;
-  await api('/auth/login', { method: 'POST', body: JSON.stringify(payload) }, false);
+  const result = await api<{ deletionCanceled?: boolean }>(
+    '/auth/login',
+    { method: 'POST', body: JSON.stringify(payload) },
+    false
+  );
+  return { deletionCanceled: Boolean(result?.deletionCanceled) };
 }
 
 export async function logout(): Promise<void> {
   await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
-  await clearQueuedPings();
+  await clearOfflineQueue();
   resetPqcSession();
   csrfToken = null;
 }

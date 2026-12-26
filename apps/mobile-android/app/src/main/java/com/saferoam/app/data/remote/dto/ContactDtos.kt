@@ -7,7 +7,7 @@ data class CreateContactRequest(
     @kotlinx.serialization.SerialName("contactName")
     val contactName: String,
     @kotlinx.serialization.SerialName("contactPhone")
-    val contactPhone: String,
+    val contactPhone: String? = null,
     @kotlinx.serialization.SerialName("contactEmail")
     val contactEmail: String? = null,
     @kotlinx.serialization.SerialName("notifyVia")
@@ -29,21 +29,23 @@ data class ContactResponse(
     @kotlinx.serialization.SerialName("contactName")
     val contactName: String,
     @kotlinx.serialization.SerialName("contactPhone")
-    val contactPhone: String?,
+    val contactPhone: String? = null,
     @kotlinx.serialization.SerialName("contactEmail")
-    val contactEmail: String?,
+    val contactEmail: String? = null,
     @kotlinx.serialization.SerialName("notifyVia")
-    val notifyVia: List<String>,
+    val notifyVia: List<String> = emptyList(),
     @kotlinx.serialization.SerialName("priorityLevel")
     val priorityLevel: Int,
     @kotlinx.serialization.SerialName("activeHoursStart")
-    val activeHoursStart: String?,
+    val activeHoursStart: String? = null,
     @kotlinx.serialization.SerialName("activeHoursEnd")
-    val activeHoursEnd: String?,
+    val activeHoursEnd: String? = null,
     @kotlinx.serialization.SerialName("createdAt")
     val createdAt: String,
     @kotlinx.serialization.SerialName("updatedAt")
-    val updatedAt: String
+    val updatedAt: String? = null,
+    @kotlinx.serialization.SerialName("isActive")
+    val isActive: Boolean = true
 )
 
 @Serializable
@@ -52,6 +54,7 @@ data class ReorderContactsRequest(
     val orderedIds: List<String>
 )
 
+@Deprecated("PUT api/v1/contacts/reorder now returns List<ContactResponse> directly.")
 @Serializable
 data class ReorderContactsResponse(
     @kotlinx.serialization.SerialName("reordered")

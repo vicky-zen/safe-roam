@@ -1,0 +1,117 @@
+# Local infrastructure stack for SafeRoam verification (Batch 2).
+# Covers PostgreSQL 16, Redis 7, Redpanda (Kafka-compatible), and MinIO (S3-compatible).
+# All ports bind to 127.0.0.1 only. Use local-only credentials — never production secrets.
+#
+# Usage:
+#   docker compose -f docker-compose.infra.yml up -d --wait
+#   docker compose -f docker-compose.infra.yml down -v
+
+name: saferoam-infra
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: saferoam-infra-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-saferoam}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-saferoam_local_password}
+      POSTGRES_DB: ${POSTGRES_DB:-saferoam}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-saferoam} -d ${POSTGRES_DB:-saferoam}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+  redis:
+    image: redis:7-alpine
+    container_name: saferoam-infra-redis
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 3s
+
+  redpanda:
+    image: redpandadata/redpanda:v24.3.7
+    container_name: saferoam-infra-redpanda
+    command:
+      - redpanda
+      - start
+      - --kafka-addr=internal://0.0.0.0:29092,external://0.0.0.0:9092
+      - --advertise-kafka-addr=internal://redpanda:29092,external://127.0.0.1:9092
+      - --pandaproxy-addr=internal://0.0.0.0:28082,external://0.0.0.0:8082
+      - --advertise-pandaproxy-addr=internal://redpanda:28082,external://127.0.0.1:8082
+      - --rpc-addr=redpanda:33145
+      - --advertise-rpc-addr=redpanda:33145
+      - --mode=dev-container
+      - --smp=1
+      - --memory=512M
+      - --default-log-level=warn
+    ports:
+      - "127.0.0.1:9092:9092"
+      - "127.0.0.1:9644:9644"
+    volumes:
+      - redpanda_data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  minio:
+    image: minio/minio:latest
+    container_name: saferoam-infra-minio
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-saferoam_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-saferoam_minio_local_pw}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9000/minio/health/live || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 5s
+
+  minio-init:
+    image: minio/mc:latest
+    container_name: saferoam-infra-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-saferoam_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-saferoam_minio_local_pw}
+      S3_BUCKET_NAME: ${S3_BUCKET_NAME:-saferoam-evidence}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}"
+        mc mb --ignore-existing "local/$${S3_BUCKET_NAME}"
+        mc anonymous set none "local/$${S3_BUCKET_NAME}"
+        echo "MinIO bucket $${S3_BUCKET_NAME} ready (private)."
+    restart: "no"
+
+volumes:
+  postgres_data:
+  redis_data:
+  redpanda_data:
+  minio_data:

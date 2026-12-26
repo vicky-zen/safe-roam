@@ -587,7 +587,7 @@ test('ML-KEM storage & PWA integrity: keys encrypted at rest with AAD binding, a
   const root = process.cwd();
   const badge = fs.readFileSync(path.join(root, 'apps/web-client/src/components/QuantumCipherBadge.tsx'), 'utf8');
   const qCrypto = fs.readFileSync(path.join(root, 'apps/web-client/src/lib/quantumCrypto.ts'), 'utf8');
-  const appTsx = fs.readFileSync(path.join(root, 'apps/web-client/src/App.tsx'), 'utf8');
+  const appTsx = fs.readFileSync(path.join(root, 'apps/web-client/src/features/vault/ToolsView.tsx'), 'utf8');
 
   assert.match(badge, /Quantum Encrypted/);
   assert.match(badge, /Not Quantum-Safe/);

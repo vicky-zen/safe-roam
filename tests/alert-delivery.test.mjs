@@ -959,7 +959,13 @@ test('Provider Adapters: Twilio, SendGrid, SMTP, and Firebase Admin adapters for
 });
 
 test('Web Client UI Guard: never claims contacts were notified optimistically without delivery status', async () => {
-  const appTsx = await fs.readFile(path.join(REPO_ROOT, 'apps', 'web-client', 'src', 'App.tsx'), 'utf8');
+  const appTsx = (
+    await Promise.all([
+      fs.readFile(path.join(REPO_ROOT, 'apps', 'web-client', 'src', 'app', 'AuthenticatedApp.tsx'), 'utf8'),
+      fs.readFile(path.join(REPO_ROOT, 'apps', 'web-client', 'src', 'features', 'alerts', 'AlertsView.tsx'), 'utf8'),
+      fs.readFile(path.join(REPO_ROOT, 'apps', 'web-client', 'src', 'features', 'journey', 'HomeView.tsx'), 'utf8'),
+    ])
+  ).join('\n');
   assert.equal(
     appTsx.includes('SOS alert dispatched to your active trusted contacts.'),
     false,

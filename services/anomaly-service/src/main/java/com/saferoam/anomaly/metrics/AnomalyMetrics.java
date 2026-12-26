@@ -36,10 +36,15 @@ public class AnomalyMetrics {
     }
 
     public void incrementCreated(AnomalyType type, Severity severity) {
+        incrementCreated(type, severity, "unknown");
+    }
+
+    public void incrementCreated(AnomalyType type, Severity severity, String scoringMode) {
         Counter.builder("anomaly.created")
                 .description("Total anomalies created")
                 .tag("type", type.name())
                 .tag("severity", severity.name())
+                .tag("scoring_mode", scoringMode != null && !scoringMode.isBlank() ? scoringMode : "unknown")
                 .register(registry)
                 .increment();
         openAnomalyCount.incrementAndGet();

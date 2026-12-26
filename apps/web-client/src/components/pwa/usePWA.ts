@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { queuedPings } from '../../lib/pingQueue';
+import {
+  flushOfflineQueue,
+  getCachedEmergencyContacts,
+  getOfflineQueueSummary,
+  OFFLINE_QUEUE_EVENT,
+  removeSos,
+  type EmergencyContactShortcut,
+  type QueuedSos,
+} from '../../lib/pingQueue';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -64,15 +72,43 @@ export function useOnlineStatus() {
   );
   const [justReconnected, setJustReconnected] = useState(false);
   const [queuedCount, setQueuedCount] = useState(0);
+  const [pendingSos, setPendingSos] = useState<QueuedSos[]>([]);
+  const [failedSos, setFailedSos] = useState<QueuedSos[]>([]);
+  const [emergencyContacts, setEmergencyContacts] = useState<EmergencyContactShortcut[]>([]);
+  const [retrying, setRetrying] = useState(false);
 
   const refreshQueue = useCallback(async () => {
     try {
-      const pending = await queuedPings();
-      setQueuedCount(pending.length);
+      const summary = await getOfflineQueueSummary();
+      setQueuedCount(summary.pingCount);
+      setPendingSos(summary.pendingSos);
+      setFailedSos(summary.failedSos);
     } catch {
       setQueuedCount(0);
+      setPendingSos([]);
+      setFailedSos([]);
     }
+    setEmergencyContacts(getCachedEmergencyContacts());
   }, []);
+
+  const retryNow = useCallback(async () => {
+    if (!navigator.onLine) {
+      await refreshQueue();
+      return;
+    }
+    setRetrying(true);
+    try {
+      await flushOfflineQueue();
+    } finally {
+      setRetrying(false);
+      await refreshQueue();
+    }
+  }, [refreshQueue]);
+
+  const dismissFailedSos = useCallback(async (id: string) => {
+    await removeSos(id).catch(() => undefined);
+    await refreshQueue();
+  }, [refreshQueue]);
 
   useEffect(() => {
     void refreshQueue();
@@ -88,16 +124,44 @@ export function useOnlineStatus() {
       setJustReconnected(false);
       void refreshQueue();
     };
+    const handleQueueChange = () => {
+      void refreshQueue();
+    };
+    const handleSwMessage = (event: MessageEvent) => {
+      if (event.data && event.data.type === 'SAFEROAM_SYNC_COMPLETE') {
+        void refreshQueue();
+      }
+    };
+
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    window.addEventListener(OFFLINE_QUEUE_EVENT, handleQueueChange);
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    }
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      window.removeEventListener(OFFLINE_QUEUE_EVENT, handleQueueChange);
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      }
       if (timer) window.clearTimeout(timer);
     };
   }, [refreshQueue]);
 
-  return { isOnline, justReconnected, queuedCount, refreshQueue };
+  return {
+    isOnline,
+    justReconnected,
+    queuedCount,
+    pendingSos,
+    failedSos,
+    emergencyContacts,
+    retrying,
+    retryNow,
+    dismissFailedSos,
+    refreshQueue,
+  };
 }
 
 export function useServiceWorkerUpdate() {

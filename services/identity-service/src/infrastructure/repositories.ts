@@ -1,4 +1,11 @@
-import { decodeCursor, isAdminRole, type SqlExecutor } from '@saferoam/contracts';
+import {
+  decodeCursor,
+  isAdminRole,
+  normalizeUserPreferences,
+  type SqlExecutor,
+  type UserPreferences,
+  type VerificationChannel,
+} from '@saferoam/contracts';
 import {
   MfaSecretCipher,
   type IdentityRepository,
@@ -7,6 +14,8 @@ import {
   type PasswordResetRecord,
   type TrustedContact,
   type UserRole,
+  type UserSessionRecord,
+  type VerificationCodeRecord,
 } from '../domain/models.js';
 
 interface UserRow {
@@ -18,6 +27,15 @@ interface UserRow {
   is_suspended?: boolean;
   suspension_reason?: string | null;
   deleted_at?: string | null;
+  deletion_requested_at?: string | null;
+  deletion_scheduled_for?: string | null;
+  deletion_finalized_at?: string | null;
+  email_verified?: boolean;
+  email_verified_at?: string | null;
+  phone_verified?: boolean;
+  phone_verified_at?: string | null;
+  notification_preferences?: Partial<UserPreferences['notifications']> | string | null;
+  privacy_preferences?: Partial<UserPreferences['privacy']> | string | null;
   salt: string;
   password_hash: string;
   duress_salt?: string | null;
@@ -30,6 +48,43 @@ interface UserRow {
   fcm_token: string | null;
   created_at: string;
   updated_at: string;
+}
+
+interface VerificationCodeRow {
+  id: string;
+  user_id: string;
+  channel: VerificationChannel;
+  target: string;
+  code_hash: string;
+  attempts: number;
+  max_attempts: number;
+  expires_at: string;
+  consumed_at: string | null;
+  created_at: string;
+}
+
+interface UserSessionRow {
+  jti: string;
+  user_id: string;
+  device_label: string;
+  user_agent: string | null;
+  ip_address: string | null;
+  created_at: string;
+  last_seen_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+}
+
+function parseJsonObject<T>(raw: T | string | null | undefined): T | undefined {
+  if (!raw) return undefined;
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      return undefined;
+    }
+  }
+  return raw;
 }
 
 interface ContactRow {
@@ -60,6 +115,10 @@ function assertEncryptedMfaSecret(mfaSecret: string | null | undefined): void {
 
 function mapUserRow(r: UserRow): IdentityUser {
   const role: UserRole = r.role && isAdminRole(r.role) ? (r.role as UserRole) : 'user';
+  const prefs = normalizeUserPreferences({
+    notifications: parseJsonObject(r.notification_preferences),
+    privacy: parseJsonObject(r.privacy_preferences),
+  });
   return {
     id: r.id,
     name: r.name,
@@ -69,6 +128,15 @@ function mapUserRow(r: UserRow): IdentityUser {
     isSuspended: Boolean(r.is_suspended),
     suspensionReason: r.suspension_reason ?? null,
     deletedAt: r.deleted_at ?? null,
+    deletionRequestedAt: r.deletion_requested_at ?? null,
+    deletionScheduledFor: r.deletion_scheduled_for ?? null,
+    deletionFinalizedAt: r.deletion_finalized_at ?? null,
+    emailVerified: Boolean(r.email_verified),
+    emailVerifiedAt: r.email_verified_at ?? null,
+    phoneVerified: Boolean(r.phone_verified),
+    phoneVerifiedAt: r.phone_verified_at ?? null,
+    notificationPreferences: prefs.notifications,
+    privacyPreferences: prefs.privacy,
     salt: r.salt,
     passwordHash: r.password_hash,
     duressSalt: r.duress_salt ?? (r.duress_hash ? r.salt : null),
@@ -82,6 +150,35 @@ function mapUserRow(r: UserRow): IdentityUser {
     fcmToken: r.fcm_token,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
+  };
+}
+
+function mapVerificationRow(r: VerificationCodeRow): VerificationCodeRecord {
+  return {
+    id: r.id,
+    userId: r.user_id,
+    channel: r.channel,
+    target: r.target,
+    codeHash: r.code_hash,
+    attempts: Number(r.attempts),
+    maxAttempts: Number(r.max_attempts),
+    expiresAt: r.expires_at,
+    consumedAt: r.consumed_at,
+    createdAt: r.created_at,
+  };
+}
+
+function mapUserSessionRow(r: UserSessionRow): UserSessionRecord {
+  return {
+    jti: r.jti,
+    userId: r.user_id,
+    deviceLabel: r.device_label,
+    userAgent: r.user_agent,
+    ipAddress: r.ip_address,
+    createdAt: r.created_at,
+    lastSeenAt: r.last_seen_at,
+    expiresAt: r.expires_at,
+    revokedAt: r.revoked_at,
   };
 }
 
@@ -104,6 +201,14 @@ export class PostgresIdentityRepository implements IdentityRepository {
   public async findUserByEmail(email: string): Promise<IdentityUser | null> {
     const res = await this.db.query<UserRow>(
       `SELECT * FROM users WHERE email = $1 AND deleted_at IS NULL LIMIT 1`,
+      [email]
+    );
+    return res.rows[0] ? mapUserRow(res.rows[0]) : null;
+  }
+
+  public async findUserByEmailIncludingPendingDeletion(email: string): Promise<IdentityUser | null> {
+    const res = await this.db.query<UserRow>(
+      `SELECT * FROM users WHERE email = $1 AND deletion_finalized_at IS NULL LIMIT 1`,
       [email]
     );
     return res.rows[0] ? mapUserRow(res.rows[0]) : null;
@@ -200,6 +305,19 @@ export class PostgresIdentityRepository implements IdentityRepository {
     return res.rows[0] ? mapUserRow(res.rows[0]) : null;
   }
 
+  public async updateUserPreferences(userId: string, preferences: UserPreferences): Promise<IdentityUser | null> {
+    const res = await this.db.query<UserRow>(
+      `UPDATE users
+       SET notification_preferences = $2::jsonb,
+           privacy_preferences = $3::jsonb,
+           updated_at = NOW()
+       WHERE id = $1 AND deleted_at IS NULL
+       RETURNING *`,
+      [userId, JSON.stringify(preferences.notifications), JSON.stringify(preferences.privacy)]
+    );
+    return res.rows[0] ? mapUserRow(res.rows[0]) : null;
+  }
+
   public async softDeleteUser(userId: string): Promise<boolean> {
     const res = await this.db.query(
       `UPDATE users SET deleted_at = NOW(), is_suspended = TRUE, updated_at = NOW()
@@ -207,6 +325,218 @@ export class PostgresIdentityRepository implements IdentityRepository {
       [userId]
     );
     return res.rowCount > 0;
+  }
+
+  public async scheduleAccountDeletion(
+    userId: string,
+    requestedAtIso: string,
+    scheduledForIso: string
+  ): Promise<IdentityUser | null> {
+    const res = await this.db.query<UserRow>(
+      `UPDATE users
+       SET deleted_at = $2,
+           deletion_requested_at = $2,
+           deletion_scheduled_for = $3,
+           session_revoked_before = GREATEST(COALESCE(session_revoked_before, to_timestamp(0)), $2::timestamptz),
+           updated_at = $2
+       WHERE id = $1 AND deletion_finalized_at IS NULL
+       RETURNING *`,
+      [userId, requestedAtIso, scheduledForIso]
+    );
+    return res.rows[0] ? mapUserRow(res.rows[0]) : null;
+  }
+
+  public async cancelAccountDeletion(userId: string): Promise<IdentityUser | null> {
+    const res = await this.db.query<UserRow>(
+      `UPDATE users
+       SET deleted_at = NULL,
+           deletion_requested_at = NULL,
+           deletion_scheduled_for = NULL,
+           updated_at = NOW()
+       WHERE id = $1 AND deletion_finalized_at IS NULL
+       RETURNING *`,
+      [userId]
+    );
+    return res.rows[0] ? mapUserRow(res.rows[0]) : null;
+  }
+
+  public async listPendingDeletionsDue(nowIso: string): Promise<IdentityUser[]> {
+    const res = await this.db.query<UserRow>(
+      `SELECT * FROM users
+       WHERE deletion_scheduled_for IS NOT NULL
+         AND deletion_finalized_at IS NULL
+         AND deletion_scheduled_for <= $1::timestamptz`,
+      [nowIso]
+    );
+    return res.rows.map(mapUserRow);
+  }
+
+  public async finalizeAccountDeletion(
+    userId: string,
+    pseudonym: string,
+    finalizedAtIso: string
+  ): Promise<boolean> {
+    return this.db.withTransaction(async (tx) => {
+      const updated = await tx.query(
+        `UPDATE users
+         SET name = 'Deleted User',
+             email = $2,
+             phone = '',
+             salt = '',
+             password_hash = '',
+             duress_salt = NULL,
+             duress_hash = NULL,
+             mfa_enabled = FALSE,
+             mfa_secret = NULL,
+             mfa_recovery_hashes = '[]'::jsonb,
+             fcm_token = NULL,
+             email_verified = FALSE,
+             email_verified_at = NULL,
+             phone_verified = FALSE,
+             phone_verified_at = NULL,
+             is_suspended = TRUE,
+             deleted_at = COALESCE(deleted_at, $3::timestamptz),
+             deletion_finalized_at = $3::timestamptz,
+             session_revoked_before = GREATEST(COALESCE(session_revoked_before, to_timestamp(0)), $3::timestamptz),
+             updated_at = $3::timestamptz
+         WHERE id = $1 AND deletion_finalized_at IS NULL`,
+        [userId, `deleted-${pseudonym.replace(/^anon:/, '')}@deleted.invalid`, finalizedAtIso]
+      );
+      if (updated.rowCount === 0) return false;
+      await tx.query(`DELETE FROM trusted_contacts WHERE user_id = $1`, [userId]);
+      await tx.query(`DELETE FROM password_reset_tokens WHERE user_id = $1`, [userId]);
+      await tx.query(`DELETE FROM verification_codes WHERE user_id = $1`, [userId]);
+      await tx.query(`DELETE FROM user_sessions WHERE user_id = $1`, [userId]);
+      return true;
+    });
+  }
+
+  public async upsertUserSession(session: UserSessionRecord): Promise<void> {
+    await this.db.query(
+      `INSERT INTO user_sessions
+        (jti, user_id, device_label, user_agent, ip_address, created_at, last_seen_at, expires_at, revoked_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (jti) DO UPDATE SET last_seen_at = EXCLUDED.last_seen_at`,
+      [
+        session.jti,
+        session.userId,
+        session.deviceLabel,
+        session.userAgent,
+        session.ipAddress,
+        session.createdAt,
+        session.lastSeenAt,
+        session.expiresAt,
+        session.revokedAt,
+      ]
+    );
+  }
+
+  public async listUserSessions(userId: string, nowIso: string): Promise<UserSessionRecord[]> {
+    const res = await this.db.query<UserSessionRow>(
+      `SELECT * FROM user_sessions
+       WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > $2::timestamptz
+       ORDER BY last_seen_at DESC`,
+      [userId, nowIso]
+    );
+    return res.rows.map(mapUserSessionRow);
+  }
+
+  public async revokeUserSession(
+    userId: string,
+    jti: string,
+    revokedAtIso: string
+  ): Promise<UserSessionRecord | null> {
+    const res = await this.db.query<UserSessionRow>(
+      `UPDATE user_sessions
+       SET revoked_at = COALESCE(revoked_at, $3::timestamptz)
+       WHERE user_id = $1 AND jti = $2
+       RETURNING *`,
+      [userId, jti, revokedAtIso]
+    );
+    const row = res.rows[0];
+    if (!row) return null;
+    await this.revokeSession(row.jti, row.expires_at);
+    return mapUserSessionRow(row);
+  }
+
+  public async revokeOtherUserSessions(
+    userId: string,
+    keepJti: string,
+    revokedAtIso: string
+  ): Promise<number> {
+    const res = await this.db.query<UserSessionRow>(
+      `UPDATE user_sessions
+       SET revoked_at = $3::timestamptz
+       WHERE user_id = $1 AND jti <> $2 AND revoked_at IS NULL
+       RETURNING *`,
+      [userId, keepJti, revokedAtIso]
+    );
+    for (const row of res.rows) {
+      await this.revokeSession(row.jti, row.expires_at);
+    }
+    return res.rows.length;
+  }
+
+  public async createVerificationCode(record: VerificationCodeRecord): Promise<void> {
+    await this.db.query(
+      `INSERT INTO verification_codes
+        (id, user_id, channel, target, code_hash, attempts, max_attempts, expires_at, consumed_at, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [
+        record.id,
+        record.userId,
+        record.channel,
+        record.target,
+        record.codeHash,
+        record.attempts,
+        record.maxAttempts,
+        record.expiresAt,
+        record.consumedAt,
+        record.createdAt,
+      ]
+    );
+  }
+
+  public async findLatestVerificationCode(
+    userId: string,
+    channel: VerificationChannel
+  ): Promise<VerificationCodeRecord | null> {
+    const res = await this.db.query<VerificationCodeRow>(
+      `SELECT * FROM verification_codes
+       WHERE user_id = $1 AND channel = $2
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [userId, channel]
+    );
+    return res.rows[0] ? mapVerificationRow(res.rows[0]) : null;
+  }
+
+  public async incrementVerificationAttempts(codeId: string): Promise<number> {
+    const res = await this.db.query<{ attempts: number }>(
+      `UPDATE verification_codes SET attempts = attempts + 1 WHERE id = $1 RETURNING attempts`,
+      [codeId]
+    );
+    return Number(res.rows[0]?.attempts ?? 0);
+  }
+
+  public async consumeVerificationCode(codeId: string, consumedAtIso: string): Promise<void> {
+    await this.db.query(
+      `UPDATE verification_codes SET consumed_at = $2::timestamptz WHERE id = $1`,
+      [codeId, consumedAtIso]
+    );
+  }
+
+  public async markChannelVerified(
+    userId: string,
+    channel: VerificationChannel,
+    verifiedAtIso: string
+  ): Promise<IdentityUser | null> {
+    const sql =
+      channel === 'email'
+        ? `UPDATE users SET email_verified = TRUE, email_verified_at = $2::timestamptz, updated_at = $2::timestamptz WHERE id = $1 AND deleted_at IS NULL RETURNING *`
+        : `UPDATE users SET phone_verified = TRUE, phone_verified_at = $2::timestamptz, updated_at = $2::timestamptz WHERE id = $1 AND deleted_at IS NULL RETURNING *`;
+    const res = await this.db.query<UserRow>(sql, [userId, verifiedAtIso]);
+    return res.rows[0] ? mapUserRow(res.rows[0]) : null;
   }
 
   public async createUser(user: IdentityUser): Promise<IdentityUser> {
@@ -483,10 +813,17 @@ export class InMemoryIdentityRepository implements IdentityRepository {
   private readonly contacts: TrustedContact[] = [];
   private readonly revoked = new Set<string>();
   private readonly resetTokens = new Map<string, PasswordResetRecord>();
+  private readonly sessions = new Map<string, UserSessionRecord>();
+  private readonly verificationCodes: VerificationCodeRecord[] = [];
 
   public async findUserByEmail(email: string): Promise<IdentityUser | null> {
     const u = this.usersByEmail.get(email) ?? null;
     return u && !u.deletedAt ? u : null;
+  }
+
+  public async findUserByEmailIncludingPendingDeletion(email: string): Promise<IdentityUser | null> {
+    const u = this.usersByEmail.get(email) ?? null;
+    return u && !u.deletionFinalizedAt ? u : null;
   }
 
   public async findUserById(userId: string): Promise<IdentityUser | null> {
@@ -569,6 +906,15 @@ export class InMemoryIdentityRepository implements IdentityRepository {
     return u;
   }
 
+  public async updateUserPreferences(userId: string, preferences: UserPreferences): Promise<IdentityUser | null> {
+    const u = this.usersById.get(userId);
+    if (!u || u.deletedAt) return null;
+    u.notificationPreferences = { ...preferences.notifications };
+    u.privacyPreferences = { ...preferences.privacy };
+    u.updatedAt = new Date().toISOString();
+    return u;
+  }
+
   public async softDeleteUser(userId: string): Promise<boolean> {
     const u = this.usersById.get(userId);
     if (!u || u.deletedAt) return false;
@@ -576,6 +922,177 @@ export class InMemoryIdentityRepository implements IdentityRepository {
     u.isSuspended = true;
     u.updatedAt = u.deletedAt;
     return true;
+  }
+
+  public async scheduleAccountDeletion(
+    userId: string,
+    requestedAtIso: string,
+    scheduledForIso: string
+  ): Promise<IdentityUser | null> {
+    const u = this.usersById.get(userId);
+    if (!u || u.deletionFinalizedAt) return null;
+    u.deletedAt = requestedAtIso;
+    u.deletionRequestedAt = requestedAtIso;
+    u.deletionScheduledFor = scheduledForIso;
+    u.sessionRevokedBefore = requestedAtIso;
+    u.updatedAt = requestedAtIso;
+    return u;
+  }
+
+  public async cancelAccountDeletion(userId: string): Promise<IdentityUser | null> {
+    const u = this.usersById.get(userId);
+    if (!u || u.deletionFinalizedAt) return null;
+    u.deletedAt = null;
+    u.deletionRequestedAt = null;
+    u.deletionScheduledFor = null;
+    u.updatedAt = new Date().toISOString();
+    return u;
+  }
+
+  public async listPendingDeletionsDue(nowIso: string): Promise<IdentityUser[]> {
+    const nowMs = Date.parse(nowIso);
+    return [...this.usersById.values()].filter(
+      (u) =>
+        Boolean(u.deletionScheduledFor) &&
+        !u.deletionFinalizedAt &&
+        Date.parse(u.deletionScheduledFor!) <= nowMs
+    );
+  }
+
+  public async finalizeAccountDeletion(
+    userId: string,
+    pseudonym: string,
+    finalizedAtIso: string
+  ): Promise<boolean> {
+    const u = this.usersById.get(userId);
+    if (!u || u.deletionFinalizedAt) return false;
+    this.usersByEmail.delete(u.email);
+    u.name = 'Deleted User';
+    u.email = `deleted-${pseudonym.replace(/^anon:/, '')}@deleted.invalid`;
+    u.phone = '';
+    u.salt = '';
+    u.passwordHash = '';
+    u.duressSalt = null;
+    u.duressHash = null;
+    u.mfaEnabled = false;
+    u.mfaSecret = null;
+    u.mfaRecoveryCodeHashes = [];
+    u.fcmToken = null;
+    u.emailVerified = false;
+    u.emailVerifiedAt = null;
+    u.phoneVerified = false;
+    u.phoneVerifiedAt = null;
+    u.isSuspended = true;
+    u.deletedAt = u.deletedAt ?? finalizedAtIso;
+    u.deletionFinalizedAt = finalizedAtIso;
+    u.sessionRevokedBefore = finalizedAtIso;
+    u.updatedAt = finalizedAtIso;
+    this.usersByEmail.set(u.email, u);
+    for (let i = this.contacts.length - 1; i >= 0; i -= 1) {
+      if (this.contacts[i]!.userId === userId) this.contacts.splice(i, 1);
+    }
+    for (const [jti, s] of this.sessions.entries()) {
+      if (s.userId === userId) {
+        this.revoked.add(jti);
+        this.sessions.delete(jti);
+      }
+    }
+    for (let i = this.verificationCodes.length - 1; i >= 0; i -= 1) {
+      if (this.verificationCodes[i]!.userId === userId) this.verificationCodes.splice(i, 1);
+    }
+    for (const [hash, rec] of this.resetTokens.entries()) {
+      if (rec.userId === userId) this.resetTokens.delete(hash);
+    }
+    return true;
+  }
+
+  public async upsertUserSession(session: UserSessionRecord): Promise<void> {
+    const existing = this.sessions.get(session.jti);
+    if (existing) {
+      existing.lastSeenAt = session.lastSeenAt;
+      return;
+    }
+    this.sessions.set(session.jti, { ...session });
+  }
+
+  public async listUserSessions(userId: string, nowIso: string): Promise<UserSessionRecord[]> {
+    const nowMs = Date.parse(nowIso);
+    return [...this.sessions.values()]
+      .filter((s) => s.userId === userId && !s.revokedAt && Date.parse(s.expiresAt) > nowMs)
+      .sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))
+      .map((s) => ({ ...s }));
+  }
+
+  public async revokeUserSession(
+    userId: string,
+    jti: string,
+    revokedAtIso: string
+  ): Promise<UserSessionRecord | null> {
+    const s = this.sessions.get(jti);
+    if (!s || s.userId !== userId) return null;
+    if (!s.revokedAt) s.revokedAt = revokedAtIso;
+    this.revoked.add(jti);
+    return { ...s };
+  }
+
+  public async revokeOtherUserSessions(
+    userId: string,
+    keepJti: string,
+    revokedAtIso: string
+  ): Promise<number> {
+    let count = 0;
+    for (const s of this.sessions.values()) {
+      if (s.userId === userId && s.jti !== keepJti && !s.revokedAt) {
+        s.revokedAt = revokedAtIso;
+        this.revoked.add(s.jti);
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  public async createVerificationCode(record: VerificationCodeRecord): Promise<void> {
+    this.verificationCodes.push({ ...record });
+  }
+
+  public async findLatestVerificationCode(
+    userId: string,
+    channel: VerificationChannel
+  ): Promise<VerificationCodeRecord | null> {
+    const matches = this.verificationCodes
+      .filter((r) => r.userId === userId && r.channel === channel)
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    return matches[0] ? { ...matches[0] } : null;
+  }
+
+  public async incrementVerificationAttempts(codeId: string): Promise<number> {
+    const rec = this.verificationCodes.find((r) => r.id === codeId);
+    if (!rec) return 0;
+    rec.attempts += 1;
+    return rec.attempts;
+  }
+
+  public async consumeVerificationCode(codeId: string, consumedAtIso: string): Promise<void> {
+    const rec = this.verificationCodes.find((r) => r.id === codeId);
+    if (rec) rec.consumedAt = consumedAtIso;
+  }
+
+  public async markChannelVerified(
+    userId: string,
+    channel: VerificationChannel,
+    verifiedAtIso: string
+  ): Promise<IdentityUser | null> {
+    const u = this.usersById.get(userId);
+    if (!u || u.deletedAt) return null;
+    if (channel === 'email') {
+      u.emailVerified = true;
+      u.emailVerifiedAt = verifiedAtIso;
+    } else {
+      u.phoneVerified = true;
+      u.phoneVerifiedAt = verifiedAtIso;
+    }
+    u.updatedAt = verifiedAtIso;
+    return u;
   }
 
   public async createUser(user: IdentityUser): Promise<IdentityUser> {

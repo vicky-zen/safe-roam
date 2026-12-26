@@ -59,10 +59,7 @@ spring:
       group-id: anomaly-service
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
-      properties:
-        spring.json.trusted.packages: "com.saferoam.anomaly.*"
-        spring.json.use.type.headers: false
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
@@ -100,7 +97,7 @@ management:
       base-path: /
   endpoint:
     health:
-      show-details: always
+      show-details: ${HEALTH_SHOW_DETAILS:when-authorized}
       probes:
         enabled: true
   health:
@@ -135,6 +132,8 @@ anomaly:
     enabled: ${KAFKA_ENABLED:false}
     topics:
       signal-input: location.signals
+      journey-lifecycle: journey.lifecycle
+      zone-flagged: community.zone_flagged
       anomaly-created: anomaly.created
       anomaly-status-changed: anomaly.status_changed
 
@@ -153,6 +152,9 @@ anomaly:
     delivery-timeout-ms: 5000
 
 saferoam:
+  services:
+    journey-url: ${JOURNEY_SERVICE_URL:http://localhost:4002}
+    alerting-url: ${ALERTING_SERVICE_URL:http://localhost:4003}
   api:
-    url: ${NODE_API_URL:http://localhost:4000}
+    internal-service-token: ${INTERNAL_SERVICE_TOKEN:}
     internal-hmac-secret: ${INTERNAL_HMAC_SECRET}

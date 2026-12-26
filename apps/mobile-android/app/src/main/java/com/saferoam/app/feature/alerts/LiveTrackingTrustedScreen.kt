@@ -126,7 +126,7 @@ fun LiveTrackingTrustedScreen(
 
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(text = "Escalation Level", style = MaterialTheme.typography.bodyMedium.copy(color = TextMuted))
-                            Text(text = "Level ${emergency.escalationLevel}", style = MaterialTheme.typography.bodyMedium.copy(color = SafeAmber, fontWeight = FontWeight.Bold))
+                            Text(text = emergency.escalationLevel?.let { "Level $it" } ?: "Pending", style = MaterialTheme.typography.bodyMedium.copy(color = SafeAmber, fontWeight = FontWeight.Bold))
                         }
 
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

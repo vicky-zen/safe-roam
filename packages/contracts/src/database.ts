@@ -2,6 +2,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import pg, { type PoolConfig } from 'pg';
 import type { EventEnvelope, KafkaTopic, OutboxRecord } from './events.js';
+import {
+  escapePromLabelValue,
+  OUTBOX_PUBLISH_LAG_BUCKETS_SECONDS,
+  PrometheusHistogram,
+} from './telemetry.js';
 
 export interface SqlQueryResult<TRow = Record<string, unknown>> {
   readonly rows: TRow[];
@@ -648,6 +653,7 @@ export interface EventBusPublisher {
 }
 
 export interface OutboxRelayOptions {
+  readonly serviceName?: string;
   readonly pollIntervalMs?: number;
   readonly batchSize?: number;
   readonly maxAttempts?: number;
@@ -675,6 +681,12 @@ export interface OutboxRelayStats {
   readonly lastFlushAt: string | null;
 }
 
+export interface OutboxLagSnapshot {
+  readonly pendingCount: number;
+  readonly failedCount: number;
+  readonly oldestPendingAgeSeconds: number;
+}
+
 export class OutboxRelayWorker {
   private timer: ReturnType<typeof setInterval> | null = null;
   private running = false;
@@ -684,6 +696,14 @@ export class OutboxRelayWorker {
   private deadLetteredTotal = 0;
   private lastError: string | null = null;
   private lastFlushAt: string | null = null;
+  private pendingCountGauge = 0;
+  private failedCountGauge = 0;
+  private oldestPendingAgeSeconds = 0;
+  private readonly publishLagHistogram = new PrometheusHistogram(
+    'saferoam_outbox_publish_lag_seconds',
+    'Time elapsed between outbox record creation and successful Kafka publish in seconds',
+    OUTBOX_PUBLISH_LAG_BUCKETS_SECONDS
+  );
 
   constructor(
     private readonly store: OutboxStore,
@@ -702,6 +722,66 @@ export class OutboxRelayWorker {
     };
   }
 
+  public getLagSnapshot(): OutboxLagSnapshot {
+    return {
+      pendingCount: this.pendingCountGauge,
+      failedCount: this.failedCountGauge,
+      oldestPendingAgeSeconds: this.oldestPendingAgeSeconds,
+    };
+  }
+
+  public async refreshLagMetrics(): Promise<OutboxLagSnapshot> {
+    try {
+      const [pendingCount, failedCount] = await Promise.all([
+        Promise.resolve(this.store.pendingCount()),
+        this.store.failedCount ? Promise.resolve(this.store.failedCount()) : Promise.resolve(0),
+      ]);
+      let oldestAge = 0;
+      if (pendingCount > 0) {
+        const sample = await Promise.resolve(this.store.listPending(50, { includeScheduled: true }));
+        const now = Date.now();
+        for (const rec of sample) {
+          const createdMs = Date.parse(rec.createdAt);
+          if (Number.isFinite(createdMs)) {
+            const ageSec = Math.max(0, (now - createdMs) / 1000);
+            if (ageSec > oldestAge) oldestAge = ageSec;
+          }
+        }
+      }
+      this.pendingCountGauge = pendingCount;
+      this.failedCountGauge = failedCount;
+      this.oldestPendingAgeSeconds = Number(oldestAge.toFixed(3));
+    } catch {
+      // Never allow observability refresh failures to disrupt outbox relaying
+    }
+    return this.getLagSnapshot();
+  }
+
+  public getMetricLines(serviceName = this.options.serviceName ?? 'unknown'): string[] {
+    const svc = escapePromLabelValue(serviceName);
+    return [
+      `# HELP saferoam_outbox_published_total Outbox events published to Kafka`,
+      `# TYPE saferoam_outbox_published_total counter`,
+      `saferoam_outbox_published_total{service="${svc}"} ${this.publishedTotal}`,
+      `# HELP saferoam_outbox_failed_attempts_total Outbox publish attempts that failed`,
+      `# TYPE saferoam_outbox_failed_attempts_total counter`,
+      `saferoam_outbox_failed_attempts_total{service="${svc}"} ${this.failedAttemptsTotal}`,
+      `# HELP saferoam_outbox_dead_lettered_total Outbox events moved to failed/DLQ state`,
+      `# TYPE saferoam_outbox_dead_lettered_total counter`,
+      `saferoam_outbox_dead_lettered_total{service="${svc}"} ${this.deadLetteredTotal}`,
+      `# HELP saferoam_outbox_pending_count Current number of pending outbox events awaiting publish`,
+      `# TYPE saferoam_outbox_pending_count gauge`,
+      `saferoam_outbox_pending_count{service="${svc}"} ${this.pendingCountGauge}`,
+      `# HELP saferoam_outbox_failed_count Current number of outbox events in failed/DLQ state`,
+      `# TYPE saferoam_outbox_failed_count gauge`,
+      `saferoam_outbox_failed_count{service="${svc}"} ${this.failedCountGauge}`,
+      `# HELP saferoam_outbox_oldest_pending_age_seconds Age in seconds of the oldest pending outbox event`,
+      `# TYPE saferoam_outbox_oldest_pending_age_seconds gauge`,
+      `saferoam_outbox_oldest_pending_age_seconds{service="${svc}"} ${this.oldestPendingAgeSeconds}`,
+      ...this.publishLagHistogram.toPrometheusLines(),
+    ];
+  }
+
   public async flushOnce(): Promise<OutboxFlushResult> {
     if (this.flushing) {
       return this.flushing;
@@ -712,6 +792,7 @@ export class OutboxRelayWorker {
       const maxAttempts = this.options.maxAttempts ?? 5;
       const baseBackoffMs = Math.max(0, this.options.baseBackoffMs ?? 0);
       const maxBackoffMs = Math.max(baseBackoffMs, this.options.maxBackoffMs ?? 30_000);
+      const svcLabel = this.options.serviceName ?? 'unknown';
 
       const pending = await this.store.listPending(batchSize);
       let published = 0;
@@ -723,6 +804,12 @@ export class OutboxRelayWorker {
           await this.store.markPublished(record.id);
           published += 1;
           this.publishedTotal += 1;
+          const createdMs = Date.parse(record.createdAt);
+          if (Number.isFinite(createdMs)) {
+            this.publishLagHistogram.observe(Math.max(0, (Date.now() - createdMs) / 1000), {
+              service: svcLabel,
+            });
+          }
         } catch (err) {
           const reason = err instanceof Error ? err.message : String(err);
           const nextAttemptNumber = record.attempts + 1;
@@ -776,6 +863,7 @@ export class OutboxRelayWorker {
         }
       }
 
+      await this.refreshLagMetrics();
       this.lastFlushAt = new Date().toISOString();
       return { published, failed };
     };

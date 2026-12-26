@@ -1,6 +1,7 @@
 import type {
   AccessGrantDurationHours,
   AccessGrantStatus,
+  AuditChainVerificationResult,
   AuditEventPayload,
   GrantableAdminRole,
   IncidentSeverity,
@@ -27,7 +28,14 @@ export interface FeatureFlag {
   updatedAt: string;
 }
 
-export type StoredAuditLog = AuditEventPayload & { id: string; recordedAt: string };
+export type StoredAuditLog = AuditEventPayload & {
+  id: string;
+  recordedAt: string;
+  seq?: number;
+  prevHash?: string;
+  entryHash?: string;
+  chainVersion?: number;
+};
 
 export interface AdminIncident {
   id: string;
@@ -94,6 +102,7 @@ export interface OperationsRepository {
   recordAudit(log: StoredAuditLog): Promise<StoredAuditLog>;
   listAuditLogs(limit: number, cursor?: string | null): Promise<StoredAuditLog[]>;
   countAuditLogs(): Promise<number>;
+  verifyAuditChain(): Promise<AuditChainVerificationResult>;
   listFeatureFlags(): Promise<FeatureFlag[]>;
   upsertFeatureFlag(key: string, enabled: boolean, description?: string): Promise<FeatureFlag>;
   listWebhooks(): Promise<WebhookSubscription[]>;

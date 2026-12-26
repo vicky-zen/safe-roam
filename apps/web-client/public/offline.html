@@ -118,13 +118,14 @@
       </div>
       <h1>You are currently offline</h1>
       <p>
-        SafeRoam could not reach the network. Any queued location updates will synchronize automatically when your signal returns.
+        SafeRoam could not reach the network. In-app SOS alerts have <strong>NOT</strong> been sent while offline — queued updates will replay when signal returns.
       </p>
       <div class="actions">
         <a class="btn-sos" href="tel:112">Call Emergency 112</a>
+        <a class="btn-retry" href="sms:112?body=EMERGENCY%20SOS%3A%20SafeRoam%20is%20offline.%20Please%20call%20or%20send%20help%20immediately.">Text Emergency 112</a>
         <button class="btn-retry" type="button" onclick="window.location.reload()">Try reconnecting</button>
       </div>
-      <p class="note">Cellular voice calls to 112 work even without mobile data.</p>
+      <p class="note">Cellular voice calls and SMS to 112 work without mobile data.</p>
     </main>
   </body>
 </html>

@@ -1,21 +1,21 @@
 # syntax=docker/dockerfile:1.7
 FROM node:22-slim AS builder
 WORKDIR /app
-RUN printf '{"name":"saferoam-alerting-build","private":true,"workspaces":["packages/contracts","services/alerting-service"]}\n' > package.json
+COPY package.json package-lock.json ./
 COPY packages/contracts/package.json packages/contracts/tsconfig.json ./packages/contracts/
 COPY packages/contracts/src ./packages/contracts/src
 COPY services/alerting-service/package.json services/alerting-service/tsconfig.json ./services/alerting-service/
 COPY services/alerting-service/src ./services/alerting-service/src
-RUN npm install --ignore-scripts \
+RUN npm ci --workspace=packages/contracts --workspace=services/alerting-service --include-workspace-root=false --ignore-scripts \
   && npm --workspace=packages/contracts run build \
   && npm --workspace=services/alerting-service run build
 
 FROM node:22-slim AS deps
 WORKDIR /app
-RUN printf '{"name":"saferoam-alerting-runtime","private":true,"workspaces":["packages/contracts","services/alerting-service"]}\n' > package.json
+COPY package.json package-lock.json ./
 COPY packages/contracts/package.json ./packages/contracts/
 COPY services/alerting-service/package.json ./services/alerting-service/
-RUN npm install --omit=dev --ignore-scripts \
+RUN npm ci --workspace=packages/contracts --workspace=services/alerting-service --include-workspace-root=false --omit=dev --ignore-scripts \
   && rm -rf node_modules/@saferoam
 
 FROM node:22-slim AS runtime

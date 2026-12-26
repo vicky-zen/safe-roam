@@ -502,7 +502,13 @@ fun EvidenceItemCard(entry: EvidenceResponse) {
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = if (entry.type == "text") entry.content ?: "" else "Secure attachment URL: ${entry.fileUrl}",
+                text = if (entry.type == "text") {
+                    entry.content ?: ""
+                } else {
+                    entry.fileUrl?.let { "Secure attachment URL: $it" }
+                        ?: entry.originalFilename?.let { "Encrypted attachment: $it" }
+                        ?: "Encrypted attachment stored securely"
+                },
                 style = MaterialTheme.typography.bodyMedium.copy(color = TextMuted)
             )
             Spacer(modifier = Modifier.height(6.dp))

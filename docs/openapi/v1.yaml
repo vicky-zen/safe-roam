@@ -61,7 +61,6 @@ x-planned-routes:
     - "GET /users/sessions, POST /users/sessions/revoke-all, DELETE /users/location-history"
     - "GET /contacts/{contactId}"
     - "GET /sessions/active/emergency, GET /sessions/{sessionId}/details, GET /sessions/{sessionId}/summary, DELETE /sessions/{sessionId}, POST /sessions/{sessionId}/checkin"
-    - "GET /geocode/reverse, GET /geocode/nearby, GET /routing/route"
     - "POST /alerts/test, PUT /alerts/mark-read"
     - "GET /zones/nearby, GET /zones/{zoneId}"
     - "GET /evidence/{evidenceId}, POST /evidence/export-pdf"
@@ -1273,6 +1272,86 @@ components:
           nullable: true
         locationRedacted:
           type: boolean
+    GeocodeSearchResult:
+      type: object
+      required: [name, lat, lon]
+      properties:
+        name:
+          type: string
+        lat:
+          type: number
+        lon:
+          type: number
+        displayName:
+          type: string
+          nullable: true
+    EmergencyServiceType:
+      type: string
+      enum: [police, hospital, pharmacy, help_center]
+    EmergencyServiceDto:
+      type: object
+      required: [id, name, type, lat, lng]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        type:
+          $ref: "#/components/schemas/EmergencyServiceType"
+        lat:
+          type: number
+        lng:
+          type: number
+        phone:
+          type: string
+          nullable: true
+        address:
+          type: string
+          nullable: true
+    RouteGeometry:
+      type: object
+      required: [routePolyline, distanceMeters, expectedDurationS]
+      properties:
+        routePolyline:
+          type: string
+        distanceMeters:
+          type: integer
+        expectedDurationS:
+          type: integer
+    PingResult:
+      type: object
+      properties:
+        accepted:
+          type: boolean
+        deduplicated:
+          type: boolean
+    EndSessionResult:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+    ManualSosResult:
+      type: object
+      required: [alertId, idempotencyKey, deduplicated, deliveryStatus]
+      properties:
+        alertId:
+          type: string
+        idempotencyKey:
+          type: string
+        deduplicated:
+          type: boolean
+        deliveryStatus:
+          type: string
+        deliveryError:
+          type: string
+          nullable: true
+    EmergencyAcknowledgeResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
 paths:
   /config/client:
     get:
@@ -1477,6 +1556,97 @@ paths:
       responses:
         "200":
           description: Duress password updated
+  /users/verification/request:
+    post:
+      tags: [Identity]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Request a 6-digit email or phone verification code
+      responses:
+        "200":
+          description: Verification code dispatched via delivery hook
+        "429":
+          description: Resend cooldown active
+  /users/verification/confirm:
+    post:
+      tags: [Identity]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Confirm a 6-digit email or phone verification code
+      responses:
+        "200":
+          description: Channel verified
+        "400":
+          description: Invalid or expired verification code
+        "429":
+          description: Maximum verification attempts exceeded
+  /users/sessions:
+    get:
+      tags: [Identity]
+      security: [{ bearerAuth: [] }]
+      summary: List active signed-in sessions for the authenticated user
+      responses:
+        "200":
+          description: Active sessions returned
+  /users/sessions/revoke-others:
+    post:
+      tags: [Identity]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Revoke all other active sessions while keeping the current session
+      responses:
+        "200":
+          description: Other sessions revoked
+  /users/sessions/{jti}:
+    delete:
+      tags: [Identity]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Revoke a single active session owned by the authenticated user
+      parameters:
+        - in: path
+          name: jti
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Session revoked
+        "404":
+          description: Active session not found
+  /users/preferences:
+    get:
+      tags: [Identity]
+      security: [{ bearerAuth: [] }]
+      summary: Retrieve saved notification and privacy preferences
+      responses:
+        "200":
+          description: Preferences returned
+    put:
+      tags: [Identity]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Update notification and privacy preferences
+      responses:
+        "200":
+          description: Preferences updated
+        "400":
+          description: Invalid preference payload
+  /users/export:
+    get:
+      tags: [Identity]
+      security: [{ bearerAuth: [] }]
+      summary: Download a portable JSON export of the user's account data without secrets or tokens
+      responses:
+        "200":
+          description: Data export downloaded
+  /users/delete:
+    post:
+      tags: [Identity]
+      security: [{ bearerAuth: [], csrfToken: [] }]
+      summary: Schedule account deletion with a 30-day grace period cancelable by sign-in
+      responses:
+        "200":
+          description: Account deletion scheduled and active sessions revoked
+        "400":
+          description: Missing DELETE confirmation text
+        "401":
+          description: Current password is incorrect
   /contacts:
     get:
       tags: [Identity]
@@ -1552,7 +1722,180 @@ paths:
             default: 1
       responses:
         "200":
-          description: Geocoding candidates
+          description: Normalized geocoding candidates
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/GeocodeSearchResult"
+        "401":
+          description: Authentication required
+        "502":
+          description: Upstream geocoding provider failed
+  /geocode/reverse:
+    get:
+      tags: [Journey]
+      security: [{ bearerAuth: [] }]
+      summary: Allowlisted Nominatim reverse geocoding proxy
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+        - name: lng
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+      responses:
+        "200":
+          description: Normalized reverse geocoding result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: "#/components/schemas/GeocodeSearchResult"
+        "400":
+          description: Invalid coordinates
+        "401":
+          description: Authentication required
+        "404":
+          description: No address found for coordinates
+        "502":
+          description: Upstream geocoding provider failed
+  /geocode/nearby:
+    get:
+      tags: [Journey]
+      security: [{ bearerAuth: [] }]
+      summary: Allowlisted Overpass nearby emergency services lookup
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+        - name: lng
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+        - name: radius
+          in: query
+          schema:
+            type: integer
+            minimum: 100
+            maximum: 15000
+            default: 3000
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: Nearby emergency services
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/EmergencyServiceDto"
+        "400":
+          description: Invalid query parameters
+        "401":
+          description: Authentication required
+        "502":
+          description: Upstream nearby services provider failed
+  /routing/route:
+    get:
+      tags: [Journey]
+      security: [{ bearerAuth: [] }]
+      summary: Allowlisted OSRM route geometry and ETA proxy
+      parameters:
+        - name: originLat
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+        - name: originLng
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+        - name: destLat
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+        - name: destLng
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+        - name: mode
+          in: query
+          schema:
+            type: string
+            enum: [walk, driving, cycling]
+            default: walk
+      responses:
+        "200":
+          description: Encoded polyline route geometry (precision 5) with distance and duration
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: "#/components/schemas/RouteGeometry"
+        "400":
+          description: Invalid coordinates or mode
+        "401":
+          description: Authentication required
+        "404":
+          description: No route found between origin and destination
+        "502":
+          description: Upstream routing provider failed
   /sessions/start:
     post:
       tags: [Journey]
@@ -2261,6 +2604,14 @@ paths:
       responses:
         "200":
           description: Paginated audit logs with meta.limit, meta.nextCursor, meta.hasMore
+  /admin/audit-logs/verify:
+    get:
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      summary: Verify tamper-evident hash-chain integrity across append-only audit logs (requires audit:read permission + verified MFA)
+      responses:
+        "200":
+          description: Chain verification result (valid, checkedCount, algorithm, genesisHash, headHash, headSeq, brokenAtId, brokenAtSeq, reason)
   /admin/feature-flags:
     get:
       tags: [Operations]

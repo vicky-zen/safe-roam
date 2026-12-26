@@ -3,21 +3,37 @@ package com.saferoam.app.data.remote.dto
 import kotlinx.serialization.Serializable
 
 @Serializable
+data class PageMeta(
+    @kotlinx.serialization.SerialName("limit")
+    val limit: Int,
+    @kotlinx.serialization.SerialName("nextCursor")
+    val nextCursor: String? = null,
+    @kotlinx.serialization.SerialName("hasMore")
+    val hasMore: Boolean
+)
+
+@Serializable
 data class SuccessResponse<T>(
     @kotlinx.serialization.SerialName("success")
     val success: Boolean,
     @kotlinx.serialization.SerialName("message")
     val message: String? = null,
     @kotlinx.serialization.SerialName("data")
-    val data: T? = null
+    val data: T? = null,
+    @kotlinx.serialization.SerialName("meta")
+    val meta: PageMeta? = null
 )
 
 @Serializable
 data class ErrorResponse(
     @kotlinx.serialization.SerialName("success")
-    val success: Boolean,
-    @kotlinx.serialization.SerialName("error")
-    val error: String
+    val success: Boolean = false,
+    @kotlinx.serialization.SerialName("code")
+    val code: String = "INTERNAL_ERROR",
+    @kotlinx.serialization.SerialName("message")
+    val message: String = "",
+    @kotlinx.serialization.SerialName("requestId")
+    val requestId: String? = null
 )
 
 @Serializable
@@ -59,7 +75,9 @@ data class RegisterResponseData(
     @kotlinx.serialization.SerialName("email")
     val email: String,
     @kotlinx.serialization.SerialName("name")
-    val name: String
+    val name: String,
+    @kotlinx.serialization.SerialName("phone")
+    val phone: String? = null
 )
 
 @Serializable
@@ -81,7 +99,11 @@ data class LoginRequest(
     @kotlinx.serialization.SerialName("osVersion")
     val osVersion: String,
     @kotlinx.serialization.SerialName("locale")
-    val locale: String
+    val locale: String,
+    @kotlinx.serialization.SerialName("totpCode")
+    val totpCode: String? = null,
+    @kotlinx.serialization.SerialName("recoveryCode")
+    val recoveryCode: String? = null
 )
 
 @Serializable
@@ -99,7 +121,17 @@ data class UserProfile(
     @kotlinx.serialization.SerialName("phoneVerified")
     val phoneVerified: Boolean = false,
     @kotlinx.serialization.SerialName("emailVerified")
-    val emailVerified: Boolean = false
+    val emailVerified: Boolean = false,
+    @kotlinx.serialization.SerialName("role")
+    val role: String? = null,
+    @kotlinx.serialization.SerialName("hasDuressPassword")
+    val hasDuressPassword: Boolean = false,
+    @kotlinx.serialization.SerialName("mfaEnabled")
+    val mfaEnabled: Boolean = false,
+    @kotlinx.serialization.SerialName("mfaEnrollmentRequired")
+    val mfaEnrollmentRequired: Boolean = false,
+    @kotlinx.serialization.SerialName("mfaRecoveryCodesRemaining")
+    val mfaRecoveryCodesRemaining: Int = 0
 )
 
 @Serializable
@@ -115,7 +147,7 @@ data class RefreshResponseData(
     @kotlinx.serialization.SerialName("expiresIn")
     val expiresIn: Int,
     @kotlinx.serialization.SerialName("user")
-    val user: UserProfile
+    val user: UserProfile? = null
 )
 
 @Serializable
@@ -230,8 +262,42 @@ data class UpdateEscalationSettingsRequest(
 data class UpdateDuressPasswordRequest(
     @kotlinx.serialization.SerialName("currentPassword")
     val currentPassword: String,
-    @kotlinx.serialization.SerialName("newDuressPassword")
-    val newDuressPassword: String
+    @kotlinx.serialization.SerialName("duressPassword")
+    val newDuressPassword: String?
+)
+
+@Serializable
+data class MfaEnrollResponse(
+    @kotlinx.serialization.SerialName("otpauthUri")
+    val otpauthUri: String,
+    @kotlinx.serialization.SerialName("secret")
+    val secret: String,
+    @kotlinx.serialization.SerialName("recoveryCodes")
+    val recoveryCodes: List<String> = emptyList()
+)
+
+@Serializable
+data class MfaConfirmRequest(
+    @kotlinx.serialization.SerialName("totpCode")
+    val totpCode: String
+)
+
+@Serializable
+data class MfaConfirmResponse(
+    @kotlinx.serialization.SerialName("mfaEnabled")
+    val mfaEnabled: Boolean = true,
+    @kotlinx.serialization.SerialName("recoveryCodesRemaining")
+    val recoveryCodesRemaining: Int? = null
+)
+
+@Serializable
+data class MfaDisableRequest(
+    @kotlinx.serialization.SerialName("currentPassword")
+    val currentPassword: String,
+    @kotlinx.serialization.SerialName("totpCode")
+    val totpCode: String? = null,
+    @kotlinx.serialization.SerialName("recoveryCode")
+    val recoveryCode: String? = null
 )
 
 @Serializable

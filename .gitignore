@@ -116,6 +116,7 @@ kafka-logs/
 node_modules/
 .npm/
 .pnpm-store/
+bun.lock
 dist/
 build/
 out/

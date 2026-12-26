@@ -6,7 +6,7 @@ import okhttp3.MultipartBody
 interface ContactRepository {
     suspend fun getContacts(): Result<List<ContactResponse>>
     suspend fun createContact(request: CreateContactRequest): Result<ContactResponse>
-    suspend fun updatePriorities(orderedIds: List<String>): Result<ReorderContactsResponse>
+    suspend fun updatePriorities(orderedIds: List<String>): Result<List<ContactResponse>>
     suspend fun getContactDetails(id: String): Result<ContactResponse>
     suspend fun updateContact(id: String, request: CreateContactRequest): Result<ContactResponse>
     suspend fun deleteContact(id: String): Result<Unit>

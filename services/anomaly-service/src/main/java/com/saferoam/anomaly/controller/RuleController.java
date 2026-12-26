@@ -31,14 +31,14 @@ public class RuleController {
 
     @PostMapping
     @Operation(summary = "Create a new detection rule")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('INTERNAL_SERVICE','ADMIN')")
     public ResponseEntity<RuleResponse> create(@Valid @RequestBody RuleCreateRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED).body(ruleService.create(req));
     }
 
     @PutMapping("/{id}")
     @Operation(summary = "Update a detection rule")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('INTERNAL_SERVICE','ADMIN')")
     public ResponseEntity<RuleResponse> update(
             @PathVariable UUID id,
             @Valid @RequestBody RuleCreateRequest req
@@ -48,7 +48,7 @@ public class RuleController {
 
     @PatchMapping("/{id}/toggle")
     @Operation(summary = "Enable or disable a rule")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('INTERNAL_SERVICE','ADMIN')")
     public ResponseEntity<RuleResponse> toggle(@PathVariable UUID id) {
         return ResponseEntity.ok(ruleService.toggle(id));
     }

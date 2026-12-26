@@ -13,8 +13,9 @@ import java.time.Duration;
 
 /**
  * Real HTTP ML scoring client.
- * Active when ml.scoring.enabled=true.
- * Calls POST {ML_SCORING_URL}/score with the signal payload.
+ * Active when {@code anomaly.ml.scoring.enabled=true}.
+ * Calls {@code POST {ML_SCORING_URL}/score} with the signal payload.
+ * On upstream failure, returns an explicitly labeled {@code stub_fallback} result.
  */
 @Slf4j
 @Service
@@ -42,17 +43,25 @@ public class HttpMlScoringClient implements MlScoringClient {
                     .timeout(Duration.ofMillis(timeoutMs))
                     .block();
 
-            if (resp == null) throw new IllegalStateException("Null response from ML service");
+            if (resp == null) {
+                throw new IllegalStateException("Null response from ML service");
+            }
 
             AnomalyType type = null;
-            try { type = AnomalyType.valueOf(resp.anomalyType()); } catch (Exception ignored) {}
+            if (resp.anomalyType() != null) {
+                try {
+                    type = AnomalyType.valueOf(resp.anomalyType());
+                } catch (IllegalArgumentException ignored) {
+                    // Leave type null when ML service returns unrecognized label
+                }
+            }
 
-            return new ScoringResult(resp.anomalyProbability(), type, resp.confidence());
+            return ScoringResult.ml(resp.anomalyProbability(), type, resp.confidence(), resp.modelName());
         } catch (Exception e) {
-            log.error("ML scoring call failed — falling back to stub: {}", e.getMessage());
-            return new ScoringResult(0.5, null, 0.5);
+            log.error("ML scoring call failed — returning explicitly labeled STUB fallback: {}", e.getMessage());
+            return ScoringResult.stubFallback(0.5, null);
         }
     }
 
-    private record MlResponse(double anomalyProbability, String anomalyType, double confidence) {}
+    private record MlResponse(double anomalyProbability, String anomalyType, double confidence, String modelName) {}
 }

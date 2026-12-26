@@ -1,0 +1,201 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: saferoam-safety-slo-alerts
+  namespace: saferoam-platform
+  labels:
+    app.kubernetes.io/part-of: saferoam
+    release: prometheus
+spec:
+  groups:
+    - name: saferoam.safety.slo
+      interval: 15s
+      rules:
+        - alert: SafeRoamSosDeliveryLatencyP95High
+          expr: histogram_quantile(0.95, sum by (le, channel) (rate(saferoam_sos_delivery_latency_seconds_bucket{status=~"sent|delivered"}[5m]))) > 5
+          for: 2m
+          labels:
+            severity: warning
+            team: safety-platform
+          annotations:
+            summary: "SOS delivery p95 latency exceeds 5s on {{ $labels.channel }}"
+            description: "95th percentile SOS notification delivery latency on channel {{ $labels.channel }} has exceeded 5 seconds for over 2 minutes."
+        - alert: SafeRoamSosDeliveryLatencyP99Critical
+          expr: histogram_quantile(0.99, sum by (le, channel) (rate(saferoam_sos_delivery_latency_seconds_bucket{status=~"sent|delivered"}[5m]))) > 15
+          for: 1m
+          labels:
+            severity: critical
+            team: safety-platform
+          annotations:
+            summary: "SOS delivery p99 latency exceeds 15s on {{ $labels.channel }}"
+            description: "99th percentile SOS notification delivery latency on channel {{ $labels.channel }} has exceeded 15 seconds for over 1 minute."
+        - alert: SafeRoamNotificationFailureRateHigh
+          expr: sum by (channel, provider, reason_class) (rate(saferoam_notification_failures_total[5m])) > 0.1
+          for: 2m
+          labels:
+            severity: warning
+            team: safety-platform
+          annotations:
+            summary: "Notification failures elevated on {{ $labels.channel }} ({{ $labels.provider }})"
+            description: "Failure rate for {{ $labels.channel }} via {{ $labels.provider }} (reason={{ $labels.reason_class }}) exceeded threshold."
+        - alert: SafeRoamNotificationFailureBurst
+          expr: sum(increase(saferoam_notification_failures_total[5m])) >= 5
+          for: 1m
+          labels:
+            severity: critical
+            team: safety-platform
+          annotations:
+            summary: "Burst of failed emergency notifications detected"
+            description: "At least 5 notification failures occurred in the past 5 minutes across alerting providers."
+        - alert: SafeRoamNotificationFallbackSpike
+          expr: sum(rate(saferoam_alert_deliveries_fallback_total[5m])) > 0.05
+          for: 3m
+          labels:
+            severity: warning
+            team: safety-platform
+          annotations:
+            summary: "Emergency delivery channel fallback rate spiked"
+            description: "Primary alert delivery channels are failing over to secondary channels."
+        - alert: SafeRoamOutboxLagWarning
+          expr: max by (service) (saferoam_outbox_oldest_pending_age_seconds) > 30
+          for: 2m
+          labels:
+            severity: warning
+            team: platform-infra
+          annotations:
+            summary: "Outbox lag exceeds 30s in {{ $labels.service }}"
+            description: "Oldest pending outbox event in {{ $labels.service }} exceeded 30s."
+        - alert: SafeRoamOutboxLagCritical
+          expr: max by (service) (saferoam_outbox_oldest_pending_age_seconds) > 120
+          for: 1m
+          labels:
+            severity: critical
+            team: platform-infra
+          annotations:
+            summary: "Outbox lag critical (>120s) in {{ $labels.service }}"
+            description: "Oldest pending outbox event in {{ $labels.service }} has been stuck for over 120s."
+        - alert: SafeRoamOutboxBacklogGrowing
+          expr: max by (service) (saferoam_outbox_pending_count) > 100
+          for: 5m
+          labels:
+            severity: warning
+            team: platform-infra
+          annotations:
+            summary: "Outbox pending backlog exceeds 100 in {{ $labels.service }}"
+            description: "{{ $labels.service }} has more than 100 pending outbox events waiting for Kafka publish."
+        - alert: SafeRoamOutboxDeadLettersNonZero
+          expr: sum by (service) (increase(saferoam_outbox_dead_lettered_total[10m])) > 0 or max by (service) (saferoam_outbox_failed_count) > 0
+          for: 1m
+          labels:
+            severity: critical
+            team: platform-infra
+          annotations:
+            summary: "Dead-lettered outbox events detected in {{ $labels.service }}"
+            description: "{{ $labels.service }} has failed/dead-lettered outbox events requiring operator inspection."
+        - alert: SafeRoamAuditChainIntegrityFailure
+          expr: saferoam_audit_chain_valid == 0
+          for: 0m
+          labels:
+            severity: critical
+            team: security
+          annotations:
+            summary: "Audit log hash chain integrity verification failed"
+            description: "Tampering, deletion, or sequence gap detected in the append-only audit log chain."
+        - alert: SafeRoamHttp5xxErrorRateHigh
+          expr: (sum by (service) (rate(saferoam_http_errors_total[5m])) / clamp_min(sum by (service) (rate(saferoam_http_requests_total[5m])), 0.001)) > 0.05
+          for: 3m
+          labels:
+            severity: warning
+            team: platform-infra
+          annotations:
+            summary: "HTTP 5xx error rate exceeds 5% in {{ $labels.service }}"
+            description: "{{ $labels.service }} is returning elevated 5xx responses."
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: saferoam-grafana-dashboard-safety-slo
+  namespace: saferoam-platform
+  labels:
+    grafana_dashboard: "1"
+    app.kubernetes.io/part-of: saferoam
+data:
+  saferoam-safety-slo.json: |
+    {
+      "uid": "saferoam-safety-slo",
+      "title": "SafeRoam — Safety Delivery, Outbox & Audit SLOs",
+      "tags": ["saferoam", "sos", "notifications", "outbox", "audit"],
+      "timezone": "utc",
+      "schemaVersion": 39,
+      "refresh": "15s",
+      "panels": [
+        {
+          "id": 1,
+          "title": "SOS Delivery Latency (p50 / p95 / p99)",
+          "type": "timeseries",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+          "targets": [
+            { "expr": "histogram_quantile(0.50, sum by (le, channel) (rate(saferoam_sos_delivery_latency_seconds_bucket{status=~\"sent|delivered\"}[5m])))", "legendFormat": "p50 {{channel}}" },
+            { "expr": "histogram_quantile(0.95, sum by (le, channel) (rate(saferoam_sos_delivery_latency_seconds_bucket{status=~\"sent|delivered\"}[5m])))", "legendFormat": "p95 {{channel}}" },
+            { "expr": "histogram_quantile(0.99, sum by (le, channel) (rate(saferoam_sos_delivery_latency_seconds_bucket{status=~\"sent|delivered\"}[5m])))", "legendFormat": "p99 {{channel}}" }
+          ]
+        },
+        {
+          "id": 2,
+          "title": "Failed Notifications by Channel / Provider / Reason",
+          "type": "timeseries",
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+          "targets": [
+            { "expr": "sum by (channel, provider, reason_class) (rate(saferoam_notification_failures_total[5m]))", "legendFormat": "{{channel}} / {{provider}} ({{reason_class}})" }
+          ]
+        },
+        {
+          "id": 3,
+          "title": "Oldest Pending Outbox Age (Lag)",
+          "type": "timeseries",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+          "targets": [
+            { "expr": "max by (service) (saferoam_outbox_oldest_pending_age_seconds)", "legendFormat": "{{service}} oldest pending age" }
+          ]
+        },
+        {
+          "id": 4,
+          "title": "Outbox Publish Lag (p95)",
+          "type": "timeseries",
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+          "targets": [
+            { "expr": "histogram_quantile(0.95, sum by (le, service) (rate(saferoam_outbox_publish_lag_seconds_bucket[5m])))", "legendFormat": "{{service}} p95 publish lag" }
+          ]
+        },
+        {
+          "id": 5,
+          "title": "Outbox Backlog & Failed (DLQ) Counts",
+          "type": "stat",
+          "gridPos": { "h": 6, "w": 8, "x": 0, "y": 16 },
+          "targets": [
+            { "expr": "sum by (service) (saferoam_outbox_pending_count)", "legendFormat": "{{service}} pending" },
+            { "expr": "sum by (service) (saferoam_outbox_failed_count)", "legendFormat": "{{service}} failed/DLQ" }
+          ]
+        },
+        {
+          "id": 6,
+          "title": "Alert Delivery Outcomes & Fallbacks",
+          "type": "timeseries",
+          "gridPos": { "h": 6, "w": 8, "x": 8, "y": 16 },
+          "targets": [
+            { "expr": "sum(rate(saferoam_alert_deliveries_sent_total[5m]))", "legendFormat": "sent/s" },
+            { "expr": "sum(rate(saferoam_alert_deliveries_delivered_receipts_total[5m]))", "legendFormat": "delivered receipts/s" },
+            { "expr": "sum(rate(saferoam_alert_deliveries_fallback_total[5m]))", "legendFormat": "fallbacks/s" }
+          ]
+        },
+        {
+          "id": 7,
+          "title": "Audit Log Hash Chain Integrity",
+          "type": "stat",
+          "gridPos": { "h": 6, "w": 8, "x": 16, "y": 16 },
+          "targets": [
+            { "expr": "saferoam_audit_chain_valid", "legendFormat": "chain status" }
+          ]
+        }
+      ]
+    }

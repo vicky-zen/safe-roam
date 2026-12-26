@@ -19,7 +19,7 @@ import java.util.UUID;
 @RequestMapping("/api/v1/webhooks")
 @Tag(name = "Webhooks", description = "Webhook subscription management")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('INTERNAL_SERVICE','ADMIN')")
 public class WebhookController {
 
     private final WebhookService webhookService;

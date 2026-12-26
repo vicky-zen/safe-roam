@@ -257,18 +257,23 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PASSWORD: ""
+      KAFKA_BROKERS: redpanda:9092
       INTERNAL_HMAC_SECRET: ${INTERNAL_HMAC_SECRET:?Set INTERNAL_HMAC_SECRET (>=32 chars) in .env or .env.docker}
-      NODE_API_URL: http://api-gateway:4000
-      KAFKA_ENABLED: "false"
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Set INTERNAL_SERVICE_TOKEN (>=32 chars) in .env or .env.docker}
+      JOURNEY_SERVICE_URL: http://journey-service:4002
+      ALERTING_SERVICE_URL: http://alerting-service:4003
+      KAFKA_ENABLED: "true"
       ML_SCORING_ENABLED: "false"
-      ANOMALY_JPA_DDL_AUTO: none
+      ANOMALY_JPA_DDL_AUTO: validate
       ANOMALY_SERVICE_PORT: 8081
     ports:
-      - "8081:8081"
+      - "127.0.0.1:8081:8081"
     depends_on:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redpanda:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/health/readiness >/dev/null || exit 1"]

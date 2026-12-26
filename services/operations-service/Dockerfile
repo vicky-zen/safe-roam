@@ -1,21 +1,21 @@
 # syntax=docker/dockerfile:1.7
 FROM node:22-slim AS builder
 WORKDIR /app
-RUN printf '{"name":"saferoam-operations-build","private":true,"workspaces":["packages/contracts","services/operations-service"]}\n' > package.json
+COPY package.json package-lock.json ./
 COPY packages/contracts/package.json packages/contracts/tsconfig.json ./packages/contracts/
 COPY packages/contracts/src ./packages/contracts/src
 COPY services/operations-service/package.json services/operations-service/tsconfig.json ./services/operations-service/
 COPY services/operations-service/src ./services/operations-service/src
-RUN npm install --ignore-scripts \
+RUN npm ci --workspace=packages/contracts --workspace=services/operations-service --include-workspace-root=false --ignore-scripts \
   && npm --workspace=packages/contracts run build \
   && npm --workspace=services/operations-service run build
 
 FROM node:22-slim AS deps
 WORKDIR /app
-RUN printf '{"name":"saferoam-operations-runtime","private":true,"workspaces":["packages/contracts","services/operations-service"]}\n' > package.json
+COPY package.json package-lock.json ./
 COPY packages/contracts/package.json ./packages/contracts/
 COPY services/operations-service/package.json ./services/operations-service/
-RUN npm install --omit=dev --ignore-scripts \
+RUN npm ci --workspace=packages/contracts --workspace=services/operations-service --include-workspace-root=false --omit=dev --ignore-scripts \
   && rm -rf node_modules/@saferoam
 
 FROM node:22-slim AS runtime

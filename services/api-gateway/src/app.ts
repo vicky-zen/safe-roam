@@ -345,6 +345,11 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
     });
     rateLimiter = redisRateLimiter;
   } else {
+    if (process.env.NODE_ENV?.trim().toLowerCase() === 'production') {
+      throw new Error(
+        'Missing required REDIS_URL in production environment. Distributed rate limiting requires Redis outside development and test modes.'
+      );
+    }
     rateLimiter = new SlidingWindowRateLimiter(rateLimitMax, rateLimitWindowMs, clockNow);
   }
 
