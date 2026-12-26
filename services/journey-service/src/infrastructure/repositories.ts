@@ -40,6 +40,8 @@ interface SessionRow {
   last_ping_at: string | null;
   ping_count: number;
   share_token_hash: string;
+  ended_share_token_hash?: string | null;
+  ended_at?: string | null;
   has_alert: boolean;
 }
 
@@ -76,6 +78,8 @@ function mapSessionRow(r: SessionRow): TravelSession {
     lastPingAt: r.last_ping_at,
     pingCount: r.ping_count,
     shareTokenHash: r.share_token_hash,
+    endedShareTokenHash: r.ended_share_token_hash ?? null,
+    endedAt: r.ended_at ?? null,
     hasAlert: r.has_alert,
   };
 }
@@ -163,6 +167,35 @@ export class PostgresJourneyRepository implements JourneyRepository {
     return res.rows[0] ? mapSessionRow(res.rows[0]) : null;
   }
 
+  public async findEndedSessionByShareTokenHash(
+    tokenHash: string,
+    sinceIso: string
+  ): Promise<TravelSession | null> {
+    const res = await this.db.query<SessionRow>(
+      `SELECT * FROM travel_sessions
+       WHERE ended_share_token_hash = $1
+         AND status = 'completed'
+         AND ended_at IS NOT NULL
+         AND ended_at >= $2::timestamptz
+       ORDER BY ended_at DESC
+       LIMIT 1`,
+      [tokenHash, sinceIso]
+    );
+    return res.rows[0] ? mapSessionRow(res.rows[0]) : null;
+  }
+
+  public async clearExpiredEndedShareTokens(cutoffIso: string): Promise<number> {
+    const res = await this.db.query(
+      `UPDATE travel_sessions
+       SET ended_share_token_hash = NULL
+       WHERE status = 'completed'
+         AND ended_share_token_hash IS NOT NULL
+         AND (ended_at IS NULL OR ended_at < $1::timestamptz)`,
+      [cutoffIso]
+    );
+    return res.rowCount ?? 0;
+  }
+
   public async listAllActiveSessions(): Promise<TravelSession[]> {
     const res = await this.db.query<SessionRow>(
       `SELECT * FROM travel_sessions WHERE status = 'active' ORDER BY started_at DESC`
@@ -246,7 +279,8 @@ export class PostgresJourneyRepository implements JourneyRepository {
     await this.db.query(
       `UPDATE travel_sessions
        SET status = $2, snoozed_until = $3, encrypted_last_location = $4::jsonb,
-           last_ping_at = $5, ping_count = $6, share_token_hash = $7, has_alert = $8
+           last_ping_at = $5, ping_count = $6, share_token_hash = $7, has_alert = $8,
+           ended_share_token_hash = $9, ended_at = $10::timestamptz
        WHERE session_id = $1`,
       [
         s.sessionId,
@@ -257,6 +291,8 @@ export class PostgresJourneyRepository implements JourneyRepository {
         s.pingCount,
         s.shareTokenHash,
         s.hasAlert,
+        s.endedShareTokenHash ?? null,
+        s.endedAt ?? null,
       ]
     );
   }
@@ -459,6 +495,38 @@ export class InMemoryJourneyRepository implements JourneyRepository {
       (s) => s.shareTokenHash === tokenHash && s.status === 'active'
     );
     return found ? { ...found } : null;
+  }
+
+  public async findEndedSessionByShareTokenHash(
+    tokenHash: string,
+    sinceIso: string
+  ): Promise<TravelSession | null> {
+    const sinceMs = Date.parse(sinceIso);
+    const matches = [...this.sessions.values()]
+      .filter((s) => {
+        if (s.status !== 'completed' || !s.endedShareTokenHash || s.endedShareTokenHash !== tokenHash) {
+          return false;
+        }
+        if (!s.endedAt) return false;
+        const endedMs = Date.parse(s.endedAt);
+        return Number.isFinite(endedMs) && endedMs >= sinceMs;
+      })
+      .sort((a, b) => Date.parse(b.endedAt!) - Date.parse(a.endedAt!));
+    return matches[0] ? { ...matches[0] } : null;
+  }
+
+  public async clearExpiredEndedShareTokens(cutoffIso: string): Promise<number> {
+    const cutoffMs = Date.parse(cutoffIso);
+    let cleared = 0;
+    for (const s of this.sessions.values()) {
+      if (s.status !== 'completed' || !s.endedShareTokenHash) continue;
+      const endedMs = s.endedAt ? Date.parse(s.endedAt) : NaN;
+      if (!Number.isFinite(endedMs) || endedMs < cutoffMs) {
+        s.endedShareTokenHash = null;
+        cleared += 1;
+      }
+    }
+    return cleared;
   }
 
   public async listAllActiveSessions(): Promise<TravelSession[]> {

@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.saferoam.app.theme.SafeAmber
 
 data class JourneyCompletedUiState(
     val title: String = "Arrived Safely",
@@ -65,14 +66,20 @@ fun JourneyCompletedScreen(
                     } else {
                         // For Contact view, we might want an icon or nothing
                         Box(modifier = Modifier.padding(16.dp)) {
-                            Icon(Icons.Default.Security, contentDescription = null, tint = Color.Black)
+                            Icon(
+                                Icons.Default.Security,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onBackground
+                            )
                         }
                     }
                 },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color(0xFFFAF9F6))
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
             )
         },
-        containerColor = Color(0xFFFAF9F6)
+        containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
         Column(
             modifier = Modifier
@@ -88,13 +95,13 @@ fun JourneyCompletedScreen(
             Box(
                 modifier = Modifier
                     .size(80.dp)
-                    .background(Color(0xFF386641), CircleShape),
+                    .background(MaterialTheme.colorScheme.secondary, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.Check,
                     contentDescription = "Success",
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.onSecondary,
                     modifier = Modifier.size(40.dp)
                 )
             }
@@ -103,7 +110,7 @@ fun JourneyCompletedScreen(
 
             Text(
                 text = uiState.title,
-                color = Color(0xFF2E5A36),
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -113,28 +120,28 @@ fun JourneyCompletedScreen(
             if (uiState.isContactView) {
                 Text(
                     text = "${uiState.contactName} completed her journey at ${uiState.completionTime}",
-                    color = Color.DarkGray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 16.sp,
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 Surface(
-                    color = Color(0xFFF3F2F0),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = RoundedCornerShape(16.dp)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(modifier = Modifier.size(8.dp).background(Color(0xFF386641), CircleShape))
+                        Box(modifier = Modifier.size(8.dp).background(MaterialTheme.colorScheme.secondary, CircleShape))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("COMPLETED", color = Color.DarkGray, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Text("COMPLETED", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     }
                 }
             } else {
                 Text(
                     text = uiState.subtitle,
-                    color = Color.DarkGray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 16.sp,
                     textAlign = TextAlign.Center
                 )
@@ -146,7 +153,7 @@ fun JourneyCompletedScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFF3F2F0)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
@@ -156,7 +163,7 @@ fun JourneyCompletedScreen(
                             .fillMaxWidth()
                             .height(120.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0xFFE5E2DA))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                     ) {
                         com.saferoam.app.core.ui.SafeRoamMap(showMarker = false)
                     }
@@ -169,25 +176,25 @@ fun JourneyCompletedScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.width(24.dp)
                         ) {
-                            Box(modifier = Modifier.size(12.dp).background(Color.White, CircleShape).border(3.dp, Color.Gray, CircleShape))
-                            Box(modifier = Modifier.width(1.dp).height(40.dp).background(Color(0xFFE0E0E0)))
-                            Box(modifier = Modifier.size(12.dp).background(Color(0xFFC8E6C9), CircleShape).border(3.dp, Color(0xFF386641), CircleShape))
+                            Box(modifier = Modifier.size(12.dp).background(MaterialTheme.colorScheme.surface, CircleShape).border(3.dp, MaterialTheme.colorScheme.onSurfaceVariant, CircleShape))
+                            Box(modifier = Modifier.width(1.dp).height(40.dp).background(MaterialTheme.colorScheme.outline))
+                            Box(modifier = Modifier.size(12.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape).border(3.dp, MaterialTheme.colorScheme.secondary, CircleShape))
                         }
                         Spacer(modifier = Modifier.width(16.dp))
                         Column(modifier = Modifier.height(64.dp), verticalArrangement = Arrangement.SpaceBetween) {
                             Column {
-                                Text("START", color = Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                                Text(uiState.origin, color = Color.Black, fontSize = 16.sp)
+                                Text("START", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                Text(uiState.origin, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
                             }
                             Column {
-                                Text("END", color = Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                                Text(uiState.destination, color = Color.Black, fontSize = 16.sp)
+                                Text("END", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                Text(uiState.destination, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
                             }
                         }
                     }
 
                     Spacer(modifier = Modifier.height(24.dp))
-                    HorizontalDivider(color = Color(0xFFE0E0E0))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                     Spacer(modifier = Modifier.height(20.dp))
 
                     // Metrics Row
@@ -196,14 +203,14 @@ fun JourneyCompletedScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column {
-                            Text("DURATION", color = Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Text("DURATION", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                             Spacer(modifier = Modifier.height(4.dp))
-                            Text(uiState.duration, color = Color.Black, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text(uiState.duration, color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         }
                         Column {
-                            Text("DISTANCE", color = Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Text("DISTANCE", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                             Spacer(modifier = Modifier.height(4.dp))
-                            Text(uiState.distance, color = Color.Black, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text(uiState.distance, color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(modifier = Modifier.width(32.dp)) // Padding to align left roughly
                     }
@@ -217,29 +224,29 @@ fun JourneyCompletedScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFFFFF3E0), RoundedCornerShape(16.dp))
-                        .border(1.dp, Color(0xFFFFE0B2), RoundedCornerShape(16.dp))
+                        .background(SafeAmber.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
+                        .border(1.dp, SafeAmber.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
                         .padding(16.dp),
                     verticalAlignment = Alignment.Top
                 ) {
                     Icon(
                         imageVector = Icons.Default.Security,
                         contentDescription = "Anomaly",
-                        tint = Color(0xFFE65100),
+                        tint = SafeAmber,
                         modifier = Modifier.padding(top = 2.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
                             text = "${uiState.anomaliesResolvedCount} anomaly resolved",
-                            color = Color(0xFFE65100),
+                            color = MaterialTheme.colorScheme.onSurface,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = uiState.anomalyMessage,
-                            color = Color.DarkGray,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 14.sp
                         )
                     }
@@ -257,8 +264,8 @@ fun JourneyCompletedScreen(
                         onClick = onShareClick,
                         modifier = Modifier.weight(1f).height(56.dp),
                         shape = RoundedCornerShape(28.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.LightGray),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.Black)
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onBackground)
                     ) {
                         Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
@@ -269,7 +276,10 @@ fun JourneyCompletedScreen(
                         onClick = onViewHistoryClick,
                         modifier = Modifier.weight(1f).height(56.dp),
                         shape = RoundedCornerShape(28.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE0E0E0), contentColor = Color.Black)
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        )
                     ) {
                         Text("View History", fontSize = 15.sp, fontWeight = FontWeight.Medium)
                     }
@@ -279,8 +289,8 @@ fun JourneyCompletedScreen(
                     onClick = onShareClick,
                     modifier = Modifier.fillMaxWidth().height(56.dp),
                     shape = RoundedCornerShape(28.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.LightGray),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.Black)
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onBackground)
                 ) {
                     Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
@@ -297,16 +307,19 @@ fun JourneyCompletedScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1A1A1A)),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     shape = RoundedCornerShape(28.dp)
                 ) {
-                    Text("Done", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Done", color = MaterialTheme.colorScheme.onPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(modifier = Modifier.height(32.dp))
             } else {
                  Text(
                      "Powered by SafeRoam", 
-                     color = Color.Gray, 
+                     color = MaterialTheme.colorScheme.onSurfaceVariant, 
                      fontSize = 12.sp,
                      modifier = Modifier.padding(bottom = 32.dp)
                  )

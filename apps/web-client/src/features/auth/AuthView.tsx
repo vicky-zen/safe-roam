@@ -51,6 +51,7 @@ export function Auth({
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [capsLockOn, setCapsLockOn] = useState(false);
   const [error, setError] = useState('');
+  const [errorShakeKey, setErrorShakeKey] = useState(0);
   const [info, setInfo] = useState('');
   const [fieldErrors, setFieldErrors] = useState<
     FieldErrors<'name' | 'phone' | 'email' | 'password' | 'mfaCode' | 'resetToken' | 'newPassword' | 'terms' | 'privacy'>
@@ -109,7 +110,9 @@ export function Auth({
     }
 
     setFieldErrors(next);
-    return Object.keys(next).length === 0;
+    const ok = Object.keys(next).length === 0;
+    if (!ok) setErrorShakeKey((k) => k + 1);
+    return ok;
   }
 
   async function submit(event: React.FormEvent) {
@@ -190,6 +193,7 @@ export function Auth({
         return;
       }
       setError(message(reason));
+      setErrorShakeKey((k) => k + 1);
     } finally {
       setBusy(false);
     }
@@ -205,6 +209,7 @@ export function Auth({
       onReady(result);
     } catch (reason) {
       setError(message(reason));
+      setErrorShakeKey((k) => k + 1);
     } finally {
       setBusy(false);
     }
@@ -290,8 +295,8 @@ export function Auth({
           <div className="flex min-w-0 items-center gap-2.5 lg:hidden">
             <BrandMark size="sm" />
             <div className="min-w-0">
-              <p className="truncate text-base font-bold tracking-tight text-sr-ink">SafeRoam</p>
-              <p className="truncate text-xs text-sr-ink-muted">Personal safety</p>
+              <p className="break-words text-base font-bold leading-snug tracking-tight text-sr-ink">SafeRoam</p>
+              <p className="break-words text-xs leading-snug text-sr-ink-muted">Personal safety</p>
             </div>
           </div>
           <div className="ml-auto flex items-center gap-2">
@@ -471,7 +476,10 @@ export function Auth({
                   <label className={LABEL_CLASS}>
                     {mfaMethod === 'totp' ? '6-digit verification code' : 'Single-use recovery code'}
                     <input
-                      className={inputClass(fieldErrors.mfaCode, 'font-mono tracking-[0.2em] tabular')}
+                      className={inputClass(
+                        fieldErrors.mfaCode,
+                        `font-mono tracking-[0.2em] tabular${fieldErrors.mfaCode ? ' sr-shake' : ''}`
+                      )}
                       inputMode={mfaMethod === 'totp' ? 'numeric' : 'text'}
                       autoComplete={mfaMethod === 'totp' ? 'one-time-code' : 'off'}
                       autoFocus
@@ -667,7 +675,8 @@ export function Auth({
               )}
               {error && (
                 <div
-                  className="flex items-start gap-2.5 rounded-[10px] border-[1.5px] border-sr-emergency-ring bg-sr-emergency-soft px-3.5 py-2.5 text-xs font-bold text-sr-emergency-soft-ink"
+                  key={`auth-err-${errorShakeKey}`}
+                  className="sr-shake flex items-start gap-2.5 rounded-[10px] border-[1.5px] border-sr-emergency-ring bg-sr-emergency-soft px-3.5 py-2.5 text-xs font-bold text-sr-emergency-soft-ink"
                   role="alert"
                 >
                   <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -730,10 +739,10 @@ export function Auth({
                   <span className="flex min-w-0 items-center gap-2.5">
                     <Compass className="h-4 w-4 shrink-0 text-sr-brand-text" aria-hidden="true" />
                     <span className="min-w-0">
-                      <strong className="block truncate text-xs font-bold text-sr-ink">
+                      <strong className="block break-words text-xs font-bold leading-snug text-sr-ink">
                         Explore Demo Workspace
                       </strong>
-                      <span className="block truncate text-xs text-sr-ink-muted">
+                      <span className="block break-words text-xs leading-snug text-sr-ink-muted">
                         Instant access with sample contacts &amp; routes
                       </span>
                     </span>

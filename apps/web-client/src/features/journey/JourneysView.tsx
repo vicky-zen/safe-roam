@@ -7,7 +7,7 @@ import type { Session } from '../../types/app';
 export function Journeys() {
   const resource = useCursorList<Session>('/sessions/history', 25);
   if (resource.loading) {
-    return <ResourceState kind="loading" title="Loading journeys" detail="Retrieving your private travel log." />;
+    return <ResourceState kind="loading" title="Loading journeys" detail="Retrieving your private travel log." skeletonVariant="cards" />;
   }
   if (resource.error && !resource.data.length) {
     return (
@@ -33,10 +33,13 @@ export function Journeys() {
     <PullToRefresh onRefresh={() => resource.reload()}>
     <div className="space-y-4">
       <section className="grid gap-4 md:grid-cols-2">
-        {resource.data.map((item) => (
+        {resource.data.map((item, idx) => (
           <article
             key={item.id ?? item.sessionId}
-            className="flex flex-col justify-between gap-4 rounded-xl border border-sr-border-card bg-sr-surface p-5 transition-colors hover:border-sr-brand-text"
+            style={idx < 9 ? ({ '--sr-stagger-index': idx } as React.CSSProperties) : undefined}
+            className={`flex flex-col justify-between gap-4 rounded-xl border border-sr-border-card bg-sr-surface p-5 transition-colors hover:border-sr-brand-text ${
+              idx < 9 ? 'sr-stagger-item' : ''
+            }`}
           >
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">

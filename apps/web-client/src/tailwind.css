@@ -112,10 +112,13 @@
 
   /* Shared motion tokens (compositor-friendly transform & opacity only) */
   --motion-press: 130ms;
-  --motion-sheet: 280ms;
+  --motion-quick: 160ms;
   --motion-banner: 240ms;
+  --motion-sheet: 280ms;
+  --motion-sheet-exit: 200ms;
   --motion-theme: 400ms;
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --ease-reveal: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -246,6 +249,22 @@
   animation: pulse-ring 2.4s cubic-bezier(0.2, 0, 0, 1) infinite;
 }
 
+@keyframes sr-skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.92;
+  }
+  50% {
+    opacity: 0.48;
+  }
+}
+
+.sr-skeleton {
+  background-color: var(--sr-inset);
+  border: 1px solid var(--sr-border-subtle);
+  animation: sr-skeleton-pulse 1.5s ease-in-out infinite;
+}
+
 /* Subtle spring press feedback for non-emergency controls ONLY */
 .sr-press {
   transition: transform var(--motion-press, 130ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
@@ -253,6 +272,101 @@
 
 .sr-press:active:not(:disabled) {
   transform: scale(0.975);
+}
+
+/* Sheet / ActionSheet / Backdrop enter & exit (interruptible, compositor-only) */
+@keyframes sr-backdrop-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes sr-backdrop-exit {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes sr-sheet-enter {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes sr-sheet-exit {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(20px); }
+}
+
+@keyframes sr-dialog-enter {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes sr-dialog-exit {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.97); }
+}
+
+@keyframes sr-menu-enter {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes sr-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+
+@keyframes sr-stagger-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes sr-peak-check {
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.sr-backdrop-enter {
+  animation: sr-backdrop-enter var(--motion-sheet, 280ms) var(--ease-spring) both;
+}
+
+.sr-backdrop-exit {
+  animation: sr-backdrop-exit var(--motion-sheet-exit, 200ms) var(--ease-exit) both;
+}
+
+.sr-sheet-enter {
+  animation: sr-sheet-enter var(--motion-sheet, 280ms) var(--ease-spring) both;
+}
+
+.sr-sheet-exit {
+  animation: sr-sheet-exit var(--motion-sheet-exit, 200ms) var(--ease-exit) both;
+}
+
+.sr-dialog-enter {
+  animation: sr-dialog-enter var(--motion-sheet, 280ms) var(--ease-spring) both;
+}
+
+.sr-dialog-exit {
+  animation: sr-dialog-exit var(--motion-sheet-exit, 200ms) var(--ease-exit) both;
+}
+
+.sr-menu-enter {
+  animation: sr-menu-enter var(--motion-quick, 160ms) var(--ease-spring) both;
+}
+
+.sr-shake {
+  animation: sr-shake var(--motion-banner, 240ms) ease-out both;
+}
+
+.sr-stagger-item {
+  animation: sr-stagger-in var(--motion-sheet-exit, 200ms) var(--ease-spring) both;
+  animation-delay: min(calc(var(--sr-stagger-index, 0) * 30ms), 250ms);
+}
+
+.sr-peak-check {
+  animation: sr-peak-check var(--motion-banner, 240ms) var(--ease-spring) both;
 }
 
 /* Circular theme reveal View Transition — atomic snapshot with no mid-frame CSS interpolation */
@@ -285,6 +399,25 @@ html.sr-theme-vt *::after {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .sr-skeleton,
+  .sr-shake,
+  .sr-stagger-item,
+  .sr-peak-check,
+  .sr-sheet-enter,
+  .sr-sheet-exit,
+  .sr-dialog-enter,
+  .sr-dialog-exit,
+  .sr-menu-enter,
+  .sr-backdrop-enter,
+  .sr-backdrop-exit {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  .sr-skeleton {
+    opacity: 0.85;
   }
 }
 

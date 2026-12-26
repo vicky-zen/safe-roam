@@ -88,7 +88,7 @@ export function QuantumCipherBadge({ compact = false }: { compact?: boolean }) {
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={`Connection security status: ${statusLabel}. Open encryption details.`}
-        className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border-[1.5px] px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-colors ${
+        className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border-[1.5px] px-3 py-1.5 text-center text-xs font-bold leading-tight transition-colors ${
           isActive
             ? 'border-sr-success bg-sr-success-soft text-sr-success-soft-ink hover:opacity-90'
             : 'border-sr-border-control bg-sr-inset text-sr-ink-secondary hover:opacity-90'
@@ -129,23 +129,23 @@ export function QuantumCipherBadge({ compact = false }: { compact?: boolean }) {
           </div>
 
           <dl className="mt-3 space-y-2 text-xs">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-start justify-between gap-2">
               <dt className="text-sr-ink-muted">Active mode</dt>
-              <dd className="font-mono font-semibold text-sr-ink">
+              <dd className="min-w-0 text-right font-mono font-semibold text-sr-ink [overflow-wrap:anywhere]">
                 {isActive ? pqc.cipherLabel : 'Standard protection'}
               </dd>
             </div>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-start justify-between gap-2">
               <dt className="text-sr-ink-muted">Key fingerprint</dt>
-              <dd className="font-mono font-semibold text-sr-ink tabular">
+              <dd className="min-w-0 text-right font-mono font-semibold text-sr-ink tabular [overflow-wrap:anywhere]">
                 {pqc.fingerprint ?? 'Not active'}
               </dd>
             </div>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-start justify-between gap-2">
               <dt className="text-sr-ink-muted">Session key ID</dt>
-              <dd className="font-mono text-sr-ink-secondary tabular">{pqc.keyId ?? '—'}</dd>
+              <dd className="min-w-0 text-right font-mono text-sr-ink-secondary tabular [overflow-wrap:anywhere]">{pqc.keyId ?? '—'}</dd>
             </div>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-start justify-between gap-2">
               <dt className="text-sr-ink-muted">Protected payloads</dt>
               <dd className="font-mono font-semibold text-sr-ink tabular">{pqc.encryptedCount}</dd>
             </div>

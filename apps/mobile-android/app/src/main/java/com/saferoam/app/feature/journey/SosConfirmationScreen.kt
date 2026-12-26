@@ -135,7 +135,7 @@ fun SosConfirmationScreen(
             shape = RoundedCornerShape(12.dp),
             border = BorderStroke(1.dp, Border)
         ) {
-            Text(text = "Cancel", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(text = "Cancel", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
         }
     }
 }

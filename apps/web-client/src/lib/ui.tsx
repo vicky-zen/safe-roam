@@ -8,7 +8,6 @@ import {
   Footprints,
   House,
   Inbox,
-  LoaderCircle,
   Map,
   Route,
   TrainFront,
@@ -17,6 +16,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { View } from '../types/app';
+import { Skeleton, type SkeletonVariant } from '../components/ui/Skeleton';
 import saferoamLogo from '../assets/safe-roam.svg';
 import illError from '../assets/ill-error.svg';
 import illOffline from '../assets/ill-offline.svg';
@@ -158,9 +158,9 @@ export function StatusTag({ tone, label }: { tone: 'emerald' | 'crimson' | 'ambe
   }[tone];
   const Icon = config.Icon;
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold capitalize ${config.cls}`}>
+    <span className={`inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold leading-snug capitalize ${config.cls}`}>
       <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      <span>{label}</span>
+      <span className="min-w-0 break-words">{label}</span>
     </span>
   );
 }
@@ -170,14 +170,25 @@ export function ResourceState({
   title,
   detail,
   illustrationSrc,
+  skeletonVariant = 'list',
   onRetry,
 }: {
   kind: 'loading' | 'empty' | 'error' | 'offline';
   title: string;
   detail: string;
   illustrationSrc?: string;
+  skeletonVariant?: SkeletonVariant;
   onRetry?: () => void;
 }) {
+  if (kind === 'loading') {
+    return (
+      <div className="space-y-3" aria-busy="true">
+        <Skeleton label={title} variant={skeletonVariant} rows={3} />
+        <p className="sr-only">{detail}</p>
+      </div>
+    );
+  }
+
   const resolvedIllustration =
     illustrationSrc ?? (kind === 'offline' ? illOffline : kind === 'error' ? illError : undefined);
 
@@ -198,21 +209,11 @@ export function ResourceState({
         />
       ) : (
         <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-sr-border-control bg-sr-inset text-sr-ink">
-          {kind === 'loading' ? (
-            <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden="true" />
-          ) : (
-            <Inbox className="h-5 w-5" aria-hidden="true" />
-          )}
+          <Inbox className="h-5 w-5" aria-hidden="true" />
         </div>
       )}
       <h3 className="text-base font-bold text-sr-ink">{title}</h3>
       <p className="mt-1 max-w-sm text-sm text-sr-ink-muted">{detail}</p>
-      {kind === 'loading' && (
-        <div className="mt-5 flex w-full max-w-xs flex-col gap-2.5" aria-hidden="true">
-          <div className="mx-auto h-3 w-3/4 rounded bg-sr-inset" />
-          <div className="mx-auto h-3 w-1/2 rounded bg-sr-inset" />
-        </div>
-      )}
       {(kind === 'error' || kind === 'offline') && onRetry && (
         <button type="button" className={`${BTN_SECONDARY} mt-5`} onClick={onRetry}>
           Try again

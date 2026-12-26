@@ -34,7 +34,7 @@
               </p>
             </div>
           </div>
-          <button class="sr-btn sr-btn-danger sr-btn-sm" routerLink="/alerts">
+          <button class="sr-btn sr-btn-outline sr-btn-sm" routerLink="/alerts">
             Triage Alerts <sr-icon name="arrow-right" />
           </button>
         </div>
@@ -240,7 +240,7 @@
             </div>
             <div>
               @if (alert.status === 'active') {
-              <button (click)="resolveAlert(alert.id)" class="sr-btn sr-btn-danger sr-btn-sm">Clear</button>
+              <button (click)="resolveAlert(alert.id)" class="sr-btn sr-btn-outline sr-btn-sm">Clear</button>
               } @else {
               <span class="caption font-semibold">Resolved</span>
               }
@@ -313,7 +313,7 @@
       </div>
       <div class="sr-dialog-actions">
         <button type="button" (click)="isResolveDialogOpen.set(false)" class="sr-btn sr-btn-secondary">Cancel</button>
-        <button type="button" (click)="confirmResolve()" class="sr-btn sr-btn-danger">Resolve alert</button>
+        <button type="button" (click)="confirmResolve()" class="sr-btn sr-btn-secondary">Resolve alert</button>
       </div>
     </div>
   </p-dialog>

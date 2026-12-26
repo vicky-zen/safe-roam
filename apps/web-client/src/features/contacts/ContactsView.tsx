@@ -181,9 +181,10 @@ export function Contacts({ setNotice }: { setNotice: (value: string) => void }) 
                 return (
                   <li
                     key={contact.id}
+                    style={idx < 9 ? ({ '--sr-stagger-index': idx } as React.CSSProperties) : undefined}
                     className={`overflow-hidden rounded-2xl border bg-sr-surface ${
                       isFirst ? 'border-sr-brand' : 'border-sr-border-card'
-                    }`}
+                    } ${idx < 9 ? 'sr-stagger-item' : ''}`}
                   >
                     <SwipeRow
                       disabled={editingId === contact.id}
@@ -282,7 +283,7 @@ export function Contacts({ setNotice }: { setNotice: (value: string) => void }) 
                           </span>
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="truncate text-base font-bold text-sr-ink">
+                              <h3 className="break-words text-base font-bold leading-snug text-sr-ink">
                                 {contact.contactName}
                               </h3>
                               {isFirst ? (
@@ -296,7 +297,7 @@ export function Contacts({ setNotice }: { setNotice: (value: string) => void }) 
                                 </span>
                               )}
                             </div>
-                            <p className="mt-0.5 truncate font-mono text-xs text-sr-ink-secondary tabular">
+                            <p className="mt-0.5 font-mono text-xs leading-snug text-sr-ink-secondary tabular [overflow-wrap:anywhere]">
                               {contact.contactPhone ?? contact.contactEmail ?? 'No phone or email'}
                             </p>
                           </div>

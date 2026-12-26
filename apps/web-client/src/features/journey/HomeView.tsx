@@ -68,6 +68,28 @@ export function Home({
   const [busy, setBusy] = useState(false);
   const [geoPromptOpen, setGeoPromptOpen] = useState(false);
   const [locationFailure, setLocationFailure] = useState<LocationFailureReason | null>(null);
+  const [endedSummary, setEndedSummary] = useState<{
+    mode: 'arrived-confirmed' | 'ended';
+    endedAtIso: string;
+    locationShared: boolean;
+  } | null>(null);
+  const prevActiveRef = useRef<Session | null>(active);
+  const endingByUserRef = useRef(false);
+
+  useEffect(() => {
+    const prev = prevActiveRef.current;
+    prevActiveRef.current = active;
+    if (prev && !active && !endingByUserRef.current) {
+      setEndedSummary({
+        mode: 'ended',
+        endedAtIso: new Date().toISOString(),
+        locationShared: hasFiniteCoords(prev.lastLat, prev.lastLng),
+      });
+    }
+    if (active) {
+      setEndedSummary(null);
+    }
+  }, [active]);
   const [locationAttempt, setLocationAttempt] = useState<'idle' | 'searching' | 'retrying'>('idle');
   const locationAttemptIdRef = useRef(0);
 
@@ -178,15 +200,23 @@ export function Home({
 
   async function end() {
     if (!active) return;
+    const hadSharedLocation = hasFiniteCoords(active.lastLat, active.lastLng);
     setBusy(true);
+    endingByUserRef.current = true;
     try {
       await api(`/sessions/${active.sessionId}/end`, { method: 'POST' });
       onShareToken(null);
-      setNotice('Journey marked safely completed.');
+      setEndedSummary({
+        mode: 'arrived-confirmed',
+        endedAtIso: new Date().toISOString(),
+        locationShared: hadSharedLocation,
+      });
+      setNotice('You confirmed you arrived safely. Live sharing has stopped.');
       await onChanged();
     } catch (reason) {
       setNotice(message(reason));
     } finally {
+      endingByUserRef.current = false;
       setBusy(false);
     }
   }
@@ -296,6 +326,20 @@ export function Home({
         )}
       </section>
 
+      {/* Truthful Peak-End card — shown only after server confirms end (never while queued/pending) */}
+      {!active && endedSummary && (
+        <PeakEndCard
+          mode={endedSummary.mode}
+          endedAtIso={endedSummary.endedAtIso}
+          locationShared={endedSummary.locationShared}
+          onDone={() => setEndedSummary(null)}
+          onViewHistory={() => {
+            setEndedSummary(null);
+            onNavigate('journeys');
+          }}
+        />
+      )}
+
       {/* Primary Action Grid */}
       {!active ? (
         <div className="grid gap-6 lg:grid-cols-12">
@@ -384,7 +428,7 @@ export function Home({
                     : 'Waiting for your device location. You can also start right away without live location.'}
                 </p>
                 <p className="text-xs leading-relaxed text-sr-ink-secondary">
-                  Trusted contacts will not see where I am until live location turns on.
+                  Trusted contacts will not see where I am until live location turns on. Keep SafeRoam open so sharing can start when location turns on.
                 </p>
                 <button
                   type="button"
@@ -423,7 +467,7 @@ export function Home({
                 <div className="space-y-2.5 rounded-xl border border-sr-border-card bg-sr-inset p-4 text-sm text-sr-ink">
                   <p className="font-bold">Start without live location?</p>
                   <p className="text-xs leading-relaxed text-sr-ink-secondary">
-                    Trusted contacts will not see where I am until live location turns on. Journey timers and SOS stay available.
+                    Trusted contacts will not see where I am until live location turns on. Keep SafeRoam open so sharing can start when location turns on. Journey timers and SOS stay available.
                   </p>
                   <button
                     type="button"
@@ -471,8 +515,8 @@ export function Home({
                       <Users className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <span className="min-w-0">
-                      <strong className="block truncate text-sm font-bold">Trusted circle</strong>
-                      <span className="block truncate text-xs text-sr-ink-muted">
+                      <strong className="block break-words text-sm font-bold leading-snug">Trusted circle</strong>
+                      <span className="block break-words text-xs leading-snug text-sr-ink-muted">
                         Escalation contacts configured
                       </span>
                     </span>
@@ -490,8 +534,8 @@ export function Home({
                       <Clock className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <span className="min-w-0">
-                      <strong className="block truncate text-sm font-bold">Pending check-ins</strong>
-                      <span className="block truncate text-xs text-sr-ink-muted">
+                      <strong className="block break-words text-sm font-bold leading-snug">Pending check-ins</strong>
+                      <span className="block break-words text-xs leading-snug text-sr-ink-muted">
                         Active arrival deadlines
                       </span>
                     </span>
@@ -511,8 +555,8 @@ export function Home({
                       <BellRing className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <span className="min-w-0">
-                      <strong className="block truncate text-sm font-bold">Safety alerts</strong>
-                      <span className="block truncate text-xs text-sr-ink-muted">
+                      <strong className="block break-words text-sm font-bold leading-snug">Safety alerts</strong>
+                      <span className="block break-words text-xs leading-snug text-sr-ink-muted">
                         Recorded activity and status
                       </span>
                     </span>
@@ -603,6 +647,55 @@ export function Home({
         onCancel={() => setGeoPromptOpen(false)}
       />
     </div>
+  );
+}
+
+export function PeakEndCard({
+  mode,
+  endedAtIso,
+  locationShared,
+  onDone,
+  onViewHistory,
+}: {
+  mode: 'arrived-confirmed' | 'ended';
+  endedAtIso: string;
+  locationShared: boolean;
+  onDone: () => void;
+  onViewHistory: () => void;
+}) {
+  const timeLabel = new Date(endedAtIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const heading = mode === 'arrived-confirmed' ? 'You confirmed you arrived safely' : 'Journey ended';
+  const detail = `Journey ended at ${timeLabel}. Live sharing has stopped.${
+    locationShared ? '' : ' Location was not shared during this journey.'
+  }`;
+
+  return (
+    <section
+      role="status"
+      aria-live="polite"
+      className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-sr-success bg-sr-success-soft p-5 text-sr-success-soft-ink sm:flex-row sm:items-center sm:p-6"
+    >
+      <div className="flex min-w-0 items-start gap-3.5">
+        <span
+          aria-hidden="true"
+          className="sr-peak-check flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sr-success text-sr-success-ink"
+        >
+          <Check className="h-5 w-5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0 space-y-1">
+          <h3 className="text-base font-bold tracking-tight text-sr-ink sm:text-lg">{heading}</h3>
+          <p className="text-sm leading-relaxed text-sr-ink-secondary">{detail}</p>
+        </div>
+      </div>
+      <div className="flex w-full shrink-0 flex-wrap gap-2.5 sm:w-auto">
+        <button type="button" className={`${BTN_PRIMARY} flex-1 sm:flex-initial`} onClick={onDone}>
+          Done
+        </button>
+        <button type="button" className={`${BTN_SECONDARY} flex-1 sm:flex-initial`} onClick={onViewHistory}>
+          View journey history
+        </button>
+      </div>
+    </section>
   );
 }
 

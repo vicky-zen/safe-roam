@@ -134,9 +134,10 @@ export function ContextMenu({
               top: `${pos.top}px`,
               left: `${pos.left}px`,
               transform: pos.placeAbove ? 'translateY(-100%)' : undefined,
+              transformOrigin: pos.placeAbove ? 'bottom right' : 'top right',
               width: '196px',
             }}
-            className="animate-fade-up z-50 overflow-hidden rounded-xl border border-sr-border-card bg-sr-surface-elevated p-1 shadow-xl"
+            className="sr-menu-enter z-50 overflow-hidden rounded-xl border border-sr-border-card bg-sr-surface-elevated p-1 shadow-xl"
           >
             {items.map((item, idx) => {
               const Icon = item.icon;

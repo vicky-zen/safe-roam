@@ -144,4 +144,17 @@ CREATE INDEX IF NOT EXISTS idx_travel_sessions_user_status_started_id
   ON travel_sessions (user_id, status, started_at DESC, session_id DESC);
 `,
   },
+  {
+    version: '006_add_ended_share_token_hash',
+    name: 'Add ended_share_token_hash and ended_at for 24h ended-journey tracking status without exposing live data',
+    upSql: `
+ALTER TABLE travel_sessions
+  ADD COLUMN IF NOT EXISTS ended_share_token_hash TEXT,
+  ADD COLUMN IF NOT EXISTS ended_at TIMESTAMPTZ;
+
+CREATE INDEX IF NOT EXISTS idx_travel_sessions_ended_share_token_hash
+  ON travel_sessions (ended_share_token_hash, ended_at)
+  WHERE status = 'completed' AND ended_share_token_hash IS NOT NULL;
+`,
+  },
 ];

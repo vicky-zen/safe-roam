@@ -65,10 +65,10 @@ fun JourneyHistoryScreen(
                 actions = {
                     IconButton(onClick = onFilterIconClick) { Icon(Icons.Default.FilterList, contentDescription = "Filter") }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFFAF9F6))
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
         },
-        containerColor = Color(0xFFFAF9F6)
+        containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
         Column(
             modifier = Modifier
@@ -82,12 +82,12 @@ fun JourneyHistoryScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = { Text("Search destinations, dates...", color = Color.Gray, fontSize = 14.sp) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color.Gray) },
+                placeholder = { Text("Search destinations, dates...", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedContainerColor = Color(0xFFF3F2F0),
-                    focusedContainerColor = Color(0xFFF3F2F0),
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                     unfocusedBorderColor = Color.Transparent,
                     focusedBorderColor = Color.Transparent
                 ),
@@ -107,7 +107,7 @@ fun JourneyHistoryScreen(
                     Surface(
                         modifier = Modifier.height(36.dp),
                         shape = RoundedCornerShape(18.dp),
-                        color = if (isSelected) Color(0xFF1A1A1A) else Color(0xFFE0E0E0),
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
                         onClick = { onFilterSelected(filter) }
                     ) {
                         Box(
@@ -116,7 +116,7 @@ fun JourneyHistoryScreen(
                         ) {
                             Text(
                                 text = filter,
-                                color = if (isSelected) Color.White else Color.Black,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                 fontSize = 13.sp,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                             )
@@ -144,9 +144,9 @@ fun JourneyHistoryScreen(
                     Spacer(modifier = Modifier.height(16.dp))
                     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         TextButton(onClick = onLoadOlderClick) {
-                            Text("Load Older Journeys", color = Color.Gray, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text("Load Older Journeys", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                             Spacer(modifier = Modifier.width(4.dp))
-                            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Color.Gray)
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     Spacer(modifier = Modifier.height(32.dp))
@@ -166,7 +166,7 @@ fun JourneyCard(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
@@ -182,14 +182,14 @@ fun JourneyCard(
             ) {
                 Text(
                     text = journey.date,
-                    color = Color.Gray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
                 )
 
-                val statusBgColor = if (journey.status == JourneyStatus.COMPLETED) Color(0xFFE8F5E9) else Color(0xFFFBE9E9)
-                val statusTextColor = if (journey.status == JourneyStatus.COMPLETED) Color(0xFF2E5A36) else Color(0xFFC62828)
-                val statusDotColor = if (journey.status == JourneyStatus.COMPLETED) Color(0xFF386641) else Color(0xFFD32F2F)
+                val statusBgColor = if (journey.status == JourneyStatus.COMPLETED) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.errorContainer
+                val statusTextColor = if (journey.status == JourneyStatus.COMPLETED) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onErrorContainer
+                val statusDotColor = if (journey.status == JourneyStatus.COMPLETED) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
 
                 Surface(
                     color = statusBgColor,
@@ -217,7 +217,7 @@ fun JourneyCard(
             // Main Title & Subtitle
             Text(
                 text = journey.title,
-                color = Color.Black,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -226,7 +226,7 @@ fun JourneyCard(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = journey.subtitle,
-                    color = Color(0xFFD32F2F),
+                    color = MaterialTheme.colorScheme.error,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium
                 )
@@ -240,17 +240,17 @@ fun JourneyCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Schedule, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Outlined.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(journey.duration, color = Color.DarkGray, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(journey.duration, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 }
                 
                 Spacer(modifier = Modifier.width(24.dp))
                 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.AutoMirrored.Outlined.DirectionsWalk, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(16.dp))
+                    Icon(Icons.AutoMirrored.Outlined.DirectionsWalk, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(journey.distance, color = Color.DarkGray, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(journey.distance, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }

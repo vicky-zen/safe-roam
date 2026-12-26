@@ -62,7 +62,7 @@ a:active { transform: scale(0.985); }
 }
 
 .app-container.authenticated .route-container > * {
-  animation: product-page-in 260ms var(--product-ease) both;
+  animation: none;
 }
 
 .app-container.authenticated .route-container > :not(router-outlet) {

@@ -31,6 +31,7 @@ import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.*
 import com.saferoam.app.core.ui.AppSpacing
+import com.saferoam.app.theme.SafeRed
 
 data class LiveTrackingUiState(
     val contactName: String = "",
@@ -65,14 +66,14 @@ fun LiveTrackingTrustedScreen(
         // Map Background
         if (LocalInspectionMode.current) {
             Box(
-                modifier = Modifier.fillMaxSize().background(Color(0xFFE5E2DA)),
+                modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center
             ) {
                 com.saferoam.app.core.ui.SafeRoamMap()
             }
         } else if (uiState.currentLocation == null) {
-            Box(modifier = Modifier.fillMaxSize().background(Color(0xFFE5E2DA)), contentAlignment = Alignment.Center) {
-                Text("Waiting for the traveller's first location ping.", color = Color.DarkGray)
+            Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                Text("Waiting for the traveller's first location ping.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             GoogleMap(
@@ -83,7 +84,7 @@ fun LiveTrackingTrustedScreen(
                 if (uiState.polylinePoints.isNotEmpty()) {
                     Polyline(
                         points = uiState.polylinePoints,
-                        color = Color(0xFF6B9B76),
+                        color = MaterialTheme.colorScheme.secondary,
                         width = 12f
                     )
                 }
@@ -93,7 +94,7 @@ fun LiveTrackingTrustedScreen(
                         Box(
                             modifier = Modifier
                                 .size(48.dp)
-                                .background(Color(0x33E8354A), CircleShape)
+                                .background(SafeRed.copy(alpha = 0.2f), CircleShape)
                                 .padding(12.dp)
                         ) {
                             Box(
@@ -120,16 +121,16 @@ fun LiveTrackingTrustedScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFBE9E9)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                     elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.WarningAmber, contentDescription = null, tint = Color(0xFFC62828))
+                            Icon(Icons.Default.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Emergency alert triggered",
-                                color = Color(0xFFC62828),
+                                color = MaterialTheme.colorScheme.onErrorContainer,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -137,7 +138,7 @@ fun LiveTrackingTrustedScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = uiState.emergencySubtitle,
-                            color = Color(0xFF333333),
+                            color = MaterialTheme.colorScheme.onErrorContainer,
                             fontSize = 14.sp,
                             lineHeight = 20.sp
                         )
@@ -147,10 +148,13 @@ fun LiveTrackingTrustedScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828)),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            ),
                             shape = RoundedCornerShape(24.dp)
                         ) {
-                            Text("Acknowledge Alert", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("Acknowledge Alert", color = MaterialTheme.colorScheme.onError, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -160,7 +164,7 @@ fun LiveTrackingTrustedScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(32.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFFAF9F6)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
             ) {
                 Row(
@@ -174,12 +178,12 @@ fun LiveTrackingTrustedScreen(
                         Box(
                             modifier = Modifier
                                 .size(40.dp)
-                                .background(Color(0xFFC8E6C9), CircleShape),
+                                .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = uiState.contactInitial,
-                                color = Color(0xFF2E5A36),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 18.sp
                             )
@@ -188,14 +192,14 @@ fun LiveTrackingTrustedScreen(
                         Column {
                             Text(
                                 text = "TRACKING",
-                                color = Color.Gray,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.sp
                             )
                             Text(
                                 text = uiState.contactName,
-                                color = Color.Black,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -223,7 +227,7 @@ fun LiveTrackingTrustedScreen(
                     }
 
                     Surface(
-                        color = Color(0xFFF3F2F0),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
                         shape = RoundedCornerShape(16.dp)
                     ) {
                         Row(
@@ -234,12 +238,12 @@ fun LiveTrackingTrustedScreen(
                                 modifier = Modifier
                                     .size(8.dp)
                                     .alpha(alpha)
-                                    .background(Color.Red, CircleShape)
+                                    .background(SafeRed, CircleShape)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "Live",
-                                color = Color.DarkGray,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium
                             )
@@ -255,7 +259,7 @@ fun LiveTrackingTrustedScreen(
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter),
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFFAF9F6)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 16.dp)
         ) {
             Column(
@@ -269,7 +273,7 @@ fun LiveTrackingTrustedScreen(
                         .width(40.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(Color.LightGray)
+                        .background(MaterialTheme.colorScheme.outline)
                         .align(Alignment.CenterHorizontally)
                 )
 
@@ -284,27 +288,27 @@ fun LiveTrackingTrustedScreen(
                     Column {
                         Text(
                             text = "En Route Home",
-                            color = Color.Black,
+                            color = MaterialTheme.colorScheme.onSurface,
                             fontSize = 22.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "Updated ${uiState.lastUpdated}",
-                            color = Color.Gray,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 14.sp
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
                             text = uiState.eta,
-                            color = Color(0xFF386641),
+                            color = MaterialTheme.colorScheme.secondary,
                             fontSize = 28.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "Est. Arrival",
-                            color = Color.Gray,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 12.sp
                         )
                     }
@@ -320,18 +324,18 @@ fun LiveTrackingTrustedScreen(
                     // Battery Card
                     Card(
                         modifier = Modifier.weight(1f),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF3F2F0)),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Row(
                             modifier = Modifier.padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.BatteryFull, contentDescription = null, tint = Color.DarkGray)
+                            Icon(Icons.Default.BatteryFull, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
-                                Text("Battery", color = Color.Gray, fontSize = 12.sp)
-                                Text(uiState.batteryLevel, color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text("Battery", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                                Text(uiState.batteryLevel, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -339,18 +343,18 @@ fun LiveTrackingTrustedScreen(
                     // Signal Card
                     Card(
                         modifier = Modifier.weight(1f),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF3F2F0)),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Row(
                             modifier = Modifier.padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.SignalCellular4Bar, contentDescription = null, tint = Color.DarkGray)
+                            Icon(Icons.Default.SignalCellular4Bar, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
-                                Text("Signal", color = Color.Gray, fontSize = 12.sp)
-                                Text(uiState.signalStrength, color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text("Signal", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                                Text(uiState.signalStrength, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -369,12 +373,15 @@ fun LiveTrackingTrustedScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1A1A1A)),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     shape = RoundedCornerShape(28.dp)
                 ) {
-                    Icon(Icons.Default.Map, contentDescription = null, tint = Color.White)
+                    Icon(Icons.Default.Map, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Open in Google Maps", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Open in Google Maps", color = MaterialTheme.colorScheme.onPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -389,12 +396,15 @@ fun LiveTrackingTrustedScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF3F2F0)),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
                     shape = RoundedCornerShape(28.dp)
                 ) {
-                    Icon(Icons.Default.Call, contentDescription = null, tint = Color.Black)
+                    Icon(Icons.Default.Call, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Call ${uiState.contactName.substringBefore(" ")}", color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Call ${uiState.contactName.substringBefore(" ")}", color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
                 
                 Spacer(modifier = Modifier.height(16.dp))

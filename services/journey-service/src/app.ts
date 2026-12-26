@@ -50,6 +50,7 @@ export interface JourneyAppOptions {
   readonly now?: () => number;
   readonly defaultReminderLeadSeconds?: number;
   readonly checkinPollIntervalMs?: number;
+  readonly endedTokenCleanupIntervalMs?: number;
   readonly autoStartScheduler?: boolean;
   readonly publisher?: EventBusPublisher & Partial<DeadLetterPublisher>;
   readonly kafkaBrokers?: readonly string[];
@@ -161,6 +162,28 @@ export function createJourneyApp(options: JourneyAppOptions = {}) {
 
   let outboxRelay: OutboxRelayWorker | null = null;
   let checkinScheduler: CheckinSchedulerWorker | null = null;
+  let endedTokenCleanupTimer: NodeJS.Timeout | null = null;
+
+  const stopEndedTokenCleanup = () => {
+    if (endedTokenCleanupTimer) {
+      clearInterval(endedTokenCleanupTimer);
+      endedTokenCleanupTimer = null;
+    }
+  };
+
+  const startEndedTokenCleanup = () => {
+    if (endedTokenCleanupTimer) return;
+    const intervalMs =
+      options.endedTokenCleanupIntervalMs ??
+      parseInt(process.env.ENDED_SHARE_TOKEN_CLEANUP_INTERVAL_MS ?? String(60 * 60 * 1000), 10);
+    if (!Number.isFinite(intervalMs) || intervalMs <= 0) return;
+    endedTokenCleanupTimer = setInterval(() => {
+      void useCases.cleanupExpiredEndedShareTokens().catch(() => {
+        // Non-fatal: lookup query enforces the 24h cutoff even before cleanup runs.
+      });
+    }, intervalMs);
+    endedTokenCleanupTimer.unref?.();
+  };
 
   const flushOutboxFn = publisher
     ? async () => {
@@ -195,6 +218,7 @@ export function createJourneyApp(options: JourneyAppOptions = {}) {
       onShutdown: async () => {
         outboxRelay?.stop();
         checkinScheduler?.stop();
+        stopEndedTokenCleanup();
         if (ownedKafkaPublisher) {
           await ownedKafkaPublisher.disconnect();
         }
@@ -663,16 +687,19 @@ export function createJourneyApp(options: JourneyAppOptions = {}) {
 
   if (options.autoStartScheduler !== false && (options.db || publisher)) {
     checkinScheduler.start();
+    startEndedTokenCleanup();
   }
 
   const startWorkers = () => {
     outboxRelay?.start();
     checkinScheduler?.start();
+    startEndedTokenCleanup();
   };
 
   const stopWorkers = () => {
     outboxRelay?.stop();
     checkinScheduler?.stop();
+    stopEndedTokenCleanup();
   };
 
   return { ...server, useCases, outbox, outboxRelay, checkinScheduler, startWorkers, stopWorkers };

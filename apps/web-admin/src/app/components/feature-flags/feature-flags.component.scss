@@ -47,7 +47,7 @@
   max-width: 160px;
 
   .rollout-val {
-    font-size: 11.5px;
+    font-size: 0.75rem;
     font-weight: 700;
     color: var(--text-color-secondary);
   }
@@ -76,7 +76,7 @@
   color: var(--color-success-text);
   border: 1px solid var(--color-success-border);
   padding: 1px 5px;
-  font-size: 11px;
+  font-size: 0.75rem;
   font-weight: 600;
   border-radius: 4px;
   margin-right: 4px;
@@ -95,7 +95,7 @@
   border: 1px solid var(--surface-border);
   background-color: var(--surface-overlay);
   border-radius: var(--border-radius-pill);
-  width: 64px;
+  min-width: 74px;
   height: 28px;
   position: relative;
   cursor: pointer;
@@ -118,7 +118,7 @@
   }
 
   .toggle-txt {
-    font-size: 10px;
+    font-size: 0.75rem;
     font-weight: 700;
     color: var(--text-color-secondary);
   }

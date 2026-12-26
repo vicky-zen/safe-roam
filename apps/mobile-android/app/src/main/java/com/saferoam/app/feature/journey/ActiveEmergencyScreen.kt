@@ -111,11 +111,15 @@ fun ActiveEmergencyScreen(
                     }
                 },
                 modifier = Modifier.fillMaxWidth().height(56.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = CardBg),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, Border)
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
-                Text(text = "CANCEL EMERGENCY ALARM", color = Color.White, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "CANCEL EMERGENCY ALARM",
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }

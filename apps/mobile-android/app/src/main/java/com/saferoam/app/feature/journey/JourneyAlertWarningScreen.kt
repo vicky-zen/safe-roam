@@ -19,6 +19,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.saferoam.app.theme.SafeRed
 
 data class JourneyAlertUiState(
     val alertTitle: String = "We noticed something unusual",
@@ -46,11 +47,11 @@ fun JourneyAlertWarningScreen(
     ModalBottomSheet(
         onDismissRequest = onBottomSheetDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xFFFAF9F6),
+        containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         dragHandle = {
             BottomSheetDefaults.DragHandle(
-                color = Color.LightGray,
+                color = MaterialTheme.colorScheme.outline,
                 width = 40.dp,
                 height = 4.dp
             )
@@ -72,25 +73,25 @@ fun JourneyAlertWarningScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .border(2.dp, Color(0xFFE57373).copy(alpha = 0.5f), CircleShape)
+                        .border(2.dp, SafeRed.copy(alpha = 0.5f), CircleShape)
                 )
                 // Inner ring
                 Box(
                     modifier = Modifier
                         .size(72.dp)
-                        .border(2.dp, Color(0xFFE57373).copy(alpha = 0.8f), CircleShape)
+                        .border(2.dp, SafeRed.copy(alpha = 0.8f), CircleShape)
                 )
                 // Center icon background
                 Box(
                     modifier = Modifier
                         .size(56.dp)
-                        .background(Color(0xFFFBE9E9), CircleShape),
+                        .background(MaterialTheme.colorScheme.errorContainer, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Warning,
                         contentDescription = "Warning",
-                        tint = Color(0xFFD32F2F),
+                        tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -101,7 +102,7 @@ fun JourneyAlertWarningScreen(
             // Alert Texts
             Text(
                 text = uiState.alertTitle,
-                color = Color.Black,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
@@ -111,7 +112,7 @@ fun JourneyAlertWarningScreen(
             
             Text(
                 text = uiState.alertMessage,
-                color = Color.DarkGray,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 16.sp,
                 textAlign = TextAlign.Center
             )
@@ -127,13 +128,13 @@ fun JourneyAlertWarningScreen(
                     Icon(
                         imageVector = Icons.Default.Schedule,
                         contentDescription = null,
-                        tint = Color.Gray,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "SNOOZE ALERT",
-                        color = Color.Gray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.sp
@@ -165,10 +166,13 @@ fun JourneyAlertWarningScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1A1A1A)),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
                 shape = RoundedCornerShape(28.dp)
             ) {
-                Text("I'm safe — dismiss", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("I'm safe — dismiss", color = MaterialTheme.colorScheme.onPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -180,7 +184,7 @@ fun JourneyAlertWarningScreen(
             ) {
                 Text(
                     text = "Edit destination",
-                    color = Color.Gray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                     style = androidx.compose.ui.text.TextStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
@@ -202,14 +206,14 @@ fun SnoozeChip(
     Surface(
         modifier = modifier.height(48.dp),
         shape = RoundedCornerShape(24.dp),
-        color = if (isSelected) Color(0xFFE0E0E0) else Color(0xFFF3F2F0),
-        border = BorderStroke(1.dp, if (isSelected) Color.Gray else Color.Transparent),
+        color = if (isSelected) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.outline else Color.Transparent),
         onClick = onClick
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
                 text = label,
-                color = if (isSelected) Color.Black else Color.DarkGray,
+                color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 14.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
             )
@@ -226,7 +230,7 @@ fun JourneyAlertWarningScreenPreview() {
 
     MaterialTheme {
         // We use a Box to simulate the dimming background usually provided by the ModalBottomSheet in reality
-        Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f))) {
+        Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim)) {
             JourneyAlertWarningScreen(
                 uiState = sampleState,
                 onSnoozeOptionSelected = {},

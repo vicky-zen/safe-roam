@@ -691,8 +691,9 @@ test('Pagination SQL: Postgres repositories issue parameterized keyset queries w
 
 test('Indexes: audit section 11.2 and pagination migrations match real table names and avoid duplicating unique active journey index', () => {
   // Journey: migration 005 after 004, real table scheduled_checkins (not checkins)
-  assert.equal(JOURNEY_MIGRATIONS.at(-1)?.version, '005_add_audit_and_pagination_indexes');
-  const journeySql = JOURNEY_MIGRATIONS.at(-1).upSql;
+  const journey005 = JOURNEY_MIGRATIONS.find((m) => m.version === '005_add_audit_and_pagination_indexes');
+  assert.ok(journey005, 'Expected migration 005_add_audit_and_pagination_indexes');
+  const journeySql = journey005.upSql;
   assert.match(journeySql, /CREATE INDEX IF NOT EXISTS idx_scheduled_checkins_status_deadline\s+ON scheduled_checkins \(status, deadline\)/i);
   assert.match(journeySql, /CREATE INDEX IF NOT EXISTS idx_travel_sessions_user_status_started_id\s+ON travel_sessions \(user_id, status, started_at DESC, session_id DESC\)/i);
   assert.doesNotMatch(journeySql, /CREATE UNIQUE INDEX IF NOT EXISTS uq_travel_sessions_one_active_per_user/i);

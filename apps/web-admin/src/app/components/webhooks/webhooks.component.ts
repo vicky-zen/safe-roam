@@ -400,7 +400,7 @@ export class WebhooksComponent implements OnInit {
     this.confirmationService.confirm({
       message: `Delete webhook "${webhook.name}"? This cannot be undone.`,
       header: 'Confirm Deletion',
-      acceptButtonStyleClass: 'sr-btn sr-btn-danger',
+      acceptButtonStyleClass: 'sr-btn sr-btn-danger-solid',
       accept: () => {
         this.adminService.deleteWebhook(webhook.id).subscribe({
           next: (res) => {

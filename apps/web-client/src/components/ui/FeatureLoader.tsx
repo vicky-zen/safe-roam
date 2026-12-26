@@ -1,18 +1,15 @@
-import { LoaderCircle } from 'lucide-react';
+import { Skeleton } from './Skeleton';
 
 export function FeatureLoader({ label = 'Loading view…', fullScreen = false }: { label?: string; fullScreen?: boolean }) {
   return (
     <div
-      role="status"
-      aria-live="polite"
       className={
         fullScreen
-          ? 'flex min-h-dvh flex-col items-center justify-center gap-3 bg-sr-canvas p-6 text-sr-ink-muted'
-          : 'flex min-h-[280px] flex-col items-center justify-center gap-3 rounded-xl border border-sr-border-card bg-sr-surface p-8 text-sr-ink-muted'
+          ? 'mx-auto flex min-h-dvh w-full max-w-4xl flex-col justify-center bg-sr-canvas p-6'
+          : 'w-full py-2'
       }
     >
-      <LoaderCircle className="h-5 w-5 animate-spin text-sr-brand-text" aria-hidden="true" />
-      <p className="text-sm font-medium">{label}</p>
+      <Skeleton label={label} variant="view" rows={3} />
     </div>
   );
 }

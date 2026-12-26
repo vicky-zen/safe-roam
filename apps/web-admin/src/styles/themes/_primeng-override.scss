@@ -300,6 +300,11 @@
   border: 1px solid var(--surface-border) !important;
   overflow: hidden !important;
   max-width: calc(100vw - 24px) !important;
+  animation: srDialogIn var(--sr-motion-sheet-exit, 200ms) var(--sr-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 
   .p-dialog-header {
     background-color: var(--surface-card) !important;
@@ -442,6 +447,11 @@
     box-shadow: var(--shadow-md) !important;
     margin-bottom: var(--spacing-sm) !important;
     color: var(--text-color) !important;
+    animation: srToastIn var(--sr-motion-sheet-exit, 200ms) var(--sr-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
 
     .p-toast-message-content {
       padding: var(--spacing-md) !important;

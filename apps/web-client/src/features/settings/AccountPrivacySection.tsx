@@ -314,7 +314,7 @@ export function AccountPrivacySection({
                 <p className="flex items-center gap-1.5 text-sm font-bold text-sr-ink">
                   <Mail className="h-4 w-4 shrink-0" aria-hidden="true" /> Email
                 </p>
-                <p className="truncate text-xs text-sr-ink-muted">{user.email}</p>
+                <p className="text-xs leading-snug text-sr-ink-muted [overflow-wrap:anywhere]">{user.email}</p>
               </div>
               {user.emailVerified ? (
                 <StatusTag tone="emerald" label="Verified" />
@@ -335,7 +335,7 @@ export function AccountPrivacySection({
                 <p className="flex items-center gap-1.5 text-sm font-bold text-sr-ink">
                   <Phone className="h-4 w-4 shrink-0" aria-hidden="true" /> Phone
                 </p>
-                <p className="truncate text-xs text-sr-ink-muted">
+                <p className="text-xs leading-snug text-sr-ink-muted [overflow-wrap:anywhere]">
                   {user.phone || 'Not added'}
                 </p>
               </div>

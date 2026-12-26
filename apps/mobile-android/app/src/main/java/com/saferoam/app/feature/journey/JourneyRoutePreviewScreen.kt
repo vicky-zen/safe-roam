@@ -60,7 +60,7 @@ fun JourneyRoutePreviewScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(0.55f)
-                    .background(Color(0xFFE5E2DA)),
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center
             ) {
                 com.saferoam.app.core.ui.SafeRoamMap(
@@ -79,7 +79,7 @@ fun JourneyRoutePreviewScreen(
                 if (uiState.polylinePoints.isNotEmpty()) {
                     Polyline(
                         points = uiState.polylinePoints,
-                        color = Color(0xFF6B9B76),
+                        color = MaterialTheme.colorScheme.secondary,
                         width = 12f
                     )
                 }
@@ -89,13 +89,13 @@ fun JourneyRoutePreviewScreen(
                         Box(
                             modifier = Modifier
                                 .size(20.dp)
-                                .background(Color(0xFF386641), CircleShape)
+                                .background(MaterialTheme.colorScheme.secondary, CircleShape)
                                 .padding(4.dp)
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(Color.White, CircleShape)
+                                    .background(MaterialTheme.colorScheme.surface, CircleShape)
                             )
                         }
                     }
@@ -119,16 +119,16 @@ fun JourneyRoutePreviewScreen(
         ) {
             SmallFloatingActionButton(
                 onClick = onBackClick,
-                containerColor = Color.White,
-                contentColor = Color.Black,
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 shape = CircleShape
             ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
             }
             SmallFloatingActionButton(
                 onClick = onCloseClick,
-                containerColor = Color.White,
-                contentColor = Color.Black,
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 shape = CircleShape
             ) {
                 Icon(Icons.Default.Close, contentDescription = "Close")
@@ -142,7 +142,7 @@ fun JourneyRoutePreviewScreen(
                 .fillMaxHeight(0.5f)
                 .align(Alignment.BottomCenter),
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFFAF9F6)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 16.dp)
         ) {
             Column(
@@ -156,7 +156,7 @@ fun JourneyRoutePreviewScreen(
                         .width(40.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(Color.LightGray)
+                        .background(MaterialTheme.colorScheme.outline)
                         .align(Alignment.CenterHorizontally)
                 )
 
@@ -187,20 +187,20 @@ fun JourneyRoutePreviewScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFFE8F5E9), RoundedCornerShape(12.dp))
-                            .border(1.dp, Color(0xFFC8E6C9), RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(12.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
                             .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Default.Security,
                             contentDescription = "Safe Zones",
-                            tint = Color(0xFF386641)
+                            tint = MaterialTheme.colorScheme.secondary
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
                             text = "This route passes through ${uiState.safeZonesCount} safe zones.",
-                            color = Color(0xFF2E5A36),
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
                         )
                     }
@@ -214,12 +214,15 @@ fun JourneyRoutePreviewScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1A1A1A)),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     shape = RoundedCornerShape(28.dp)
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.DirectionsWalk, contentDescription = null, tint = Color.White)
+                    Icon(Icons.AutoMirrored.Filled.DirectionsWalk, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Start Safe Travel", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Start Safe Travel", color = MaterialTheme.colorScheme.onPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -230,8 +233,8 @@ fun JourneyRoutePreviewScreen(
                         .fillMaxWidth()
                         .height(56.dp),
                     shape = RoundedCornerShape(28.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.Black),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.LightGray)
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
                     Text("Edit Route", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -253,21 +256,21 @@ fun RouteStepper(origin: String, destination: String) {
             Box(
                 modifier = Modifier
                     .size(16.dp)
-                    .background(Color.White, CircleShape)
-                    .border(4.dp, Color(0xFF9E9E9E), CircleShape)
+                    .background(MaterialTheme.colorScheme.surface, CircleShape)
+                    .border(4.dp, MaterialTheme.colorScheme.onSurfaceVariant, CircleShape)
             )
             // Connecting Line
             Box(
                 modifier = Modifier
                     .width(2.dp)
                     .height(32.dp)
-                    .background(Color(0xFFE0E0E0))
+                    .background(MaterialTheme.colorScheme.outline)
             )
             // Destination Dot
             Box(
                 modifier = Modifier
                     .size(16.dp)
-                    .background(Color(0xFF386641), CircleShape)
+                    .background(MaterialTheme.colorScheme.secondary, CircleShape)
             )
         }
 
@@ -276,13 +279,13 @@ fun RouteStepper(origin: String, destination: String) {
         Column(verticalArrangement = Arrangement.SpaceBetween, modifier = Modifier.height(64.dp)) {
             Text(
                 text = origin,
-                color = Color.Black,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium
             )
             Text(
                 text = destination,
-                color = Color.Black,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium
             )
@@ -295,14 +298,14 @@ fun MetricItem(label: String, value: String) {
     Column(horizontalAlignment = Alignment.Start) {
         Text(
             text = label,
-            color = Color.Gray,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp,
             fontWeight = FontWeight.Normal
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = value,
-            color = Color.Black,
+            color = MaterialTheme.colorScheme.onSurface,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold
         )

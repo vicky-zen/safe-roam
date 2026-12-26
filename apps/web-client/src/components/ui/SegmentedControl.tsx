@@ -53,7 +53,7 @@ export function SegmentedControl<T extends string | number>({
       {/* Sliding indicator pill — transform only */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute top-1 bottom-1 left-1 rounded-[8px] border border-sr-border-control bg-sr-surface shadow-xs transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        className="pointer-events-none absolute top-1 bottom-1 left-1 rounded-[8px] border border-sr-border-control bg-sr-surface shadow-xs transition-transform duration-[var(--motion-quick,160ms)] ease-[var(--ease-spring,cubic-bezier(0.22,1,0.36,1))]"
         style={{
           width: `calc((100% - 0.5rem) / ${count})`,
           transform: `translateX(${activeIndex * 100}%)`,
@@ -73,11 +73,11 @@ export function SegmentedControl<T extends string | number>({
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(opt.value)}
             onKeyDown={(e) => handleKeyDown(e, idx)}
-            className={`relative z-10 flex min-h-[44px] items-center justify-center rounded-[8px] px-2.5 py-2 text-center text-xs font-bold leading-tight transition-colors sm:text-sm ${
+            className={`sr-press relative z-10 flex min-h-[44px] items-center justify-center rounded-[8px] px-2.5 py-2 text-center text-xs font-bold leading-tight transition-[color,transform] sm:text-sm ${
               selected ? 'text-sr-ink' : 'text-sr-ink-secondary hover:text-sr-ink'
             }`}
           >
-            <span className="truncate">{opt.label}</span>
+            <span className="min-w-0 break-words leading-snug">{opt.label}</span>
           </button>
         );
       })}

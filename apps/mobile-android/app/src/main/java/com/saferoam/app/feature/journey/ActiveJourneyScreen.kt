@@ -206,7 +206,7 @@ fun ActiveJourneyContent(
                     textAlign = TextAlign.Center
                 )
             } else if (LocalInspectionMode.current) {
-                Box(modifier = Modifier.fillMaxSize().background(Color(0xFFE5E2DA)), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
                     com.saferoam.app.core.ui.SafeRoamMap()
                 }
             } else {
@@ -235,14 +235,14 @@ fun ActiveJourneyContent(
                         val routePoints = com.saferoam.app.core.utils.PolylineDecoder.decode(rawPolyline)
                         Polyline(
                             points = routePoints,
-                            color = Color.Blue,
+                            color = MaterialTheme.colorScheme.tertiary,
                             width = 12f
                         )
                     } else {
                         // Fallback straight line
                         Polyline(
                             points = listOf(LatLng(originLat, originLng), LatLng(destLat, destLng)),
-                            color = Color.Blue,
+                            color = MaterialTheme.colorScheme.tertiary,
                             width = 12f
                         )
                     }
@@ -299,7 +299,7 @@ fun ActiveJourneyContent(
                 text = if (sosActive) "ACTIVATING" else "TRIGGER\nSOS",
                 style = MaterialTheme.typography.labelLarge.copy(
                     fontWeight = FontWeight.ExtraBold,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onBackground,
                     fontSize = 12.sp,
                     lineHeight = 14.sp
                 ),

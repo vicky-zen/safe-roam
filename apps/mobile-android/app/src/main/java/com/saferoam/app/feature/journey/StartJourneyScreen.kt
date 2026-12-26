@@ -378,7 +378,7 @@ fun StartJourneyScreen(
                                         modifier = Modifier
                                             .size(22.dp)
                                             .background(SafeBlue.copy(alpha = 0.2f), CircleShape)
-                                            .border(1.5.dp, Color.White, CircleShape)
+                                            .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
                                             .padding(4.dp)
                                     ) {
                                         Box(
@@ -552,8 +552,8 @@ fun StartJourneyScreen(
                             checked = isSharingJourney,
                             onCheckedChange = { isSharingJourney = it },
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = SafeGreen,
+                                checkedThumbColor = MaterialTheme.colorScheme.onSecondary,
+                                checkedTrackColor = MaterialTheme.colorScheme.secondary,
                                 uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
                             )

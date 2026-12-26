@@ -155,7 +155,7 @@ export class UserIntelligenceComponent implements OnInit {
       {
         label: p.isSuspended ? 'Reactivate Profile' : 'Suspend Profile',
         icon: p.isSuspended ? 'check' : 'ban',
-        class: p.isSuspended ? 'sr-btn-success sr-btn-sm' : 'sr-btn-danger sr-btn-sm',
+        class: p.isSuspended ? 'sr-btn-success sr-btn-sm' : 'sr-btn-outline sr-btn-sm',
         action: () => this.toggleSuspension(),
         ariaLabel: p.isSuspended ? 'Reactivate citizen profile' : 'Suspend citizen profile'
       }

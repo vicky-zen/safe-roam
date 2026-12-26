@@ -569,7 +569,7 @@ export function Tools({
                         ) : (
                           <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
                         )}
-                        <span className="truncate">{item.filename}</span>
+                        <span className="min-w-0 break-words leading-snug">{item.filename}</span>
                       </p>
                       <p className="text-xs font-medium">
                         {formatBytes(item.sizeBytes)} ·{' '}
@@ -629,6 +629,7 @@ export function Tools({
               kind="loading"
               title="Loading evidence vault"
               detail="Checking records saved on your account."
+              skeletonVariant="cards"
             />
           ) : evidenceEntries.error && evidenceEntries.data.length === 0 ? (
             <ResourceState
@@ -663,7 +664,7 @@ export function Tools({
                     >
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="truncate text-sm font-bold text-sr-ink">
+                          <span className="min-w-0 break-words text-sm font-bold leading-snug text-sr-ink">
                             {entry.title ?? entry.type}
                           </span>
                           <StatusTag
@@ -675,7 +676,7 @@ export function Tools({
                             }
                           />
                         </div>
-                        <p className="line-clamp-2 text-xs leading-relaxed text-sr-ink-secondary">
+                        <p className="break-words text-xs leading-relaxed text-sr-ink-secondary">
                           {entry.content ??
                             (entry.originalFilename
                               ? `${entry.originalFilename}${
@@ -686,7 +687,7 @@ export function Tools({
                               : 'Media attachment')}
                         </p>
                         {entry.sha256Checksum && (
-                          <p className="truncate font-mono text-xs text-sr-ink-muted">
+                          <p className="font-mono text-xs leading-snug text-sr-ink-muted [overflow-wrap:anywhere]">
                             SHA-256: {entry.sha256Checksum.slice(0, 16)}…
                           </p>
                         )}

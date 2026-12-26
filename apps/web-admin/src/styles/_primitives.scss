@@ -266,6 +266,30 @@
     }
   }
 
+  /* Solid danger — reserved strictly for final destructive confirmations inside dialogs */
+  &.sr-btn-danger-solid {
+    background-color: #D92D4B;
+    color: #FFFFFF;
+    border-color: #D92D4B;
+    box-shadow: var(--shadow-sm);
+    &:hover {
+      background-color: #B81D38;
+      border-color: #B81D38;
+    }
+  }
+
+  /* Amber outline — reserved for review / investigate / pending governance actions */
+  &.sr-btn-warning-outline {
+    background-color: transparent;
+    color: var(--color-warning-text);
+    border-color: var(--color-warning-border);
+    box-shadow: none;
+    &:hover {
+      background-color: var(--color-warning-bg);
+      border-color: var(--color-warning-text);
+    }
+  }
+
   &.sr-btn-warning {
     background-color: var(--color-warning);
     color: #ffffff;

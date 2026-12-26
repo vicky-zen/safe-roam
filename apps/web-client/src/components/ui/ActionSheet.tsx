@@ -1,6 +1,11 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { useOverlayHistory } from '../../lib/historyStack';
 
 const FOCUSABLE_SELECTOR = 'button:not([disabled])';
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+}
 
 export function ActionSheet({
   open,
@@ -26,6 +31,45 @@ export function ActionSheet({
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  const [rendered, setRendered] = useState(open);
+  const [exiting, setExiting] = useState(false);
+  const exitTimerRef = useRef<number | null>(null);
+
+  useOverlayHistory(open, 'action-sheet', () => {
+    if (!busyRef.current) onCancel();
+  });
+
+  useEffect(() => {
+    if (open) {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+      setExiting(false);
+      setRendered(true);
+      return;
+    }
+    if (!rendered) return;
+    if (prefersReducedMotion()) {
+      setExiting(false);
+      setRendered(false);
+      return;
+    }
+    setExiting(true);
+    exitTimerRef.current = window.setTimeout(() => {
+      exitTimerRef.current = null;
+      setExiting(false);
+      setRendered(false);
+    }, 200);
+    return () => {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+    };
+  }, [open, rendered]);
 
   useEffect(() => {
     if (!open) return;
@@ -69,7 +113,7 @@ export function ActionSheet({
     };
   }, [open, busy, onCancel]);
 
-  if (!open) return null;
+  if (!rendered) return null;
 
   return (
     <div
@@ -81,15 +125,19 @@ export function ActionSheet({
         onClick={() => {
           if (!busy) onCancel();
         }}
-        className="absolute inset-0 bg-black/55"
+        className={`absolute inset-0 bg-black/55 ${exiting ? 'sr-backdrop-exit' : 'sr-backdrop-enter'}`}
       />
       <div
         ref={dialogRef}
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={messageId}
-        className="animate-fade-up relative z-10 w-full max-w-sm space-y-2.5 sm:space-y-0"
+        role={exiting ? undefined : 'alertdialog'}
+        aria-modal={exiting ? undefined : 'true'}
+        aria-hidden={exiting ? true : undefined}
+        data-state={exiting ? 'exiting' : 'open'}
+        aria-labelledby={exiting ? undefined : titleId}
+        aria-describedby={exiting ? undefined : messageId}
+        className={`relative z-10 w-full max-w-sm space-y-2.5 sm:space-y-0 ${
+          exiting ? 'sr-dialog-exit pointer-events-none' : 'sr-dialog-enter'
+        }`}
       >
         <div className="overflow-hidden rounded-2xl border border-sr-border-card bg-sr-surface-elevated shadow-2xl">
           <div className="px-5 pt-5 pb-4 text-center sm:text-left">

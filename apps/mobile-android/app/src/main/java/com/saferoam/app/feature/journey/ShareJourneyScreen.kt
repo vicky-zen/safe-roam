@@ -68,7 +68,10 @@ fun ShareJourneyScreen(
 
         Text(
             text = "Share Live Location Link",
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, color = Color.White),
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            ),
             textAlign = TextAlign.Center
         )
 
@@ -108,7 +111,11 @@ fun ShareJourneyScreen(
                         Toast.makeText(context, "Link copied to clipboard", Toast.LENGTH_SHORT).show()
                     }
                 ) {
-                    Icon(imageVector = Icons.Default.ContentCopy, contentDescription = "Copy link", tint = Color.White)
+                    Icon(
+                        imageVector = Icons.Default.ContentCopy,
+                        contentDescription = "Copy link",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
                 }
             }
         }
@@ -205,7 +212,7 @@ private fun RowScope.QuickShareItem(
         }
         Text(
             text = label,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onBackground,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium
         )

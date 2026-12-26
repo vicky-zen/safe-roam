@@ -117,13 +117,13 @@
   color: var(--color-primary, #818CF8);
   padding: 2px 8px;
   border-radius: 4px;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 500;
 }
 
 .event-more {
   color: var(--text-secondary, #A1A1AA);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   padding: 2px 4px;
 }
 
@@ -152,7 +152,7 @@
   }
 
   .perf-label {
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     color: var(--text-secondary, #A1A1AA);
   }
 }
@@ -418,11 +418,9 @@
 
   .detail-stat-error {
     font-size: 0.75rem;
-    color: var(--color-danger, #EF4444);
-    max-width: 120px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    color: var(--color-danger-text, #9F1239);
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 }
 

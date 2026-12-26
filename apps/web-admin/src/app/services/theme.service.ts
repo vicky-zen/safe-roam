@@ -37,18 +37,24 @@ export class ThemeService {
     if (darkActive) {
       root.classList.add('dark-theme');
       root.setAttribute('data-theme', 'dark');
-      document.body.classList.add('dark-theme');
-      document.body.setAttribute('data-theme', 'dark');
+      root.style.colorScheme = 'dark';
+      if (document.body) {
+        document.body.classList.add('dark-theme');
+        document.body.setAttribute('data-theme', 'dark');
+      }
       sessionStorage.setItem('sr_theme', 'dark');
     } else {
       root.classList.remove('dark-theme');
       root.removeAttribute('data-theme');
-      document.body.classList.remove('dark-theme');
-      document.body.removeAttribute('data-theme');
+      root.style.colorScheme = 'light';
+      if (document.body) {
+        document.body.classList.remove('dark-theme');
+        document.body.removeAttribute('data-theme');
+      }
       sessionStorage.setItem('sr_theme', 'light');
     }
 
-    const themeColor = darkActive ? '#0F1117' : '#FAF9F7';
+    const themeColor = darkActive ? '#0A0A0B' : '#FAF9F7';
     document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
       meta.setAttribute('content', themeColor);
     });

@@ -45,16 +45,16 @@ export function Switch({
         aria-describedby={descId}
         disabled={disabled}
         onClick={() => onChange(!checked)}
-        className="group relative flex min-h-[44px] min-w-[56px] shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+        className="sr-press group relative flex min-h-[44px] min-w-[56px] shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <span
           aria-hidden="true"
-          className={`flex h-7 w-12 items-center rounded-full p-0.5 transition-colors duration-200 ${
+          className={`flex h-7 w-12 items-center rounded-full p-0.5 transition-colors duration-[var(--motion-quick,160ms)] ${
             checked ? 'bg-sr-brand' : 'bg-sr-border-subtle dark:bg-sr-border-card'
           }`}
         >
           <span
-            className={`h-6 w-6 rounded-full bg-sr-surface shadow-sm transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            className={`h-6 w-6 rounded-full bg-sr-surface shadow-sm transition-transform duration-[var(--motion-quick,160ms)] ease-[var(--ease-spring,cubic-bezier(0.22,1,0.36,1))] ${
               checked ? 'translate-x-5' : 'translate-x-0'
             }`}
           />

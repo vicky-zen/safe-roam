@@ -7,31 +7,50 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="SafeRoam Enterprise Operations Command Center - Safety tracking, active distress alerts triage, and zone moderation dashboard.">
   <meta name="theme-color" content="#FAF9F7" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0F1117" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#0A0A0B" media="(prefers-color-scheme: dark)">
   <link rel="icon" type="image/svg+xml" href="saferoam-logo.svg">
-</head>
-<body>
-  <!-- Synchronous theme setup to prevent FOUC / visual theme flickering -->
+  <!-- Synchronous theme setup in <head> to prevent dark-mode white flash (FOUC). -->
   <script>
     (function() {
       try {
         var savedTheme = sessionStorage.getItem('sr_theme');
         var systemPrefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
         var dark = savedTheme === 'dark' || (!savedTheme && systemPrefersDark);
+        var root = document.documentElement;
         if (dark) {
-          document.documentElement.classList.add('dark-theme');
-          document.documentElement.setAttribute('data-theme', 'dark');
-          document.body.classList.add('dark-theme');
-          document.body.setAttribute('data-theme', 'dark');
+          root.classList.add('dark-theme');
+          root.setAttribute('data-theme', 'dark');
+          root.style.colorScheme = 'dark';
+        } else {
+          root.classList.remove('dark-theme');
+          root.setAttribute('data-theme', 'light');
+          root.style.colorScheme = 'light';
         }
-        var color = dark ? '#0F1117' : '#FAF9F7';
+        var color = dark ? '#0A0A0B' : '#FAF9F7';
         var metas = document.querySelectorAll('meta[name="theme-color"]');
         for (var i = 0; i < metas.length; i++) {
           metas[i].setAttribute('content', color);
         }
+        var mirrorToBody = function() {
+          if (!document.body) return;
+          if (dark) {
+            document.body.classList.add('dark-theme');
+            document.body.setAttribute('data-theme', 'dark');
+          } else {
+            document.body.classList.remove('dark-theme');
+            document.body.removeAttribute('data-theme');
+          }
+        };
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', mirrorToBody, { once: true });
+        } else {
+          mirrorToBody();
+        }
       } catch (e) {}
     })();
   </script>
+</head>
+<body>
   <app-root></app-root>
 </body>
 </html>

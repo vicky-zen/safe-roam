@@ -53,7 +53,7 @@ fun JourneyCompletedTrustedScreen(
             text = "$userName Has Arrived Safely!",
             style = MaterialTheme.typography.headlineMedium.copy(
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onBackground,
                 fontSize = 22.sp
             ),
             textAlign = TextAlign.Center
@@ -86,7 +86,13 @@ fun JourneyCompletedTrustedScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(text = "Session Type", style = MaterialTheme.typography.bodyMedium.copy(color = TextMuted))
-                    Text(text = "Passive Monitoring", style = MaterialTheme.typography.bodyMedium.copy(color = Color.White, fontWeight = FontWeight.Bold))
+                    Text(
+                        text = "Passive Monitoring",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),

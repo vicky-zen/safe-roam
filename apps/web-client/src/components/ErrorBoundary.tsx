@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { Phone, RefreshCw, ShieldAlert } from 'lucide-react';
+import { BTN_EMERGENCY } from '../lib/ui';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -64,7 +65,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, State> {
         <div className="mt-6 flex flex-col gap-2.5">
           <a
             href="tel:112"
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] border-2 border-sr-emergency-ring ring-2 ring-inset ring-white dark:ring-0 bg-sr-emergency px-4 py-2.5 text-sm font-bold text-sr-emergency-ink transition-colors hover:bg-sr-emergency-hover"
+            className={`${BTN_EMERGENCY} w-full`}
           >
             <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Call Emergency 112</span>

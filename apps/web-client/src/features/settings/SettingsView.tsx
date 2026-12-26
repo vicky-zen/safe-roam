@@ -172,8 +172,8 @@ export function Settings({
             {user.name?.[0]?.toUpperCase() ?? 'S'}
           </span>
           <div className="min-w-0">
-            <h2 className="truncate text-base font-bold text-sr-ink">{user.name}</h2>
-            <p className="truncate text-sm text-sr-ink-muted">{user.email}</p>
+            <h2 className="break-words text-base font-bold leading-snug text-sr-ink">{user.name}</h2>
+            <p className="text-sm leading-snug text-sr-ink-muted [overflow-wrap:anywhere]">{user.email}</p>
           </div>
         </div>
 
@@ -220,10 +220,10 @@ export function Settings({
               {config.market.emergencyNumber} (manual)
             </dd>
           </div>
-          <div className="flex items-center justify-between gap-2 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 py-3">
             <dt className="text-sr-ink-muted">Session cipher</dt>
             <dd
-              className={`text-right font-mono text-xs font-semibold ${
+              className={`min-w-0 text-right font-mono text-xs font-semibold [overflow-wrap:anywhere] ${
                 isPqcActive ? 'text-sr-success-soft-ink' : 'text-sr-ink-secondary'
               }`}
             >

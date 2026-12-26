@@ -105,14 +105,14 @@
                 <button
                   *ngIf="canRejectItem(item)"
                   (click)="openDecisionDialog(item, 'rejected')"
-                  class="sr-btn danger-btn small"
+                  class="sr-btn sr-btn-warning-outline small"
                 >
                   <sr-icon name="x" [size]="14" /> Reject
                 </button>
                 <button
                   *ngIf="canRevokeItem(item)"
                   (click)="openDecisionDialog(item, 'revoked')"
-                  class="sr-btn danger-btn small"
+                  class="sr-btn sr-btn-warning-outline small"
                 >
                   Revoke
                 </button>
@@ -307,7 +307,7 @@
           (click)="submitDecision()"
           class="sr-btn"
           [class.success-btn]="decisionAction() === 'approved'"
-          [class.danger-btn]="decisionAction() !== 'approved'"
+          [class.sr-btn-danger-solid]="decisionAction() !== 'approved'"
           [disabled]="isSubmitting()"
         >
           {{ isSubmitting() ? 'Processing…' : 'Confirm' }}

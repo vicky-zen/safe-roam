@@ -81,7 +81,7 @@
                   </span>
                 </td>
                 <td>
-                  <button *ngIf="item.status !== 'under_investigation'" (click)="investigate(item)" class="sr-btn danger-btn small">
+                  <button *ngIf="item.status !== 'under_investigation'" (click)="investigate(item)" class="sr-btn sr-btn-warning-outline small">
                     <sr-icon name="search" [size]="16" /> Investigate
                   </button>
                   <button *ngIf="item.status === 'under_investigation'" (click)="reopen(item)" class="sr-btn secondary small">

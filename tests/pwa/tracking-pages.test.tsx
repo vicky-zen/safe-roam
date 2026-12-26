@@ -130,6 +130,64 @@ describe('PublicTracking (/track/:token)', () => {
     expect(callLink).not.toBeNull();
     expect(callLink?.textContent).toContain('Call 112');
   });
+
+  it('shows a calm "This journey has ended" card with no red, no old location, and stops polling when completed without alert', async () => {
+    apiMock.mockResolvedValueOnce({
+      status: 'completed',
+      endedAt: '2026-12-26T10:05:00.000Z',
+      hasAlert: false,
+    });
+
+    await act(async () => {
+      root.render(<PublicTracking token="tok-ended" config={MOCK_CONFIG} />);
+    });
+    await flushAsync();
+
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('This journey has ended');
+    expect(container.textContent).toContain('Live sharing has stopped.');
+    expect(container.textContent?.toLowerCase()).not.toContain('arrived safely');
+    expect(container.textContent).not.toContain('12.97160');
+    expect(container.querySelector('a[href*="google.com/maps"]')).toBeNull();
+    // Calm card — no emergency red button/link when hasAlert is false
+    expect(container.querySelector('a[href="tel:112"]')).toBeNull();
+
+    // Must stop 15-second polling once completed
+    await act(async () => {
+      vi.advanceTimersByTime(60_000);
+    });
+    await flushAsync();
+    expect(apiMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows worried wording and prominent Call 112 when completed with an alert, never says arrived safely, and stops polling', async () => {
+    apiMock.mockResolvedValueOnce({
+      status: 'completed',
+      endedAt: '2026-12-26T10:05:00.000Z',
+      hasAlert: true,
+    });
+
+    await act(async () => {
+      root.render(<PublicTracking token="tok-ended-alert" config={MOCK_CONFIG} />);
+    });
+    await flushAsync();
+
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain(
+      "This journey has ended. If you're worried, call the person or 112."
+    );
+    expect(container.textContent?.toLowerCase()).not.toContain('arrived safely');
+    const callLink = container.querySelector('a[href="tel:112"]');
+    expect(callLink).not.toBeNull();
+    expect(callLink?.textContent).toContain('Call 112');
+
+    // Stops polling once completed
+    await act(async () => {
+      vi.advanceTimersByTime(45_000);
+    });
+    await flushAsync();
+    expect(apiMock).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('ContactResponse (/respond/:token)', () => {

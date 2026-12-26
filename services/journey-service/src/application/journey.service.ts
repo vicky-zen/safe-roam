@@ -27,6 +27,7 @@ import { PostgresJourneyRepository } from '../infrastructure/repositories.js';
 import type { ContactOwnershipVerifier } from './checkin-scheduler.js';
 
 const MAX_CHECKIN_HORIZON_MS = 90 * 24 * 60 * 60 * 1000; // 90 days
+export const ENDED_SHARE_TOKEN_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 export const MAX_BATCH_PINGS = 100;
 
 function validateCoordinates(lat: unknown, lng: unknown, contextLabel = 'Ping'): { lat: number; lng: number } {
@@ -82,18 +83,42 @@ export class JourneyApplicationService {
   }
 
   public async getPublicTrackingView(rawShareToken: string) {
-    const session = await this.repo.findActiveSessionByShareTokenHash(hashShareToken(rawShareToken));
-    if (!session) throw new NotFoundError('Tracking link expired or invalid.');
-    const coords = session.encryptedLastLocation ? this.cipher.decrypt(session.encryptedLastLocation) : null;
-    return {
-      sessionId: session.sessionId,
-      status: session.status,
-      lastLat: coords ? String(coords.lat) : null,
-      lastLng: coords ? String(coords.lng) : null,
-      lastPingAt: session.lastPingAt,
-      destAddress: session.destAddress,
-      hasAlert: session.hasAlert,
-    };
+    const tokenHash = hashShareToken(rawShareToken);
+    const session = await this.repo.findActiveSessionByShareTokenHash(tokenHash);
+    if (session) {
+      const coords = session.encryptedLastLocation ? this.cipher.decrypt(session.encryptedLastLocation) : null;
+      return {
+        sessionId: session.sessionId,
+        status: session.status,
+        lastLat: coords ? String(coords.lat) : null,
+        lastLng: coords ? String(coords.lng) : null,
+        lastPingAt: session.lastPingAt,
+        destAddress: session.destAddress,
+        hasAlert: session.hasAlert,
+      };
+    }
+
+    if (this.repo.findEndedSessionByShareTokenHash) {
+      const nowMs = this.hooks.now ? this.hooks.now() : Date.now();
+      const sinceIso = new Date(nowMs - ENDED_SHARE_TOKEN_TTL_MS).toISOString();
+      const ended = await this.repo.findEndedSessionByShareTokenHash(tokenHash, sinceIso);
+      if (ended && ended.endedAt) {
+        return {
+          status: 'completed' as const,
+          endedAt: ended.endedAt,
+          hasAlert: Boolean(ended.hasAlert),
+        };
+      }
+    }
+
+    throw new NotFoundError('Tracking link expired or invalid.');
+  }
+
+  public async cleanupExpiredEndedShareTokens(nowMs?: number): Promise<number> {
+    if (!this.repo.clearExpiredEndedShareTokens) return 0;
+    const effectiveNow = nowMs ?? (this.hooks.now ? this.hooks.now() : Date.now());
+    const cutoffIso = new Date(effectiveNow - ENDED_SHARE_TOKEN_TTL_MS).toISOString();
+    return this.repo.clearExpiredEndedShareTokens(cutoffIso);
   }
 
   public async listInternalActiveSessions() {
@@ -295,7 +320,10 @@ export class JourneyApplicationService {
     if (session.status === 'completed') {
       return { sessionId: session.sessionId, userId: session.userId, status: 'completed', alreadyEnded: true };
     }
+    const endedAt = new Date(this.hooks.now ? this.hooks.now() : Date.now()).toISOString();
     session.status = 'completed';
+    session.endedShareTokenHash = session.shareTokenHash || null;
+    session.endedAt = endedAt;
     session.shareTokenHash = '';
     await this.repo.updateSession(session);
     await this.outbox.enqueue(
@@ -310,7 +338,7 @@ export class JourneyApplicationService {
         action: 'ended',
         expectedEndAt: session.expectedEndAt,
         destAddress: session.destAddress,
-        occurredAt: new Date(this.hooks.now ? this.hooks.now() : Date.now()).toISOString(),
+        occurredAt: endedAt,
         endedByAdminId: actorId,
       },
       `journey:admin-end:${session.sessionId}`,
@@ -701,7 +729,10 @@ export class JourneyApplicationService {
     if (!session || session.userId !== userId) {
       throw new NotFoundError('Session not found.');
     }
+    const endedAt = new Date(this.hooks.now ? this.hooks.now() : Date.now()).toISOString();
     session.status = 'completed';
+    session.endedShareTokenHash = session.shareTokenHash || null;
+    session.endedAt = endedAt;
     session.shareTokenHash = '';
     await this.repo.updateSession(session);
     await this.outbox.enqueue(
@@ -716,7 +747,7 @@ export class JourneyApplicationService {
         action: 'ended',
         expectedEndAt: session.expectedEndAt,
         destAddress: session.destAddress,
-        occurredAt: new Date().toISOString(),
+        occurredAt: endedAt,
       },
       `journey:end:${session.sessionId}`,
       traceparent

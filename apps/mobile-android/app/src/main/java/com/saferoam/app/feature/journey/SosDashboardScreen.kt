@@ -213,22 +213,22 @@ fun SosDashboardScreen(
     val emergencyBg = if (isSosActive) {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0xFF2E0D15),
-                Color(0xFF170B0E),
+                SafeRed.copy(alpha = 0.24f),
+                SafeRed.copy(alpha = 0.10f),
                 Background
             )
         )
     } else {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0xFF1B1014),
+                SafeRed.copy(alpha = 0.12f),
                 Background
             )
         )
     }
 
     val emergencyCardBg = CardBg
-    val emergencyBorder = Color(0xFF33242A)
+    val emergencyBorder = SafeRed.copy(alpha = 0.28f)
 
     if (initializationError != null) {
         Box(
@@ -367,7 +367,7 @@ fun SosDashboardScreen(
                                     text = countdown.toString(),
                                     style = MaterialTheme.typography.displayLarge.copy(
                                         fontWeight = FontWeight.Bold,
-                                        color = Color.White,
+                                        color = TextPrimary,
                                         fontSize = 56.sp
                                     ),
                                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
@@ -452,7 +452,7 @@ fun SosDashboardScreen(
                                 Icon(
                                     imageVector = Icons.Default.NotificationsActive,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = MaterialTheme.colorScheme.onError,
                                     modifier = Modifier.size(46.dp)
                                 )
                             }
@@ -464,7 +464,7 @@ fun SosDashboardScreen(
                             text = "Emergency SOS active",
                             style = MaterialTheme.typography.headlineMedium.copy(
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = TextPrimary
                             ),
                             textAlign = TextAlign.Center
                         )

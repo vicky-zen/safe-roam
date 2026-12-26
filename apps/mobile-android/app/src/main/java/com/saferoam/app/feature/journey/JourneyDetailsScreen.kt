@@ -76,10 +76,10 @@ fun JourneyDetailsScreen(
                     IconButton(onClick = onShareClick) { Icon(Icons.Outlined.Share, contentDescription = "Share") }
                     IconButton(onClick = onMoreOptionsClick) { Icon(Icons.Default.MoreVert, contentDescription = "More") }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFFAF9F6))
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
         },
-        containerColor = Color(0xFFFAF9F6)
+        containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
         Column(
             modifier = Modifier
@@ -101,14 +101,20 @@ fun JourneyDetailsScreen(
 
                 if (LocalInspectionMode.current) {
                     Box(
-                        modifier = Modifier.fillMaxSize().background(Color(0xFFE5E2DA)),
+                        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHighest),
                         contentAlignment = Alignment.Center
                     ) {
                         com.saferoam.app.core.ui.SafeRoamMap()
                     }
                 } else if (uiState.routePoints.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxSize().background(Color(0xFFE5E2DA)), contentAlignment = Alignment.Center) {
-                        Text("No route coordinates were recorded for this journey.", color = Color.DarkGray)
+                    Box(
+                        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "No route coordinates were recorded for this journey.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 } else {
                     GoogleMap(
@@ -119,7 +125,7 @@ fun JourneyDetailsScreen(
                         if (uiState.routePoints.isNotEmpty()) {
                             Polyline(
                                 points = uiState.routePoints,
-                                color = Color(0xFF6B9B76),
+                                color = MaterialTheme.colorScheme.secondary,
                                 width = 10f
                             )
                         }
@@ -134,25 +140,25 @@ fun JourneyDetailsScreen(
                         .align(Alignment.BottomCenter)
                         .padding(16.dp),
                     shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.9f))
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = "Play", tint = Color.Black)
+                        Icon(Icons.Default.PlayArrow, contentDescription = "Play", tint = MaterialTheme.colorScheme.onSurface)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(uiState.startTime, fontSize = 12.sp, color = Color.Gray)
+                        Text(uiState.startTime, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Slider(
                             value = sliderValue,
                             onValueChange = { sliderValue = it },
                             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                             colors = SliderDefaults.colors(
-                                thumbColor = Color(0xFF386641),
-                                activeTrackColor = Color(0xFF386641)
+                                thumbColor = MaterialTheme.colorScheme.secondary,
+                                activeTrackColor = MaterialTheme.colorScheme.secondary
                             )
                         )
-                        Text(uiState.endTime, fontSize = 12.sp, color = Color.Gray)
+                        Text(uiState.endTime, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -162,31 +168,31 @@ fun JourneyDetailsScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFF3F2F0)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Text("Trip Summary", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.Black)
+                        Text("Trip Summary", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
                         Spacer(modifier = Modifier.height(16.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column {
-                                Text("FROM", color = Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                                Text(uiState.startLocation, color = Color.Black, fontSize = 14.sp)
+                                Text("FROM", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                Text(uiState.startLocation, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
                             }
                             Column {
-                                Text("TO", color = Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                                Text(uiState.endLocation, color = Color.Black, fontSize = 14.sp)
+                                Text("TO", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                Text(uiState.endLocation, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
                             }
                         }
                         Spacer(modifier = Modifier.height(16.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column {
-                                Text("DISTANCE", color = Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                                Text(uiState.distance, color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                Text("DISTANCE", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                Text(uiState.distance, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                             }
                             Column {
-                                Text("DURATION", color = Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                                Text(uiState.duration, color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                Text("DURATION", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                Text(uiState.duration, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                             }
                             Spacer(modifier = Modifier.width(32.dp))
                         }
@@ -196,7 +202,7 @@ fun JourneyDetailsScreen(
                 Spacer(modifier = Modifier.height(32.dp))
 
                 // Event Log Timeline
-                Text("Event Log", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color.Black)
+                Text("Event Log", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.onBackground)
                 Spacer(modifier = Modifier.height(16.dp))
 
                 uiState.events.forEachIndexed { index, event ->
@@ -204,19 +210,19 @@ fun JourneyDetailsScreen(
                         // Timeline Line & Dot
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(24.dp)) {
                             val dotColor = when(event.type) {
-                                EventType.NORMAL -> Color(0xFFC8E6C9)
-                                EventType.ANOMALY -> Color(0xFFE57373)
-                                EventType.END -> Color(0xFF386641)
+                                EventType.NORMAL -> MaterialTheme.colorScheme.secondaryContainer
+                                EventType.ANOMALY -> MaterialTheme.colorScheme.errorContainer
+                                EventType.END -> MaterialTheme.colorScheme.secondary
                             }
                             val borderColor = when(event.type) {
-                                EventType.NORMAL -> Color(0xFF386641)
-                                EventType.ANOMALY -> Color(0xFFD32F2F)
-                                EventType.END -> Color(0xFF386641)
+                                EventType.NORMAL -> MaterialTheme.colorScheme.secondary
+                                EventType.ANOMALY -> MaterialTheme.colorScheme.error
+                                EventType.END -> MaterialTheme.colorScheme.secondary
                             }
 
                             Box(modifier = Modifier.size(12.dp).background(dotColor, CircleShape).border(2.dp, borderColor, CircleShape))
                             if (index < uiState.events.size - 1) {
-                                Box(modifier = Modifier.width(2.dp).height(if (event.description != null) 64.dp else 40.dp).background(Color(0xFFE0E0E0)))
+                                Box(modifier = Modifier.width(2.dp).height(if (event.description != null) 64.dp else 40.dp).background(MaterialTheme.colorScheme.outline))
                             }
                         }
 
@@ -225,8 +231,8 @@ fun JourneyDetailsScreen(
                         // Event Details
                         Column(modifier = Modifier.weight(1f)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(event.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Color.Black)
-                                Text(event.time, color = Color.Gray, fontSize = 12.sp)
+                                Text(event.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onBackground)
+                                Text(event.time, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                             }
 
                             if (event.description != null && event.type == EventType.ANOMALY) {
@@ -234,11 +240,11 @@ fun JourneyDetailsScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(Color(0xFFFBE9E9), RoundedCornerShape(8.dp))
-                                        .border(1.dp, Color(0xFFFFCDD2), RoundedCornerShape(8.dp))
+                                        .background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(8.dp))
+                                        .border(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
                                         .padding(12.dp)
                                 ) {
-                                    Text(event.description, color = Color(0xFFC62828), fontSize = 13.sp)
+                                    Text(event.description, color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 13.sp)
                                 }
                             }
                             Spacer(modifier = Modifier.height(16.dp))
@@ -249,13 +255,13 @@ fun JourneyDetailsScreen(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 // Notified Contacts
-                Text("Notified Contacts", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color.Black)
+                Text("Notified Contacts", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.onBackground)
                 Spacer(modifier = Modifier.height(12.dp))
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFEEEEEE))
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
                     Column {
                         uiState.notifiedContacts.forEachIndexed { index, contact ->
@@ -266,18 +272,18 @@ fun JourneyDetailsScreen(
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(
-                                        modifier = Modifier.size(40.dp).background(Color(0xFFF3F2F0), CircleShape),
+                                        modifier = Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text(contact.initial, fontWeight = FontWeight.Bold, color = Color.DarkGray)
+                                        Text(contact.initial, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     Spacer(modifier = Modifier.width(16.dp))
-                                    Text(contact.name, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                    Text(contact.name, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
                                 }
-                                Icon(Icons.Default.CheckCircle, contentDescription = "Notified", tint = Color(0xFF386641))
+                                Icon(Icons.Default.CheckCircle, contentDescription = "Notified", tint = MaterialTheme.colorScheme.secondary)
                             }
                             if (index < uiState.notifiedContacts.size - 1) {
-                                HorizontalDivider(color = Color(0xFFEEEEEE))
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }
                         }
                     }
@@ -286,7 +292,7 @@ fun JourneyDetailsScreen(
                 Spacer(modifier = Modifier.height(32.dp))
 
                 // Captured Context
-                Text("Captured Context", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color.Black)
+                Text("Captured Context", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.onBackground)
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -298,27 +304,27 @@ fun JourneyDetailsScreen(
                                 modifier = Modifier
                                     .size(100.dp)
                                     .background(Color.Transparent, RoundedCornerShape(12.dp))
-                                    .border(1.dp, Color.LightGray, RoundedCornerShape(12.dp)), // Needs dashed border typically, using solid here for simplicity
+                                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(Icons.Default.Add, contentDescription = null, tint = Color.Gray)
+                                    Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Spacer(modifier = Modifier.height(4.dp))
-                                    Text(context.label, color = Color.Gray, fontSize = 12.sp)
+                                    Text(context.label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                                 }
                             }
                         } else {
                             Card(
                                 modifier = Modifier.size(100.dp),
                                 shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFF3F2F0))
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                             ) {
                                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         val icon = if (context.type == ContextType.IMAGE) Icons.Default.CameraAlt else Icons.Default.Mic
-                                        Icon(icon, contentDescription = null, tint = Color.DarkGray, modifier = Modifier.size(32.dp))
+                                        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(32.dp))
                                         Spacer(modifier = Modifier.height(8.dp))
-                                        Text(context.label, color = Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                        Text(context.label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                                     }
                                 }
                             }
@@ -333,8 +339,8 @@ fun JourneyDetailsScreen(
                     onClick = onExportPdfClick,
                     modifier = Modifier.fillMaxWidth().height(56.dp),
                     shape = RoundedCornerShape(28.dp),
-                    border = BorderStroke(1.dp, Color.LightGray),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.Black)
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onBackground)
                 ) {
                     Icon(Icons.Default.PictureAsPdf, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
@@ -347,7 +353,7 @@ fun JourneyDetailsScreen(
                     onClick = onDeleteJourneyClick,
                     modifier = Modifier.align(Alignment.CenterHorizontally)
                 ) {
-                    Text("Delete Journey Record", color = Color(0xFFD32F2F), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text("Delete Journey Record", color = MaterialTheme.colorScheme.error, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 }
                 
                 Spacer(modifier = Modifier.height(24.dp))

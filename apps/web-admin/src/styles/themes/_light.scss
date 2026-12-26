@@ -1,7 +1,7 @@
 /* SafeRoam Light Theme — Warm Stone Canvas, Crisp White Surfaces, Deep Obsidian Ink */
 :root,
 [data-theme="light"],
-body:not(.dark-theme) {
+html:not(.dark-theme) body:not(.dark-theme) {
   /* Backgrounds — 60% Warm Stone Canvas, 30% Pure White Surfaces */
   --surface-ground: #FAF9F7;
   --surface-section: #FAF9F7;

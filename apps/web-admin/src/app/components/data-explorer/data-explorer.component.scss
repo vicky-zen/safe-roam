@@ -109,7 +109,7 @@
     }
 
     code {
-      font-size: 11px;
+      font-size: 0.75rem;
     }
   }
 }
@@ -149,7 +149,7 @@
     }
 
     .execution-stats {
-      font-size: 11.5px;
+      font-size: 0.75rem;
       color: var(--text-color-muted);
     }
   }
@@ -204,7 +204,7 @@ code {
 
   .array-tag {
     display: inline-block;
-    font-size: 10px;
+    font-size: 0.75rem;
     font-weight: 700;
     background-color: var(--surface-overlay);
     border: 1px solid var(--surface-border);
@@ -240,7 +240,7 @@ code {
     .p-datatable-thead > tr > th {
       background-color: var(--surface-card) !important;
       color: var(--text-color-secondary);
-      font-size: 11.5px;
+      font-size: 0.75rem;
       font-weight: 700;
       text-transform: uppercase;
       padding: var(--spacing-sm) var(--spacing-md);

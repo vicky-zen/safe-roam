@@ -264,6 +264,7 @@ describe('HomeView location safety', () => {
 
     expect(postedBodies).toHaveLength(0);
     expect(container.textContent).toContain('Trusted contacts will not see where I am');
+    expect(container.textContent).toContain('Keep SafeRoam open so sharing can start when location turns on.');
     expect(container.textContent).toContain('Location access is turned off');
     expect(mockGeo).toHaveBeenCalledTimes(1);
 
@@ -335,6 +336,7 @@ describe('HomeView location safety', () => {
 
     expect(callCount).toBe(2);
     expect(container.textContent).toContain('Still trying…');
+    expect(container.textContent).toContain('Keep SafeRoam open so sharing can start when location turns on.');
     expect(container.textContent).toContain('Start without live location');
 
     const skipBtn = Array.from(container.querySelectorAll('button')).find((b) =>

@@ -251,8 +251,15 @@ test('Integration: Full 7-service distributed SafeRoam mesh via API Gateway', as
   });
   assert.equal(endRes.status, 200);
 
-  const trackExpired = await jsonFetch(`${gwBase}/sessions/track/${shareToken}`);
-  assert.equal(trackExpired.status, 404);
+  const trackEnded = await jsonFetch(`${gwBase}/sessions/track/${shareToken}`);
+  assert.equal(trackEnded.status, 200);
+  assert.equal(trackEnded.body.data.status, 'completed');
+  assert.equal(trackEnded.body.data.hasAlert, false);
+  assert.ok(trackEnded.body.data.endedAt);
+  assert.equal(trackEnded.body.data.lastLat, undefined);
+  assert.equal(trackEnded.body.data.lastLng, undefined);
+  assert.equal(trackEnded.body.data.lastPingAt, undefined);
+  assert.equal(trackEnded.body.data.destAddress, undefined);
 
   // 4. Alerting: Idempotent trigger -> Public Acknowledge -> User Read/Resolve/Delete
   const trig1 = await jsonFetch(`http://127.0.0.1:${alPort}/internal/v1/alerts/trigger`, {

@@ -150,13 +150,14 @@ export type Zone = {
 };
 
 export type TrackingPage = {
-  sessionId: string;
-  userName: string;
-  status: string;
-  lastLat: string | null;
-  lastLng: string | null;
-  lastPingAt: string | null;
-  destAddress: string | null;
+  sessionId?: string;
+  userName?: string;
+  status: 'active' | 'completed' | string;
+  endedAt?: string | null;
+  lastLat?: string | null;
+  lastLng?: string | null;
+  lastPingAt?: string | null;
+  destAddress?: string | null;
   hasAlert: boolean;
 };
 

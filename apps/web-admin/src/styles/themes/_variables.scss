@@ -46,11 +46,23 @@ $breakpoint-xl: 1400px;
 
   /* Shared motion tokens (compositor-friendly transform & opacity only) */
   --motion-press: 130ms;
-  --motion-sheet: 280ms;
+  --motion-quick: 160ms;
   --motion-banner: 240ms;
+  --motion-sheet: 280ms;
+  --motion-sheet-exit: 200ms;
   --motion-theme: 400ms;
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --ease-reveal: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --sr-motion-press: var(--motion-press);
+  --sr-motion-quick: var(--motion-quick);
+  --sr-motion-banner: var(--motion-banner);
+  --sr-motion-sheet: var(--motion-sheet);
+  --sr-motion-sheet-exit: var(--motion-sheet-exit);
+  --sr-motion-theme: var(--motion-theme);
+  --sr-ease-out: var(--ease-spring);
+  --sr-ease-in: var(--ease-exit);
 
   --transition-smooth: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms cubic-bezier(0.22, 1, 0.36, 1), color 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
   --transition-medium: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);

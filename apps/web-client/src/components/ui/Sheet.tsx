@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { useOverlayHistory } from '../../lib/historyStack';
 
 export type SheetDetent = 'medium' | 'large';
 
@@ -43,7 +44,42 @@ export function Sheet({
   const [detent, setDetent] = useState<SheetDetent>(initialDetent);
   const [dragY, setDragY] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
+  const [rendered, setRendered] = useState(open);
+  const [exiting, setExiting] = useState(false);
+  const exitTimerRef = useRef<number | null>(null);
   const dragStartRef = useRef<{ pointerId: number; startY: number; startX: number; active: boolean } | null>(null);
+
+  useOverlayHistory(open, 'sheet', onClose);
+
+  useEffect(() => {
+    if (open) {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+      setExiting(false);
+      setRendered(true);
+      return;
+    }
+    if (!rendered) return;
+    if (prefersReducedMotion()) {
+      setExiting(false);
+      setRendered(false);
+      return;
+    }
+    setExiting(true);
+    exitTimerRef.current = window.setTimeout(() => {
+      exitTimerRef.current = null;
+      setExiting(false);
+      setRendered(false);
+    }, 200);
+    return () => {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+    };
+  }, [open, rendered]);
 
   useEffect(() => {
     if (!open) return;
@@ -97,7 +133,7 @@ export function Sheet({
     };
   }, [open, initialDetent, onClose]);
 
-  if (!open) return null;
+  if (!rendered) return null;
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 && event.pointerType === 'mouse') return;
@@ -165,22 +201,24 @@ export function Sheet({
       <div
         aria-hidden="true"
         onClick={onClose}
-        className="absolute inset-0 bg-black/55"
+        className={`absolute inset-0 bg-black/55 ${exiting ? 'sr-backdrop-exit' : 'sr-backdrop-enter'}`}
       />
       <section
         ref={sheetRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={title ? headingId : undefined}
-        aria-label={!title ? ariaLabel : undefined}
+        role={exiting ? undefined : 'dialog'}
+        aria-modal={exiting ? undefined : 'true'}
+        aria-hidden={exiting ? true : undefined}
+        data-state={exiting ? 'exiting' : 'open'}
+        aria-labelledby={!exiting && title ? headingId : undefined}
+        aria-label={!exiting && !title ? ariaLabel : undefined}
         tabIndex={-1}
         style={{
           transform: dragY !== 0 ? `translateY(${dragY}px)` : undefined,
           transition: transitionStyle,
         }}
         className={`sr-material-sheet relative z-10 flex w-full flex-col overflow-hidden rounded-t-2xl border-t border-sr-border-card shadow-2xl outline-none ${maxHeightClass} ${
-          desktopCentered ? 'sm:max-w-md sm:rounded-2xl sm:border' : ''
-        }`}
+          exiting ? 'sr-sheet-exit pointer-events-none' : 'sr-sheet-enter'
+        } ${desktopCentered ? 'sm:max-w-md sm:rounded-2xl sm:border' : ''}`}
       >
         {/* Drag grabber header — toggles medium/large detent on tap or drags to resize/dismiss */}
         <div

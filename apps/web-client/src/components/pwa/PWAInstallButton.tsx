@@ -46,7 +46,7 @@ export function PWAInstallButton({
           className="flex min-h-[44px] w-full items-center gap-3 rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-inset px-3 py-2 text-sm font-bold text-sr-ink transition-colors hover:bg-sr-surface"
         >
           <Download className="h-4 w-4 shrink-0 text-sr-brand-text" aria-hidden="true" />
-          <span className="truncate">{isIOS ? 'Add to Home Screen' : 'Install SafeRoam'}</span>
+          <span className="min-w-0 break-words text-left leading-snug">{isIOS ? 'Add to Home Screen' : 'Install SafeRoam'}</span>
         </button>
       ) : variant === 'card' ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sr-border-control bg-sr-inset p-4">
@@ -78,7 +78,7 @@ export function PWAInstallButton({
           className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-surface px-3 py-2 text-xs font-bold text-sr-ink transition-colors hover:bg-sr-inset"
         >
           <Download className="h-4 w-4 shrink-0 text-sr-brand-text" aria-hidden="true" />
-          <span className="hidden whitespace-nowrap sm:inline">Install</span>
+          <span className="hidden sm:inline">Install</span>
         </button>
       )}
 

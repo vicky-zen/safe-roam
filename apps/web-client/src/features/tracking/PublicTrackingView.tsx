@@ -31,11 +31,27 @@ export function PublicTracking({ token, config }: { token: string; config: Clien
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const hasLoadedRef = useRef(false);
 
+  const timerRef = useRef<number | null>(null);
+
+  const stopPolling = useCallback(() => {
+    if (timerRef.current !== null) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
   const load = useCallback(async () => {
     try {
       const data = await api<TrackingPage>(`/sessions/track/${encodeURIComponent(token)}`);
       hasLoadedRef.current = true;
       setTracking(data);
+      if (data.status === 'completed') {
+        stopPolling();
+        setNowMs(Date.now());
+        setError('');
+        setRefreshError('');
+        return;
+      }
       const pingMs = data.lastPingAt ? Date.parse(data.lastPingAt) : NaN;
       setLastReceivedAt(Number.isFinite(pingMs) ? pingMs : Date.now());
       setNowMs(Date.now());
@@ -50,14 +66,14 @@ export function PublicTracking({ token, config }: { token: string; config: Clien
         setError(msg);
       }
     }
-  }, [token]);
+  }, [token, stopPolling]);
 
   useEffect(() => {
     hasLoadedRef.current = false;
     void load();
-    const timer = window.setInterval(() => void load(), 15_000);
-    return () => clearInterval(timer);
-  }, [load]);
+    timerRef.current = window.setInterval(() => void load(), 15_000);
+    return () => stopPolling();
+  }, [load, stopPolling]);
 
   if (!tracking && error) {
     return (
@@ -90,8 +106,70 @@ export function PublicTracking({ token, config }: { token: string; config: Clien
       </div>
     );
   }
-  const lat = tracking.lastLat;
-  const lng = tracking.lastLng;
+  if (tracking.status === 'completed') {
+    const personLabel = tracking.userName?.trim() || 'the person';
+    const endedTimeLabel = tracking.endedAt ? new Date(tracking.endedAt).toLocaleString() : null;
+    if (tracking.hasAlert) {
+      return (
+        <main className="flex min-h-dvh items-center justify-center bg-sr-canvas pt-[max(1rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] sm:pt-[max(1.5rem,env(safe-area-inset-top))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pl-[max(1.5rem,env(safe-area-inset-left))]">
+          <section className="w-full max-w-md space-y-5 rounded-2xl border border-sr-border-card bg-sr-surface p-6 text-center shadow-sm sm:p-8">
+            <div className="flex items-center justify-between">
+              <BrandMark size="md" />
+              <ThemeToggle compact />
+            </div>
+            <div className="space-y-2">
+              <h1 className="text-xl font-bold text-sr-ink">This journey has ended</h1>
+              <p className="text-sm text-sr-ink-muted">
+                This journey has ended. If you&apos;re worried, call {personLabel} or {config.market.emergencyNumber}.
+              </p>
+              {endedTimeLabel && (
+                <p className="font-mono text-xs text-sr-ink-muted tabular">
+                  Ended {endedTimeLabel}
+                </p>
+              )}
+            </div>
+            <div className="border-t border-sr-border-subtle pt-4">
+              <a
+                href={`tel:${config.market.emergencyNumber}`}
+                className={`${BTN_EMERGENCY} min-h-[48px] w-full text-base`}
+              >
+                <Phone className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>Call {config.market.emergencyNumber}</span>
+              </a>
+            </div>
+          </section>
+        </main>
+      );
+    }
+
+    return (
+      <main className="flex min-h-dvh items-center justify-center bg-sr-canvas pt-[max(1rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] sm:pt-[max(1.5rem,env(safe-area-inset-top))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pl-[max(1.5rem,env(safe-area-inset-left))]">
+        <section className="w-full max-w-md space-y-5 rounded-2xl border border-sr-border-card bg-sr-surface p-6 text-center shadow-sm sm:p-8">
+          <div className="flex items-center justify-between">
+            <BrandMark size="md" />
+            <div className="flex items-center gap-2">
+              <StatusTag tone="neutral" label="ended" />
+              <ThemeToggle compact />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-xl font-bold text-sr-ink">This journey has ended</h1>
+            <p className="text-sm text-sr-ink-muted">
+              Live sharing has stopped. Location data is no longer available on this link.
+            </p>
+            {endedTimeLabel && (
+              <p className="font-mono text-xs text-sr-ink-muted tabular">
+                Ended {endedTimeLabel}
+              </p>
+            )}
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  const lat = tracking.lastLat ?? null;
+  const lng = tracking.lastLng ?? null;
   const formattedCoords = formatCoords(lat, lng);
   const mapsUrl = hasFiniteCoords(lat, lng)
     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}`
@@ -133,7 +211,7 @@ export function PublicTracking({ token, config }: { token: string; config: Clien
         <dl className="divide-y divide-sr-border-subtle rounded-xl border border-sr-border-card bg-sr-inset px-4 text-sm">
           <div className="flex flex-wrap justify-between gap-2 py-3">
             <dt className="text-sr-ink-muted">Last update</dt>
-            <dd className="font-mono text-xs font-semibold text-sr-ink tabular">
+            <dd className="min-w-0 font-mono text-xs font-semibold text-sr-ink tabular [overflow-wrap:anywhere]">
               {tracking.lastPingAt
                 ? new Date(tracking.lastPingAt).toLocaleString()
                 : 'No location update received'}
@@ -141,7 +219,7 @@ export function PublicTracking({ token, config }: { token: string; config: Clien
           </div>
           <div className="flex flex-wrap justify-between gap-2 py-3">
             <dt className="text-sr-ink-muted">Coordinates</dt>
-            <dd className="font-mono text-xs font-semibold text-sr-ink tabular">
+            <dd className="min-w-0 font-mono text-xs font-semibold text-sr-ink tabular [overflow-wrap:anywhere]">
               {formattedCoords ?? 'Location not shared'}
             </dd>
           </div>

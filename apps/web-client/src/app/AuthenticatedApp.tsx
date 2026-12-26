@@ -12,6 +12,13 @@ import { PWAInstallButton } from '../components/pwa/PWAInstallButton';
 import { PWABanners } from '../components/pwa/PWABanners';
 import { ThemeToggle } from '../components/ui/ThemeToggle';
 import { Sheet } from '../components/ui/Sheet';
+import {
+  commitViewHistory,
+  registerBackGuard,
+  sanitizeStaleHistoryState,
+  subscribeViewPop,
+} from '../lib/historyStack';
+import { runSosWithGuardTimeout } from '../lib/sosGuard';
 
 const Auth = lazy(() => import('../features/auth/AuthView'));
 const Home = lazy(() => import('../features/journey/HomeView'));
@@ -33,6 +40,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
   const [online, setOnline] = useState(navigator.onLine);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [sosTimedOut, setSosTimedOut] = useState(false);
   const [shakeDeadlineMs, setShakeDeadlineMs] = useState<number | null>(null);
   const [shakeRemainingSec, setShakeRemainingSec] = useState<number | null>(null);
   const [fakeCall, setFakeCall] = useState(false);
@@ -44,6 +52,31 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
   const hadSessionRef = useRef(false);
   const largeTitleSentinelRef = useRef<HTMLDivElement | null>(null);
   const [largeTitleCollapsed, setLargeTitleCollapsed] = useState(false);
+  const sosInFlightRef = useRef(false);
+  const viewRef = useRef<View>(view);
+  viewRef.current = view;
+
+  // Strip any stale overlay state on reload/deep link so Back never reopens a dead sheet.
+  useEffect(() => {
+    const clean = sanitizeStaleHistoryState();
+    const initialView = (new URLSearchParams(window.location.search).get('view') as View) || 'home';
+    if (initialView !== 'home' && !clean.srView) {
+      const homeUrl = new URL(window.location.href);
+      homeUrl.searchParams.delete('view');
+      window.history.replaceState({ ...clean, srView: 'home' }, '', homeUrl.toString());
+      window.history.pushState({ ...clean, srView: initialView }, '', window.location.href);
+    } else if (!clean.srView) {
+      window.history.replaceState({ ...clean, srView: initialView }, '', window.location.href);
+    }
+
+    return subscribeViewPop((state) => {
+      const targetView = (state?.srView as View | undefined) ?? 'home';
+      const validViews: View[] = ['home', 'journeys', 'contacts', 'checkins', 'zones', 'alerts', 'tools', 'settings'];
+      const next = validViews.includes(targetView) ? targetView : 'home';
+      setMobileMenuOpen(false);
+      setView(next);
+    });
+  }, []);
 
   const loadSession = useCallback(async () => {
     try {
@@ -283,29 +316,27 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
       return;
     }
 
-    try {
-      const result = await api<{
-        alertId?: string;
-        deliveryStatus?: 'dispatched' | 'queued_for_retry';
-        deliveryError?: string;
-      }>(`/sessions/${active.sessionId}/sos`, {
-        method: 'POST',
-        headers: { 'x-idempotency-key': idempotencyKey },
-        body: JSON.stringify({ message: sosMessage }),
-      });
-      if (result?.deliveryStatus === 'queued_for_retry') {
-        setNotice(
-          `SOS recorded and queued for retry.${unknownHint} Trusted contacts have not been notified yet — open Alerts to check delivery.`
-        );
-      } else {
-        setNotice(
-          `SOS alert recorded.${unknownHint} Open Alerts to confirm whether trusted contacts were notified.`
-        );
-      }
-      await loadSession();
-    } catch (reason) {
-      const isNetworkFailure = !(reason instanceof ApiError) || reason.status === 0;
-      if (isNetworkFailure) {
+    setSosTimedOut(false);
+    const outcome = await runSosWithGuardTimeout({
+      send: () =>
+        api<{
+          alertId?: string;
+          deliveryStatus?: 'dispatched' | 'queued_for_retry';
+          deliveryError?: string;
+        }>(`/sessions/${active.sessionId}/sos`, {
+          method: 'POST',
+          headers: { 'x-idempotency-key': idempotencyKey },
+          body: JSON.stringify({ message: sosMessage }),
+        }),
+      onInFlightChange: (inFlight) => {
+        sosInFlightRef.current = inFlight;
+      },
+      onTimeoutUi: () => {
+        setSosTimedOut(true);
+        setNotice('');
+        setError(`Not sent yet. Call ${config.market.emergencyNumber}`);
+      },
+      onTimeoutQueue: async () => {
         await queueSos({
           id: idempotencyKey,
           sessionId: active.sessionId,
@@ -316,14 +347,62 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
           lastLng,
         });
         await requestBackgroundSync();
-        setNotice('');
-        setError(
-          `SOS has NOT been sent due to a connection failure. It is saved on this device.${unknownHint} Call or text ${config.market.emergencyNumber} directly.`
-        );
-        return;
-      }
-      setError(message(reason));
+      },
+      onLateSuccess: (result) => {
+        setSosTimedOut(false);
+        setError('');
+        if (result?.deliveryStatus === 'queued_for_retry') {
+          setNotice(
+            `SOS recorded and queued for retry.${unknownHint} Trusted contacts have not been notified yet — open Alerts to check delivery.`
+          );
+        } else {
+          setNotice(
+            `SOS alert recorded.${unknownHint} Open Alerts to confirm whether trusted contacts were notified.`
+          );
+        }
+        void loadSession();
+      },
+    });
+
+    if (outcome.outcome === 'timed_out') {
+      return;
     }
+
+    if (outcome.outcome === 'sent') {
+      const result = outcome.value;
+      if (result?.deliveryStatus === 'queued_for_retry') {
+        setNotice(
+          `SOS recorded and queued for retry.${unknownHint} Trusted contacts have not been notified yet — open Alerts to check delivery.`
+        );
+      } else {
+        setNotice(
+          `SOS alert recorded.${unknownHint} Open Alerts to confirm whether trusted contacts were notified.`
+        );
+      }
+      await loadSession();
+      return;
+    }
+
+    const reason = outcome.reason;
+    const isNetworkFailure = !(reason instanceof ApiError) || reason.status === 0;
+    if (isNetworkFailure) {
+      await queueSos({
+        id: idempotencyKey,
+        sessionId: active.sessionId,
+        message: sosMessage,
+        source: sosSource,
+        capturedAt: Date.now(),
+        lastLat,
+        lastLng,
+      });
+      await requestBackgroundSync();
+      setNotice('');
+      setError(
+        `SOS has NOT been sent due to a connection failure. It is saved on this device.${unknownHint} Call or text ${config.market.emergencyNumber} directly.`
+      );
+      return;
+    }
+    setError(message(reason));
   }
 
   function scheduleShakeSos() {
@@ -347,11 +426,13 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
         setShakeRemainingSec(Math.max(1, Math.ceil(leftMs / 1000)));
       }
     };
+    const releaseShakeGuard = registerBackGuard('shake-sos-countdown', () => !shakeFiredRef.current);
     evaluate();
     const interval = window.setInterval(evaluate, 200);
     document.addEventListener('visibilitychange', evaluate);
     window.addEventListener('focus', evaluate);
     return () => {
+      releaseShakeGuard();
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', evaluate);
       window.removeEventListener('focus', evaluate);
@@ -441,6 +522,13 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
 
   const meta = VIEW_META[view];
   const navigate = (nextView: View) => {
+    const nextUrl = new URL(window.location.href);
+    if (nextView === 'home') {
+      nextUrl.searchParams.delete('view');
+    } else {
+      nextUrl.searchParams.set('view', nextView);
+    }
+    commitViewHistory(nextView, viewRef.current, nextUrl.toString());
     setView(nextView);
     setMobileMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -468,8 +556,8 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
           <div className="flex items-center gap-3 px-2">
             <BrandMark size="sm" />
             <div className="min-w-0">
-              <p className="truncate text-sm font-bold tracking-tight text-sr-ink">SafeRoam</p>
-              <p className="truncate text-xs font-medium text-sr-ink-muted">Personal Safety</p>
+              <p className="break-words text-sm font-bold tracking-tight text-sr-ink leading-snug">SafeRoam</p>
+              <p className="break-words text-xs font-medium text-sr-ink-muted leading-snug">Personal Safety</p>
             </div>
           </div>
 
@@ -493,7 +581,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
                   }`}
                 >
                   <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={isActive ? 2.2 : 1.9} aria-hidden="true" />
-                  <span className="truncate">{item.label}</span>
+                  <span className="min-w-0 break-words text-left leading-snug">{item.label}</span>
                 </button>
               );
             })}
@@ -521,8 +609,8 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
               {user.name?.[0]?.toUpperCase() ?? 'S'}
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-bold text-sr-ink">{user.name}</p>
-              <p className="truncate text-xs text-sr-ink-muted">
+              <p className="break-words text-xs font-bold text-sr-ink leading-snug">{user.name}</p>
+              <p className="text-xs text-sr-ink-muted leading-snug [overflow-wrap:anywhere]">
                 {online ? user.email : 'Offline · Queuing'}
               </p>
             </div>
@@ -531,7 +619,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
       </aside>
 
       {/* Main Content Stage */}
-      <div className="flex min-w-0 flex-1 flex-col pb-24 lg:pb-10">
+      <div className="flex min-w-0 flex-1 flex-col pb-28 lg:pb-10">
         {/* Clean Single-Row Top Bar — keeps Call 112 prominent at 360px */}
         <header className="sr-material-bar sticky top-0 z-30 border-b border-sr-border-card pt-safe">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 py-2.5 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] sm:gap-4 sm:py-3 sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] lg:px-10">
@@ -546,13 +634,13 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
                 {/* Compact mobile title reveals smoothly as large title scrolls away */}
                 <span
                   aria-hidden="true"
-                  className={`block truncate text-base font-bold tracking-tight text-sr-ink transition-[opacity,transform] duration-200 lg:hidden ${
+                  className={`block break-words text-base font-bold leading-snug tracking-tight text-sr-ink transition-[opacity,transform] duration-200 lg:hidden ${
                     largeTitleCollapsed ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-1.5 opacity-0'
                   }`}
                 >
                   {view === 'home' ? `${greeting}, ${user.name?.split(' ')[0]}` : meta.title}
                 </span>
-                <h1 className="hidden truncate text-xl font-bold tracking-tight text-sr-ink lg:block">
+                <h1 className="hidden break-words text-xl font-bold leading-snug tracking-tight text-sr-ink lg:block">
                   {view === 'home' ? `${greeting}, ${user.name?.split(' ')[0]}` : meta.title}
                 </h1>
               </div>
@@ -600,7 +688,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
           {(notice || error) && (
             <div
               role="status"
-              className={`animate-fade-up mb-5 flex items-center justify-between gap-3 rounded-xl border-[1.5px] px-4 py-3 text-sm font-medium ${
+              className={`mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border-[1.5px] px-4 py-3 text-sm font-medium ${
                 error
                   ? 'border-sr-emergency-ring bg-sr-emergency-soft text-sr-emergency-soft-ink'
                   : 'border-sr-border-card bg-sr-surface text-sr-ink'
@@ -614,17 +702,29 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
                 )}
                 <span className="min-w-0 break-words">{error || notice}</span>
               </span>
-              <button
-                type="button"
-                aria-label="Dismiss message"
-                onClick={() => {
-                  setError('');
-                  setNotice('');
-                }}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] text-sr-ink-secondary hover:bg-black/5 dark:hover:bg-white/10"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
+              <div className="flex items-center gap-2">
+                {sosTimedOut && (
+                  <a
+                    href={`tel:${config.market.emergencyNumber}`}
+                    className={`${BTN_EMERGENCY} px-3.5 text-sm`}
+                  >
+                    <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Call {config.market.emergencyNumber}</span>
+                  </a>
+                )}
+                <button
+                  type="button"
+                  aria-label="Dismiss message"
+                  onClick={() => {
+                    setError('');
+                    setNotice('');
+                    setSosTimedOut(false);
+                  }}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] text-sr-ink-secondary hover:bg-black/5 dark:hover:bg-white/10"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
             </div>
           )}
 
@@ -681,7 +781,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
             title={`Could not display ${VIEW_META[view].title}`}
           >
             <Suspense fallback={<FeatureLoader label={`Loading ${VIEW_META[view].title.toLowerCase()}…`} />}>
-              <div key={view} className="animate-fade-up">
+              <div>
             {view === 'home' && (
               <Home
                 config={config}
@@ -735,7 +835,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
       {/* Mobile Bottom Navigation Bar — solid surface (no blur), minimum 12px labels, red accent active state */}
       <nav
         aria-label="Primary navigation"
-        className="fixed right-0 bottom-0 left-0 z-40 grid min-h-16 grid-cols-5 items-center border-t border-sr-border-card bg-sr-surface pt-1 pr-[max(0.25rem,env(safe-area-inset-right))] pb-[max(0.25rem,env(safe-area-inset-bottom))] pl-[max(0.25rem,env(safe-area-inset-left))] lg:hidden"
+        className="fixed right-0 bottom-0 left-0 z-40 grid min-h-16 grid-cols-5 items-stretch border-t border-sr-border-card bg-sr-surface pt-1 pr-[max(0.25rem,env(safe-area-inset-right))] pb-[max(0.25rem,env(safe-area-inset-bottom))] pl-[max(0.25rem,env(safe-area-inset-left))] lg:hidden"
       >
         {mobileNav.map((item) => {
           const Icon = item.icon;
@@ -746,12 +846,12 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
               type="button"
               aria-current={isActive ? 'page' : undefined}
               onClick={() => navigate(item.id)}
-              className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 px-1 transition-colors ${
+              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 py-1.5 transition-colors ${
                 isActive ? 'text-sr-brand-text' : 'text-sr-ink-muted'
               }`}
             >
-              <Icon className="h-5 w-5" strokeWidth={isActive ? 2.3 : 1.9} aria-hidden="true" />
-              <span className="truncate text-xs font-bold">{item.label.split(' ')[0]}</span>
+              <Icon className="h-5 w-5 shrink-0" strokeWidth={isActive ? 2.3 : 1.9} aria-hidden="true" />
+              <span className="max-w-full text-center text-xs font-bold leading-tight [overflow-wrap:anywhere]">{item.label.split(' ')[0]}</span>
             </button>
           );
         })}
@@ -759,14 +859,14 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
           type="button"
           aria-expanded={mobileMenuOpen}
           onClick={() => setMobileMenuOpen((open) => !open)}
-          className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 px-1 ${
+          className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 py-1.5 ${
             mobileMenuOpen || ['checkins', 'zones', 'tools', 'settings'].includes(view)
               ? 'text-sr-brand-text'
               : 'text-sr-ink-muted'
           }`}
         >
-          <Ellipsis className="h-5 w-5" aria-hidden="true" />
-          <span className="text-xs font-bold">More</span>
+          <Ellipsis className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span className="max-w-full text-center text-xs font-bold leading-tight [overflow-wrap:anywhere]">More</span>
         </button>
       </nav>
 
@@ -794,8 +894,8 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
                   <Icon className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <span className="min-w-0">
-                  <strong className="block truncate text-sm font-bold text-sr-ink">{item.label}</strong>
-                  <span className="mt-0.5 block truncate text-xs text-sr-ink-muted">
+                  <strong className="block break-words text-sm font-bold leading-snug text-sr-ink">{item.label}</strong>
+                  <span className="mt-0.5 block break-words text-xs leading-snug text-sr-ink-muted">
                     {VIEW_META[item.id].eyebrow}
                   </span>
                 </span>

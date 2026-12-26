@@ -20,6 +20,8 @@ export interface TravelSession {
   lastPingAt: string | null;
   pingCount: number;
   shareTokenHash: string;
+  endedShareTokenHash?: string | null;
+  endedAt?: string | null;
   hasAlert: boolean;
 }
 
@@ -56,6 +58,8 @@ export interface JourneyRepository {
   findSessionByIdForUpdate?(sessionId: string): Promise<TravelSession | null>;
   findActiveSessionByUser(userId: string): Promise<TravelSession | null>;
   findActiveSessionByShareTokenHash(tokenHash: string): Promise<TravelSession | null>;
+  findEndedSessionByShareTokenHash?(tokenHash: string, sinceIso: string): Promise<TravelSession | null>;
+  clearExpiredEndedShareTokens?(cutoffIso: string): Promise<number>;
   listAllActiveSessions(): Promise<TravelSession[]>;
   listCompletedSessionsByUser(userId: string, options?: ListSessionsOptions): Promise<TravelSession[]>;
   listAllSessions(options?: AdminListSessionsOptions): Promise<TravelSession[]>;

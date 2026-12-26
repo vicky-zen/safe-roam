@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Phone, ShieldAlert, X } from 'lucide-react';
 import sosButtonMark from '../assets/sos-button-mark.svg';
 import { BTN_EMERGENCY } from '../lib/ui';
+import { registerBackGuard } from '../lib/historyStack';
 
 export const SOS_COUNTDOWN_SECONDS = 3;
 
@@ -94,11 +95,24 @@ export function SosCountdown({
   useEffect(() => {
     if (remainingMs !== null && deadlineMsRef.current !== null) {
       const onWake = () => evaluateDeadline();
+      const onBeforeUnload = (event: BeforeUnloadEvent) => {
+        if (deadlineMsRef.current !== null && !firedRef.current) {
+          event.preventDefault();
+          event.returnValue = '';
+        }
+      };
+      const releaseGuard = registerBackGuard(
+        'sos-countdown',
+        () => deadlineMsRef.current !== null && !firedRef.current
+      );
       document.addEventListener('visibilitychange', onWake);
       window.addEventListener('focus', onWake);
+      window.addEventListener('beforeunload', onBeforeUnload);
       return () => {
+        releaseGuard();
         document.removeEventListener('visibilitychange', onWake);
         window.removeEventListener('focus', onWake);
+        window.removeEventListener('beforeunload', onBeforeUnload);
       };
     }
     return undefined;

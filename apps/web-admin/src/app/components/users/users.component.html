@@ -118,7 +118,7 @@
               <button
                 (click)="toggleSuspension(user)"
                 class="sr-btn action-btn"
-                [class.sr-btn-danger]="!user.isSuspended"
+                [class.sr-btn-outline]="!user.isSuspended"
                 [class.sr-btn-sage]="user.isSuspended"
               >
                 {{ user.isSuspended ? 'Unsuspend' : 'Suspend' }}
@@ -450,7 +450,7 @@
       </div>
       <div class="sr-dialog-actions">
         <button (click)="isSuspendDialogOpen.set(false)" class="sr-btn sr-btn-secondary">Cancel</button>
-        <button (click)="confirmSuspension()" class="sr-btn sr-btn-danger">Confirm Suspension</button>
+        <button (click)="confirmSuspension()" class="sr-btn sr-btn-danger-solid">Confirm Suspension</button>
       </div>
     </div>
   </p-dialog>
