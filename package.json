@@ -44,11 +44,11 @@
     "test:postgres": "npm run build:services && node --test tests/postgres/postgres-smoke.test.mjs",
     "test": "npm run build:services && node --test tests/*.test.mjs",
     "docker:env": "node scripts/generate-docker-env.mjs",
-    "docker:config": "docker compose --env-file .env.docker config",
-    "docker:up": "docker compose --env-file .env.docker up --build -d",
-    "docker:down": "docker compose --env-file .env.docker down",
-    "docker:logs": "docker compose --env-file .env.docker logs -f api-gateway identity-service journey-service alerting-service anomaly-service",
-    "docker:status": "docker compose --env-file .env.docker ps"
+    "docker:config": "docker compose --env-file .env.development config",
+    "docker:up": "docker compose --env-file .env.development up --build -d",
+    "docker:down": "docker compose --env-file .env.development down",
+    "docker:logs": "docker compose --env-file .env.development logs -f api-gateway identity-service journey-service alerting-service anomaly-service",
+    "docker:status": "docker compose --env-file .env.development ps"
   },
   "dependencies": {
     "@noble/post-quantum": "^0.8.0",

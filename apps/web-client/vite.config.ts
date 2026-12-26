@@ -129,7 +129,8 @@ function mockApiPlugin(enabled: boolean): Plugin {
 }
 
 export default defineConfig(({ command, mode }) => {
-  const environment = loadEnv(mode, process.cwd(), '');
+  const rootEnvDir = path.resolve(__dirname, '../..');
+  const environment = loadEnv(mode, rootEnvDir, '');
   const proxyTarget = environment.SAFEROAM_API_PROXY_TARGET;
   const hasProxy =
     /^https?:\/\//.test(proxyTarget ?? '') &&
@@ -138,6 +139,7 @@ export default defineConfig(({ command, mode }) => {
   const enableMock = command === 'serve' && !isProd && !hasProxy;
 
   return {
+    envDir: rootEnvDir,
     define: {
       __SAFEROAM_DEMO_MODE__: JSON.stringify(!isProd && !hasProxy),
     },

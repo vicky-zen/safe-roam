@@ -3,13 +3,15 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const repoRoot = resolve(appRoot, '../..');
 const mode = process.argv[2];
 
 if (!['local', 'production'].includes(mode)) {
   throw new Error('Environment must be either "local" or "production".');
 }
 
-const envPath = resolve(appRoot, `.env.${mode}`);
+const envFileName = mode === 'local' ? '.env.development' : '.env.production';
+const envPath = resolve(repoRoot, envFileName);
 const values = Object.create(null);
 
 if (existsSync(envPath)) {
