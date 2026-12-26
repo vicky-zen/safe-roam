@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import {
-  BTN_BRAND,
   BTN_PRIMARY,
   BTN_SECONDARY,
   FieldError,
@@ -291,28 +290,28 @@ export function AccountPrivacySection({
     <div className="mt-6 grid gap-6 lg:grid-cols-12">
       {/* Left column: Verification + Data Export + Account Deletion */}
       <div className="space-y-6 lg:col-span-5">
-        <section className="space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F]">
+        <section className="space-y-4 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6">
           <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#047857] dark:bg-[#22C58B]/15 dark:text-[#6EE7B7]">
-              <ShieldCheck className="h-5 w-5" />
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-sr-success bg-sr-success-soft text-sr-success-soft-ink">
+              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
-              <h3 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">
+              <h3 className="text-base font-bold text-sr-ink">
                 Email &amp; Phone Verification
               </h3>
-              <p className="mt-0.5 text-xs text-[#5C6270] dark:text-[#949BA8]">
+              <p className="mt-0.5 text-sm text-sr-ink-muted">
                 Verify both channels so recovery notices and safety alerts always reach you.
               </p>
             </div>
           </div>
 
           <div className="space-y-3">
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] px-3.5 py-3 dark:border-[#252A36] dark:bg-[#1C202B]">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sr-border-card bg-sr-inset px-3.5 py-3">
               <div className="min-w-0">
-                <p className="flex items-center gap-1.5 text-xs font-bold text-[#111318] dark:text-[#F5F3EF]">
-                  <Mail className="h-3.5 w-3.5 shrink-0" /> Email
+                <p className="flex items-center gap-1.5 text-sm font-bold text-sr-ink">
+                  <Mail className="h-4 w-4 shrink-0" aria-hidden="true" /> Email
                 </p>
-                <p className="truncate text-[11px] text-[#5C6270] dark:text-[#949BA8]">{user.email}</p>
+                <p className="truncate text-xs text-sr-ink-muted">{user.email}</p>
               </div>
               {user.emailVerified ? (
                 <StatusTag tone="emerald" label="Verified" />
@@ -328,12 +327,12 @@ export function AccountPrivacySection({
               )}
             </div>
 
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] px-3.5 py-3 dark:border-[#252A36] dark:bg-[#1C202B]">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sr-border-card bg-sr-inset px-3.5 py-3">
               <div className="min-w-0">
-                <p className="flex items-center gap-1.5 text-xs font-bold text-[#111318] dark:text-[#F5F3EF]">
-                  <Phone className="h-3.5 w-3.5 shrink-0" /> Phone
+                <p className="flex items-center gap-1.5 text-sm font-bold text-sr-ink">
+                  <Phone className="h-4 w-4 shrink-0" aria-hidden="true" /> Phone
                 </p>
-                <p className="truncate text-[11px] text-[#5C6270] dark:text-[#949BA8]">
+                <p className="truncate text-xs text-sr-ink-muted">
                   {user.phone || 'Not added'}
                 </p>
               </div>
@@ -353,7 +352,7 @@ export function AccountPrivacySection({
           </div>
 
           {activeChannel && (
-            <form onSubmit={(e) => void confirmCode(e)} noValidate className="space-y-3 rounded-2xl border border-[#E8E3DC] p-3.5 dark:border-[#252A36]">
+            <form onSubmit={(e) => void confirmCode(e)} noValidate className="space-y-3 rounded-xl border border-sr-border-card p-3.5">
               <label className={LABEL_CLASS}>
                 Enter 6-digit {activeChannel} code
                 <input
@@ -371,13 +370,14 @@ export function AccountPrivacySection({
                 <FieldError message={verifyError} />
               </label>
               {devPreviewCode && (
-                <p className="rounded-xl bg-[#FFFBEB] px-3 py-2 text-[11px] font-medium text-[#92400E] dark:bg-[#FBBF24]/10 dark:text-[#FDE68A]">
+                <p className="rounded-xl border border-sr-warning bg-sr-warning-soft px-3 py-2 text-xs font-medium text-sr-warning-soft-ink">
                   Local preview code: <span className="font-mono font-bold">{devPreviewCode}</span>
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
                 <button type="submit" disabled={verifyBusy} className={BTN_PRIMARY}>
-                  <CheckCircle2 className="h-4 w-4" /> Confirm code
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  <span>Confirm code</span>
                 </button>
                 <button
                   type="button"
@@ -397,14 +397,14 @@ export function AccountPrivacySection({
           {!activeChannel && verifyError && <FieldError message={verifyError} />}
         </section>
 
-        <section className="space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F]">
+        <section className="space-y-4 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6">
           <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#F3F0EC] text-[#111318] dark:bg-[#1C202B] dark:text-[#F5F3EF]">
-              <Download className="h-5 w-5" />
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-sr-border-control bg-sr-inset text-sr-ink">
+              <Download className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
-              <h3 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">Export Your Data</h3>
-              <p className="mt-0.5 text-xs leading-relaxed text-[#5C6270] dark:text-[#949BA8]">
+              <h3 className="text-base font-bold text-sr-ink">Export Your Data</h3>
+              <p className="mt-0.5 text-sm leading-relaxed text-sr-ink-muted">
                 Download a portable JSON copy of your profile, saved preferences, trusted contacts, and active sessions.
                 Passwords, duress codes, MFA secrets, and tokens are never included.
               </p>
@@ -416,26 +416,27 @@ export function AccountPrivacySection({
             onClick={() => void downloadDataExport()}
             className={`${BTN_SECONDARY} w-full`}
           >
-            <Download className="h-4 w-4" /> {exportBusy ? 'Preparing export…' : 'Download JSON export'}
+            <Download className="h-4 w-4" aria-hidden="true" />
+            <span>{exportBusy ? 'Preparing export…' : 'Download JSON export'}</span>
           </button>
         </section>
 
-        <section className="space-y-4 rounded-3xl border border-[#FECDD3] bg-white p-5 sm:p-6 dark:border-[#F04462]/30 dark:bg-[#14171F]">
+        <section className="space-y-4 rounded-2xl border border-sr-warning bg-sr-surface p-5 sm:p-6">
           <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#FFF1F2] text-[#D92D4B] dark:bg-[#F04462]/15 dark:text-[#F04462]">
-              <Trash2 className="h-5 w-5" />
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-sr-warning bg-sr-warning-soft text-sr-warning-soft-ink">
+              <Trash2 className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
-              <h3 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">Delete Account</h3>
-              <p className="mt-0.5 text-xs leading-relaxed text-[#5C6270] dark:text-[#949BA8]">
+              <h3 className="text-base font-bold text-sr-ink">Delete Account</h3>
+              <p className="mt-0.5 text-sm leading-relaxed text-sr-ink-muted">
                 Deletion starts a 30-day grace period. Signing back in within 30 days cancels the request automatically.
               </p>
             </div>
           </div>
 
-          <ul className="space-y-1.5 rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] p-3.5 text-[11px] leading-relaxed text-[#4C5260] dark:border-[#252A36] dark:bg-[#1C202B] dark:text-[#C6C1B8]">
+          <ul className="space-y-1.5 rounded-xl border border-sr-border-card bg-sr-inset p-3.5 text-xs leading-relaxed text-sr-ink-secondary">
             <li>• Travel sessions, GPS pings, and check-ins are purged at final deletion.</li>
-            <li>• Encrypted evidence vault items are deleted unless under an active legal hold.</li>
+            <li>• Evidence vault items are deleted unless under an active legal hold.</li>
             <li>• Past safety alerts and delivery logs are anonymized and kept for 1 year for audit.</li>
             <li>• Community unsafe-zone reports stay anonymized; your reporter link and votes are removed.</li>
             <li>• Security and admin audit logs stay immutable with a pseudonymous user ID.</li>
@@ -448,9 +449,10 @@ export function AccountPrivacySection({
                 setDeleteOpen(true);
                 setDeleteError('');
               }}
-              className={`${BTN_SECONDARY} w-full text-[#D92D4B] dark:text-[#FDA4AF]`}
+              className={`${BTN_SECONDARY} w-full`}
             >
-              <Trash2 className="h-4 w-4" /> Schedule account deletion
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              <span>Schedule account deletion</span>
             </button>
           ) : (
             <form onSubmit={(e) => void submitAccountDeletion(e)} noValidate className="space-y-3">
@@ -459,6 +461,7 @@ export function AccountPrivacySection({
                 <input
                   className={inputClass(deleteError)}
                   type="password"
+                  autoComplete="current-password"
                   value={deletePassword}
                   onChange={(e) => {
                     setDeletePassword(e.target.value);
@@ -480,7 +483,7 @@ export function AccountPrivacySection({
                 <FieldError message={deleteError} />
               </label>
               <div className="flex flex-wrap gap-2">
-                <button type="submit" disabled={deleteBusy} className={BTN_BRAND}>
+                <button type="submit" disabled={deleteBusy} className={BTN_PRIMARY}>
                   {deleteBusy ? 'Scheduling…' : 'Confirm deletion'}
                 </button>
                 <button
@@ -503,20 +506,20 @@ export function AccountPrivacySection({
 
       {/* Right column: Active Sessions + Notification & Privacy Preferences */}
       <div className="space-y-6 lg:col-span-7">
-        <section className="space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F]">
+        <section className="space-y-4 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#F3F0EC] text-[#111318] dark:bg-[#1C202B] dark:text-[#F5F3EF]">
-                <Laptop className="h-5 w-5" />
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-sr-border-control bg-sr-inset text-sr-ink">
+                <Laptop className="h-5 w-5" aria-hidden="true" />
               </span>
               <div>
-                <h3 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">Active Sessions</h3>
-                <p className="mt-0.5 text-xs text-[#5C6270] dark:text-[#949BA8]">
+                <h3 className="text-base font-bold text-sr-ink">Active Sessions</h3>
+                <p className="mt-0.5 text-sm text-sr-ink-muted">
                   Review signed-in devices and revoke any session immediately.
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 aria-label="Refresh sessions"
@@ -524,8 +527,8 @@ export function AccountPrivacySection({
                 onClick={() => void loadSessions()}
                 className={BTN_SECONDARY}
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${sessionsLoading ? 'animate-spin' : ''}`} />
-                Refresh
+                <RefreshCw className={`h-4 w-4 ${sessionsLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+                <span>Refresh</span>
               </button>
               {otherSessionsCount > 0 && (
                 <button
@@ -543,21 +546,23 @@ export function AccountPrivacySection({
           {sessionsError && <FieldError message={sessionsError} />}
 
           {sessionsLoading ? (
-            <p className="text-xs text-[#5C6270] dark:text-[#949BA8]">Loading active sessions…</p>
+            <p className="py-4 text-sm text-sr-ink-muted" role="status">
+              Loading active sessions…
+            </p>
           ) : sessions.length === 0 ? (
-            <p className="text-xs text-[#5C6270] dark:text-[#949BA8]">No active sessions found.</p>
+            <p className="py-4 text-sm text-sr-ink-muted">No active sessions found.</p>
           ) : (
-            <ul className="divide-y divide-[#EFECE7] dark:divide-[#252A36]">
+            <ul className="divide-y divide-sr-border-subtle">
               {sessions.map((session) => (
                 <li key={session.jti} className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-[#111318] dark:text-[#F5F3EF]">
+                      <span className="text-sm font-bold text-sr-ink">
                         {session.deviceLabel}
                       </span>
                       {session.isCurrent && <StatusTag tone="emerald" label="This device" />}
                     </div>
-                    <p className="mt-0.5 text-[11px] text-[#5C6270] dark:text-[#949BA8]">
+                    <p className="mt-0.5 text-xs text-sr-ink-muted">
                       Last active {formatDateTime(session.lastSeenAt)}
                       {session.ipAddress ? ` · ${session.ipAddress}` : ''}
                     </p>
@@ -578,24 +583,24 @@ export function AccountPrivacySection({
 
         <form
           onSubmit={(e) => void savePreferences(e)}
-          className="space-y-5 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F]"
+          className="space-y-5 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6"
         >
           <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#F3F0EC] text-[#111318] dark:bg-[#1C202B] dark:text-[#F5F3EF]">
-              <SlidersHorizontal className="h-5 w-5" />
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-sr-border-control bg-sr-inset text-sr-ink">
+              <SlidersHorizontal className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
-              <h3 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">
+              <h3 className="text-base font-bold text-sr-ink">
                 Notification &amp; Privacy Preferences
               </h3>
-              <p className="mt-0.5 text-xs text-[#5C6270] dark:text-[#949BA8]">
+              <p className="mt-0.5 text-sm text-sr-ink-muted">
                 These preferences are saved to your account and synced across devices.
               </p>
             </div>
           </div>
 
           <div className="space-y-3">
-            <p className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A818F] dark:text-[#949BA8]">
+            <p className="text-xs font-bold tracking-[0.08em] uppercase text-sr-ink-muted">
               Notifications
             </p>
             {(
@@ -610,11 +615,11 @@ export function AccountPrivacySection({
             ).map(([key, title, desc]) => (
               <label
                 key={key}
-                className="flex cursor-pointer items-start justify-between gap-4 rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] px-3.5 py-3 dark:border-[#252A36] dark:bg-[#1C202B]"
+                className="flex min-h-[44px] cursor-pointer items-center justify-between gap-4 rounded-xl border border-sr-border-card bg-sr-inset px-3.5 py-3"
               >
                 <span className="min-w-0">
-                  <strong className="block text-xs font-bold text-[#111318] dark:text-[#F5F3EF]">{title}</strong>
-                  <span className="block text-[11px] text-[#5C6270] dark:text-[#949BA8]">{desc}</span>
+                  <strong className="block text-sm font-bold text-sr-ink">{title}</strong>
+                  <span className="block text-xs text-sr-ink-muted">{desc}</span>
                 </span>
                 <input
                   type="checkbox"
@@ -625,14 +630,14 @@ export function AccountPrivacySection({
                       notifications: { ...cur.notifications, [key]: e.target.checked },
                     }))
                   }
-                  className="mt-1 h-4 w-4 shrink-0 rounded accent-[#D92D4B]"
+                  className="h-5 w-5 shrink-0 rounded accent-sr-brand"
                 />
               </label>
             ))}
           </div>
 
-          <div className="space-y-3 border-t border-[#EFECE7] pt-4 dark:border-[#252A36]">
-            <p className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A818F] dark:text-[#949BA8]">
+          <div className="space-y-3 border-t border-sr-border-subtle pt-4">
+            <p className="text-xs font-bold tracking-[0.08em] uppercase text-sr-ink-muted">
               Privacy
             </p>
             {(
@@ -644,11 +649,11 @@ export function AccountPrivacySection({
             ).map(([key, title, desc]) => (
               <label
                 key={key}
-                className="flex cursor-pointer items-start justify-between gap-4 rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] px-3.5 py-3 dark:border-[#252A36] dark:bg-[#1C202B]"
+                className="flex min-h-[44px] cursor-pointer items-center justify-between gap-4 rounded-xl border border-sr-border-card bg-sr-inset px-3.5 py-3"
               >
                 <span className="min-w-0">
-                  <strong className="block text-xs font-bold text-[#111318] dark:text-[#F5F3EF]">{title}</strong>
-                  <span className="block text-[11px] text-[#5C6270] dark:text-[#949BA8]">{desc}</span>
+                  <strong className="block text-sm font-bold text-sr-ink">{title}</strong>
+                  <span className="block text-xs text-sr-ink-muted">{desc}</span>
                 </span>
                 <input
                   type="checkbox"
@@ -659,7 +664,7 @@ export function AccountPrivacySection({
                       privacy: { ...cur.privacy, [key]: e.target.checked },
                     }))
                   }
-                  className="mt-1 h-4 w-4 shrink-0 rounded accent-[#D92D4B]"
+                  className="h-5 w-5 shrink-0 rounded accent-sr-brand"
                 />
               </label>
             ))}

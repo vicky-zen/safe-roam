@@ -28,10 +28,10 @@ import com.saferoam.app.core.ui.LocalAppSpacing
 import com.saferoam.app.core.ui.LocalAppTouchTarget
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFFF04462),
+    primary = SafeRed,
     onPrimary = Color.White,
-    primaryContainer = Color(0x26F04462),
-    onPrimaryContainer = Color(0xFFFDA4AF),
+    primaryContainer = Color(0xFF2A0E14),
+    onPrimaryContainer = Color(0xFFFF8FA3),
 
     secondary = Color(0xFF22C58B),
     onSecondary = Color(0xFF072B1E),
@@ -51,13 +51,13 @@ private val DarkColorScheme = darkColorScheme(
     surfaceVariant = CardBgSecondary,
     onSurfaceVariant = TextSecondary,
 
-    error = Color(0xFFF04462),
+    error = SafeRed,
     onError = Color.White,
-    errorContainer = Color(0x26F04462),
-    onErrorContainer = Color(0xFFFDA4AF),
+    errorContainer = Color(0xFF2A0E14),
+    onErrorContainer = Color(0xFFFF8FA3),
 
     outline = Border,
-    outlineVariant = Color(0xFF1F2430),
+    outlineVariant = Color(0xFF27272C),
 
     inverseSurface = CardBgLight,
     inverseOnSurface = TextPrimaryLight,

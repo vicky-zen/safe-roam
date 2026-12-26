@@ -8,9 +8,10 @@ import androidx.compose.ui.graphics.Color
 
 // --- SEMANTIC SAFETY COLORS ---
 
-/** Primary brand accent — SafeRoam Rose-Crimson */
+/** Primary brand accent — SafeRoam Red */
 val SafeRed = Color(0xFFD92D4B)
-val SafeRedHover = Color(0xFFBE1F3C)
+val SafeRedHover = Color(0xFFB81D38)
+val SafeRedTextDark = Color(0xFFF04462)
 val SafeRedGlow = Color(0x1AD92D4B)
 val SafeRoseSoft = Color(0xFFFFF1F3)
 val SafeRoseBorder = Color(0xFFFECDD3)
@@ -37,29 +38,29 @@ val SafeTealGlow = Color(0x160D9488)
 val SafePink = Color(0xFFE11D48)
 
 // ══════════════════════════════════════════════════════════════════════════════
-// DARK THEME — DEEP OBSIDIAN CANVAS & WARM IVORY INK
+// DARK THEME — SHARED NEUTRAL NEAR-BLACK CANVAS & WARM IVORY INK
 // ══════════════════════════════════════════════════════════════════════════════
 
 /** Primary dark background */
-val Background = Color(0xFF0F1117)
+val Background = Color(0xFF0A0A0B)
 
 /** Secondary dark surface / inset */
-val BackgroundSecondary = Color(0xFF13161F)
+val BackgroundSecondary = Color(0xFF1C1C20)
 
 /** Elevated card surface */
-val CardBg = Color(0xFF161922)
+val CardBg = Color(0xFF141416)
 
 /** Secondary inset card surface */
-val CardBgSecondary = Color(0xFF1C202B)
+val CardBgSecondary = Color(0xFF1C1C20)
 
-/** Hairline dark border */
-val Border = Color(0xFF252A36)
+/** Card dark border (3.09:1 on #141416) */
+val Border = Color(0xFF63636B)
 
 // ══════════════════════════════════════════════════════════════════════════════
-// LIGHT THEME — WARM STONE CANVAS & CRISP WHITE SURFACES
+// LIGHT THEME — WARM LIGHT CANVAS & CRISP WHITE SURFACES
 // ══════════════════════════════════════════════════════════════════════════════
 
-/** Primary light canvas — Warm Stone */
+/** Primary light canvas — Warm Light */
 val BackgroundLight = Color(0xFFFAF9F7)
 
 /** Secondary light surface — Soft Warm Stone */
@@ -82,19 +83,19 @@ val BorderLight = Color(0xFFE8E3DC)
 val TextPrimary = Color(0xFFF5F3EF)
 
 /** Secondary text — Dark theme */
-val TextSecondary = Color(0xFFC6C1B8)
+val TextSecondary = Color(0xFFD4D4D8)
 
 /** Muted text — Dark theme */
-val TextMuted = Color(0xFF8E8980)
+val TextMuted = Color(0xFFA1A1AA)
 
-/** Primary text — Light theme (Deep Obsidian) */
+/** Primary text — Light theme */
 val TextPrimaryLight = Color(0xFF111318)
 
-/** Secondary text — Light theme (Warm Stone) */
-val TextSecondaryLight = Color(0xFF57534E)
+/** Secondary text — Light theme */
+val TextSecondaryLight = Color(0xFF44403C)
 
 /** Muted text — Light theme */
-val TextMutedLight = Color(0xFF78716C)
+val TextMutedLight = Color(0xFF57534E)
 
 // ══════════════════════════════════════════════════════════════════════════════
 // GRADIENT PRESETS (Restrained & Editorial)

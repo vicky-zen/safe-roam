@@ -1,12 +1,41 @@
 import { useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, CircleAlert } from 'lucide-react';
 import { api } from '../../lib/api';
 import { validateCheckinForm, type FieldErrors } from '../../lib/validation';
 import { useResource } from '../../hooks/useResources';
-import { LABEL_CLASS, inputClass, FieldError, BTN_PRIMARY, BTN_SECONDARY, message, StatusTag, ResourceState } from '../../lib/ui';
-import type { Contact, Checkin } from '../../types/app';
+import {
+  BTN_PRIMARY,
+  BTN_SECONDARY,
+  FieldError,
+  LABEL_CLASS,
+  ResourceState,
+  StatusTag,
+  inputClass,
+  message,
+} from '../../lib/ui';
+import { useOnlineStatus } from '../../components/pwa/usePWA';
+import type { Checkin, Contact } from '../../types/app';
+import illEmptyJourneys from '../../assets/ill-empty-journeys.svg';
+
+function formatCheckinStatus(status: string): string {
+  switch (status) {
+    case 'confirmed':
+      return 'Confirmed safe';
+    case 'pending':
+      return 'Pending';
+    case 'reminded':
+      return 'Reminder sent';
+    case 'missed':
+      return 'Missed';
+    case 'cancelled':
+      return 'Cancelled';
+    default:
+      return status.replace(/_/g, ' ');
+  }
+}
 
 export function Checkins({ setNotice }: { setNotice: (value: string) => void }) {
+  const { isOnline } = useOnlineStatus();
   const checkins = useResource<Checkin[]>('/checkins?limit=50', []);
   const contacts = useResource<Contact[]>('/contacts', []);
   const initialDeadline = () => {
@@ -64,35 +93,45 @@ export function Checkins({ setNotice }: { setNotice: (value: string) => void }) 
 
   return (
     <div className="grid gap-6 lg:grid-cols-12">
-      <section className="space-y-3.5 lg:col-span-7">
+      <section className="space-y-3.5 lg:col-span-7" aria-label="Scheduled check-ins">
         {checkins.loading ? (
           <ResourceState kind="loading" title="Loading check-ins" detail="Retrieving your safety schedule." />
-        ) : checkins.error ? (
+        ) : checkins.error && !checkins.data.length ? (
           <ResourceState
-            kind="error"
-            title="Check-ins unavailable"
-            detail={checkins.error}
+            kind={isOnline ? 'error' : 'offline'}
+            title={isOnline ? 'Check-ins unavailable' : 'You are offline'}
+            detail={
+              isOnline
+                ? checkins.error
+                : 'Cannot load scheduled check-ins while offline. Reconnect to view or update your schedule.'
+            }
             onRetry={() => void checkins.reload()}
           />
         ) : checkins.data.length ? (
           checkins.data.map((item) => (
-            <article key={item.id} className="space-y-3 rounded-2xl border border-[#E8E3DC] bg-white p-5 dark:border-[#252A36] dark:bg-[#14171F]">
+            <article key={item.id} className="space-y-3 rounded-2xl border border-sr-border-card bg-sr-surface p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <StatusTag
-                  tone={item.status === 'confirmed' ? 'emerald' : item.status === 'pending' ? 'amber' : 'neutral'}
-                  label={item.status}
+                  tone={
+                    item.status === 'confirmed'
+                      ? 'emerald'
+                      : item.status === 'pending' || item.status === 'reminded'
+                      ? 'amber'
+                      : 'neutral'
+                  }
+                  label={formatCheckinStatus(item.status)}
                 />
-                <span className="font-mono text-xs text-[#5C6270] dark:text-[#949BA8] tabular">
+                <span className="font-mono text-xs text-sr-ink-secondary tabular">
                   Due {new Date(item.deadline).toLocaleString()}
                 </span>
               </div>
-              <h3 className="text-base font-bold text-[#111318] dark:text-[#F5F3EF]">
+              <h3 className="text-base font-bold text-sr-ink">
                 {item.message || 'Scheduled safety check-in'}
               </h3>
               {(item.status === 'pending' || item.status === 'reminded') && (
                 <div className="flex flex-wrap gap-2 pt-1">
                   <button type="button" className={BTN_PRIMARY} onClick={() => void act(item.id, 'confirm')}>
-                    <Check className="h-4 w-4" /> I’m safe
+                    <Check className="h-4 w-4 shrink-0" aria-hidden="true" /> I’m safe
                   </button>
                   <button type="button" className={BTN_SECONDARY} onClick={() => void act(item.id, 'cancel')}>
                     Cancel
@@ -104,6 +143,7 @@ export function Checkins({ setNotice }: { setNotice: (value: string) => void }) 
         ) : (
           <ResourceState
             kind="empty"
+            illustrationSrc={illEmptyJourneys}
             title="No scheduled check-ins"
             detail="Set an expected arrival deadline and SafeRoam will remind you 15 minutes beforehand."
           />
@@ -111,13 +151,13 @@ export function Checkins({ setNotice }: { setNotice: (value: string) => void }) 
       </section>
 
       <form
-        className="h-fit space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F] lg:col-span-5"
+        className="h-fit space-y-4 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6 lg:col-span-5"
         onSubmit={create}
         noValidate
       >
         <div>
-          <h2 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">Schedule a check-in</h2>
-          <p className="mt-0.5 text-xs text-[#5C6270] dark:text-[#949BA8]">
+          <h2 className="text-base font-bold text-sr-ink">Schedule a check-in</h2>
+          <p className="mt-0.5 text-xs text-sr-ink-muted">
             If you miss the deadline, selected contacts are alerted.
           </p>
         </div>
@@ -153,16 +193,19 @@ export function Checkins({ setNotice }: { setNotice: (value: string) => void }) 
         </label>
         <div>
           <fieldset
-            className={`space-y-2 rounded-2xl border p-3.5 ${
+            className={`space-y-1 rounded-xl border-[1.5px] p-3.5 ${
               fieldErrors.contacts
-                ? 'border-[#D92D4B] bg-[#FFF9FA] dark:border-[#F04462] dark:bg-[#23141A]'
-                : 'border-[#EFECE7] bg-[#FAF9F7] dark:border-[#252A36] dark:bg-[#1C202B]'
+                ? 'border-sr-emergency-ring bg-sr-emergency-soft'
+                : 'border-sr-border-control bg-sr-inset'
             }`}
           >
-            <legend className="px-1 text-xs font-semibold text-[#4C5260] dark:text-[#C6C1B8]">Notify if missed</legend>
+            <legend className="px-1 text-xs font-bold text-sr-ink">Notify if missed</legend>
             {contacts.data.length ? (
               contacts.data.map((contact) => (
-                <label key={contact.id} className="flex cursor-pointer items-center gap-2.5 text-sm text-[#111318] dark:text-[#F5F3EF]">
+                <label
+                  key={contact.id}
+                  className="flex min-h-[44px] cursor-pointer items-center gap-3 py-1 text-sm text-sr-ink"
+                >
                   <input
                     type="checkbox"
                     checked={contactIds.includes(contact.id)}
@@ -172,26 +215,27 @@ export function Checkins({ setNotice }: { setNotice: (value: string) => void }) 
                       );
                       setFieldErrors((cur) => ({ ...cur, contacts: undefined }));
                     }}
-                    className="h-4 w-4 accent-[#111318] dark:accent-[#F04462]"
+                    className="h-5 w-5 shrink-0 accent-sr-brand"
                   />
                   <span>{contact.contactName}</span>
                 </label>
               ))
             ) : (
-              <p className="text-xs text-[#5C6270] dark:text-[#949BA8]">Add a trusted contact first.</p>
+              <p className="py-1 text-xs text-sr-ink-muted">Add a trusted contact first.</p>
             )}
           </fieldset>
           <FieldError message={fieldErrors.contacts} />
         </div>
         {actionError && (
           <div
-            className="rounded-xl border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-xs font-medium text-[#9F1239] dark:border-[#F04462]/30 dark:bg-[#F04462]/15 dark:text-[#FDA4AF]"
+            className="flex items-start gap-2.5 rounded-[10px] border-[1.5px] border-sr-emergency-ring bg-sr-emergency-soft px-3.5 py-2.5 text-xs font-bold text-sr-emergency-soft-ink"
             role="alert"
           >
-            {actionError}
+            <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{actionError}</span>
           </div>
         )}
-        <button className={`${BTN_PRIMARY} w-full`} disabled={busy || contacts.data.length === 0}>
+        <button type="submit" className={`${BTN_PRIMARY} w-full`} disabled={busy || contacts.data.length === 0}>
           {busy ? 'Scheduling…' : 'Schedule safety check-in'}
         </button>
       </form>

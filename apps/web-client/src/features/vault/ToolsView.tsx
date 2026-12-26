@@ -1,12 +1,54 @@
 import { useRef, useState } from 'react';
-import { Camera, FileText, Lock, Mic, PhoneCall, Share2, ShieldAlert } from 'lucide-react';
+import {
+  Camera,
+  CircleAlert,
+  Download,
+  FileText,
+  LoaderCircle,
+  Lock,
+  Mic,
+  PhoneCall,
+  RefreshCw,
+  Share2,
+  ShieldAlert,
+  X,
+} from 'lucide-react';
 import { api } from '../../lib/api';
 import { encryptWithPqc } from '../../lib/quantumCrypto';
 import { validateEvidenceNote } from '../../lib/validation';
 import { useCursorList } from '../../hooks/useResources';
-import { INPUT_CLASS, inputClass, FieldError, BTN_PRIMARY, BTN_BRAND, BTN_SECONDARY, message } from '../../lib/ui';
+import {
+  INPUT_CLASS,
+  inputClass,
+  FieldError,
+  BTN_PRIMARY,
+  BTN_SECONDARY,
+  ResourceState,
+  StatusTag,
+  message,
+} from '../../lib/ui';
+import { useOnlineStatus } from '../../components/pwa/usePWA';
 import type { Session, Evidence, ClientConfig } from '../../types/app';
 import { usePqcSession } from '../../components/QuantumCipherBadge';
+import illEmptyJourneys from '../../assets/ill-empty-journeys.svg';
+
+interface PendingUpload {
+  id: string;
+  filename: string;
+  type: 'photo' | 'audio';
+  title: string;
+  sizeBytes: number;
+  status: 'uploading' | 'confirming' | 'failed';
+  error?: string;
+  file: File;
+}
+
+function formatBytes(bytes: number | null | undefined): string {
+  if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return 'Unknown size';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 export function Tools({
   config,
@@ -25,16 +67,22 @@ export function Tools({
   setFakeCall: (v: boolean) => void;
   setNotice: (v: string) => void;
 }) {
+  const { isOnline } = useOnlineStatus();
   const pqc = usePqcSession();
+  const isPqcActive = pqc.status === 'active' && Boolean(pqc.keyId) && Boolean(pqc.establishedAt);
+
   const [evidence, setEvidence] = useState('');
   const [evidenceError, setEvidenceError] = useState<string | undefined>();
   const [callDelay, setCallDelay] = useState<number>(config.fakeCallDelays[0]?.value ?? 5);
   const [evidenceBusy, setEvidenceBusy] = useState(false);
+  const [pendingUploads, setPendingUploads] = useState<PendingUpload[]>([]);
   const [recording, setRecording] = useState(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const recordingStreamRef = useRef<MediaStream | null>(null);
   const recordingLimitRef = useRef<number | null>(null);
   const evidenceEntries = useCursorList<Evidence>('/evidence', 25);
+
+  const activePendingCount = pendingUploads.filter((u) => u.status !== 'failed').length;
 
   async function saveEvidence() {
     const err = validateEvidenceNote(evidence);
@@ -48,7 +96,7 @@ export function Tools({
       const pqcEnvelope = await encryptWithPqc(evidence.trim());
       if (!pqcEnvelope) {
         const errMsg =
-          'Quantum-encrypted handshake did not complete. Retry the ML-KEM handshake in the top cipher badge before saving this note.';
+          'Protected handshake did not complete. Retry the key check in the header before saving this note.';
         setEvidenceError(errMsg);
         setNotice(errMsg);
         return;
@@ -66,7 +114,7 @@ export function Tools({
       await evidenceEntries.reload();
       setNotice(
         saved?.pqcVerified && saved?.cipherMode
-          ? `Evidence note quantum encrypted with ${saved.cipherMode} and saved to vault.`
+          ? `Evidence note protected with ${saved.cipherMode} and saved to vault.`
           : 'Evidence note saved to vault.'
       );
     } catch (reason) {
@@ -84,14 +132,14 @@ export function Tools({
     const { jsPDF } = await import('jspdf');
     const pdf = new jsPDF();
     pdf.setFontSize(18);
-    pdf.text('SafeRoam Encrypted Evidence Record', 16, 18);
+    pdf.text('SafeRoam Evidence Record', 16, 18);
     pdf.setFontSize(9);
     pdf.text(`Exported ${new Date().toLocaleString()}`, 16, 25);
     let y = 36;
     for (const entry of evidenceEntries.data) {
       const lines = pdf.splitTextToSize(
         `${entry.title ?? entry.type} — ${new Date(entry.createdAt).toLocaleString()}\n${
-          entry.content ?? '[Media evidence stored securely]'
+          entry.content ?? '[Media evidence attached]'
         }`,
         176
       );
@@ -105,23 +153,56 @@ export function Tools({
     pdf.save(`saferoam-evidence-${new Date().toISOString().slice(0, 10)}.pdf`);
   }
 
-  async function persistMedia(file: File, type: 'photo' | 'audio', title: string) {
+  async function persistMedia(file: File, type: 'photo' | 'audio', title: string, retryId?: string) {
+    const uploadId = retryId ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const nextItem: PendingUpload = {
+      id: uploadId,
+      filename: file.name || `${type}-evidence`,
+      type,
+      title,
+      sizeBytes: file.size,
+      status: 'uploading',
+      file,
+    };
+
+    setPendingUploads((prev) =>
+      retryId ? prev.map((item) => (item.id === retryId ? nextItem : item)) : [nextItem, ...prev]
+    );
     setEvidenceBusy(true);
+
     try {
       const form = new FormData();
       form.append('file', file);
       const uploaded = await api<{ uploadToken: string }>('/evidence/upload', { method: 'POST', body: form });
-      await api('/evidence', {
+      setPendingUploads((prev) =>
+        prev.map((item) => (item.id === uploadId ? { ...item, status: 'confirming' } : item))
+      );
+      const saved = await api<{ pqcVerified?: boolean; cipherMode?: string | null }>('/evidence', {
         method: 'POST',
         body: JSON.stringify({ type, title, sessionId: active?.sessionId ?? null, uploadToken: uploaded.uploadToken }),
       });
       await evidenceEntries.reload();
-      setNotice(`Encrypted ${type} evidence stored.`);
+      setPendingUploads((prev) => prev.filter((item) => item.id !== uploadId));
+      setNotice(
+        saved?.pqcVerified && saved?.cipherMode
+          ? `${type === 'photo' ? 'Photo' : 'Audio'} evidence protected with ${saved.cipherMode} and stored.`
+          : `${type === 'photo' ? 'Photo' : 'Audio'} evidence stored on server.`
+      );
     } catch (reason) {
-      setNotice(message(reason));
+      const errMsg = message(reason);
+      setPendingUploads((prev) =>
+        prev.map((item) =>
+          item.id === uploadId ? { ...item, status: 'failed', error: errMsg } : item
+        )
+      );
+      setNotice(`Upload failed — file was not stored. ${errMsg}`);
     } finally {
       setEvidenceBusy(false);
     }
+  }
+
+  function dismissPendingUpload(id: string) {
+    setPendingUploads((prev) => prev.filter((item) => item.id !== id));
   }
 
   async function downloadEvidenceFile(entry: Evidence) {
@@ -138,7 +219,11 @@ export function Tools({
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-      setNotice(`Downloading encrypted ${entry.type} evidence (link expires in 60s).`);
+      setNotice(
+        entry.pqcVerified && entry.cipherMode
+          ? `Downloading protected ${entry.type} evidence (link expires in 60s).`
+          : `Downloading ${entry.type} evidence (link expires in 60s).`
+      );
     } catch (reason) {
       setNotice(message(reason));
     } finally {
@@ -215,14 +300,14 @@ export function Tools({
   return (
     <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
       {/* Shake SOS */}
-      <article className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F]">
+      <article className="flex flex-col justify-between gap-4 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6">
         <div className="space-y-2">
-          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#FFF1F2] text-[#D92D4B] dark:bg-[#F04462]/15 dark:text-[#F04462]">
-            <ShieldAlert className="h-5 w-5" />
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-sr-border-control bg-sr-inset text-sr-brand-text">
+            <ShieldAlert className="h-5 w-5" aria-hidden="true" />
           </span>
-          <h3 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">Shake SOS Gesture</h3>
-          <p className="text-xs leading-relaxed text-[#5C6270] dark:text-[#949BA8]">
-            Three firm shakes in 1.5 seconds triggers a 2-second cancellable SOS countdown.
+          <h3 className="text-base font-bold text-sr-ink">Shake SOS Gesture</h3>
+          <p className="text-sm leading-relaxed text-sr-ink-muted">
+            Three firm shakes in 1.5 seconds triggers a 3-second cancellable SOS countdown.
           </p>
         </div>
         <button type="button" className={BTN_SECONDARY} onClick={() => void enableShake()}>
@@ -231,26 +316,29 @@ export function Tools({
       </article>
 
       {/* Fake Call */}
-      <article className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F]">
+      <article className="flex flex-col justify-between gap-4 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6">
         <div className="space-y-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#0F9D68] dark:bg-[#22C58B]/15 dark:text-[#22C58B]">
-            <PhoneCall className="h-5 w-5" />
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-sr-success bg-sr-success-soft text-sr-success-soft-ink">
+            <PhoneCall className="h-5 w-5" aria-hidden="true" />
           </span>
-          <h3 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">Discreet Fake Call</h3>
-          <p className="text-xs leading-relaxed text-[#5C6270] dark:text-[#949BA8]">
-            Simulate a realistic incoming phone call locally on this device to step away calmly.
+          <h3 className="text-base font-bold text-sr-ink">Discreet Fake Call</h3>
+          <p className="text-sm leading-relaxed text-sr-ink-muted">
+            Simulate an incoming phone call locally on this device to step away calmly.
           </p>
-          <select
-            className={INPUT_CLASS}
-            value={callDelay}
-            onChange={(e) => setCallDelay(Number(e.target.value))}
-          >
-            {config.fakeCallDelays.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+          <label className="block space-y-1">
+            <span className="sr-only">Fake call delay</span>
+            <select
+              className={INPUT_CLASS}
+              value={callDelay}
+              onChange={(e) => setCallDelay(Number(e.target.value))}
+            >
+              {config.fakeCallDelays.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
         <button type="button" className={BTN_PRIMARY} onClick={scheduleCall}>
           Trigger fake call
@@ -258,13 +346,13 @@ export function Tools({
       </article>
 
       {/* Live Share */}
-      <article className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F]">
+      <article className="flex flex-col justify-between gap-4 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6">
         <div className="space-y-2">
-          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#F3F0EC] text-[#111318] dark:bg-[#1C202B] dark:text-[#F5F3EF]">
-            <Share2 className="h-5 w-5" />
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-sr-border-control bg-sr-inset text-sr-ink">
+            <Share2 className="h-5 w-5" aria-hidden="true" />
           </span>
-          <h3 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">One-Session Live Link</h3>
-          <p className="text-xs leading-relaxed text-[#5C6270] dark:text-[#949BA8]">
+          <h3 className="text-base font-bold text-sr-ink">One-Session Live Link</h3>
+          <p className="text-sm leading-relaxed text-sr-ink-muted">
             {active
               ? 'Share a read-only link that expires the moment you end your journey.'
               : 'Start a monitored journey from Home to generate a live link.'}
@@ -275,38 +363,43 @@ export function Tools({
         </button>
       </article>
 
-      {/* Encrypted Vault (Full-width span) */}
-      <article className="space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F] md:col-span-2 lg:col-span-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">Evidence Vault</h3>
-            <p className="text-xs text-[#5C6270] dark:text-[#949BA8]">
-              {pqc.status === 'active' && pqc.keyId ? (
+      {/* Evidence Vault (Full-width span) */}
+      <article className="space-y-4 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6 md:col-span-2 lg:col-span-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <h3 className="text-base font-bold text-sr-ink">Evidence Vault</h3>
+            <p className="text-sm text-sr-ink-muted">
+              {isPqcActive ? (
                 <>
                   Quantum encrypted with{' '}
-                  <span className="font-mono font-semibold text-[#047857] dark:text-[#6EE7B7]">
+                  <span className="font-mono font-semibold text-sr-success-soft-ink">
                     {pqc.cipherLabel}
                   </span>{' '}
-                  after verified ML-KEM handshake.
+                  after verified handshake.
                 </>
               ) : (
                 <>
-                  Encryption status:{' '}
-                  <span className="font-mono font-semibold text-[#B45309] dark:text-[#FDE68A]">
-                    {pqc.cipherLabel}
+                  Protection status:{' '}
+                  <span className="font-mono font-semibold text-sr-warning-soft-ink">
+                    Standard protection
                   </span>
-                  . Notes refuse to downgrade silently if ML-KEM handshake has not succeeded.
+                  . Notes refuse to save without an active verified handshake.
                 </>
               )}
             </p>
           </div>
-          <span className="font-mono text-xs font-semibold text-[#5C6270] dark:text-[#949BA8] tabular">
+          <span className="font-mono text-xs font-semibold text-sr-ink-muted tabular">
             {evidenceEntries.data.length} stored
+            {pendingUploads.length > 0 ? ` · ${pendingUploads.length} pending` : ''}
           </span>
         </div>
 
         <div>
+          <label className="sr-only" htmlFor="evidence-note-input">
+            Evidence note
+          </label>
           <textarea
+            id="evidence-note-input"
             rows={3}
             value={evidence}
             aria-invalid={Boolean(evidenceError)}
@@ -322,10 +415,12 @@ export function Tools({
 
         <div className="flex flex-wrap gap-2.5">
           <button type="button" className={BTN_PRIMARY} disabled={evidenceBusy} onClick={() => void saveEvidence()}>
-            <Lock className="h-4 w-4" /> Save encrypted note
+            <Lock className="h-4 w-4" aria-hidden="true" />
+            <span>{isPqcActive ? 'Save protected note' : 'Save note'}</span>
           </button>
-          <label className={`${BTN_SECONDARY} cursor-pointer`}>
-            <Camera className="h-3.5 w-3.5" /> Add photo
+          <label className={`${BTN_SECONDARY} cursor-pointer ${evidenceBusy ? 'pointer-events-none opacity-50' : ''}`}>
+            <Camera className="h-4 w-4" aria-hidden="true" />
+            <span>Add photo</span>
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
@@ -341,90 +436,210 @@ export function Tools({
           </label>
           <button
             type="button"
-            className={recording ? BTN_BRAND : BTN_SECONDARY}
+            className={
+              recording
+                ? 'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] border-2 border-sr-warning bg-sr-warning-soft px-4 py-2 text-sm font-bold text-sr-warning-soft-ink transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50'
+                : BTN_SECONDARY
+            }
             disabled={evidenceBusy}
             onClick={recording ? stopAudio : () => void startAudio()}
           >
-            <Mic className="h-3.5 w-3.5" /> {recording ? 'Stop recording' : 'Record audio'}
+            <Mic className="h-4 w-4" aria-hidden="true" />
+            <span>{recording ? 'Stop recording' : 'Record audio'}</span>
           </button>
           <button type="button" className={BTN_SECONDARY} onClick={() => void exportEvidence()}>
-            <FileText className="h-3.5 w-3.5" /> Export PDF
+            <FileText className="h-4 w-4" aria-hidden="true" />
+            <span>Export PDF</span>
           </button>
         </div>
 
-        {evidenceEntries.data.length > 0 && (
-          <div className="space-y-2 border-t border-[#EFECE7] pt-4 dark:border-[#252A36]">
-            <p className="text-[11px] font-bold tracking-wider uppercase text-[#7A818F] dark:text-[#949BA8]">
-              Recent vault entries
+        {/* Pending & failed uploads — never show "stored" until server confirms */}
+        {pendingUploads.length > 0 && (
+          <div className="space-y-2.5 border-t border-sr-border-subtle pt-4" aria-live="polite">
+            <p className="text-xs font-bold tracking-wider uppercase text-sr-ink-muted">
+              Pending uploads ({activePendingCount} in progress)
             </p>
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              {evidenceEntries.data.map((entry) => (
-                <div
-                  key={entry.id}
-                  className="rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] p-3.5 dark:border-[#252A36] dark:bg-[#1C202B]"
+            <ul className="space-y-2.5">
+              {pendingUploads.map((item) => (
+                <li
+                  key={item.id}
+                  className={`rounded-xl border p-3.5 ${
+                    item.status === 'failed'
+                      ? 'border-sr-emergency-ring bg-sr-emergency-soft text-sr-emergency-soft-ink'
+                      : 'border-sr-warning bg-sr-warning-soft text-sr-warning-soft-ink'
+                  }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-xs font-bold text-[#111318] dark:text-[#F5F3EF]">
-                      {entry.title ?? entry.type}
-                    </span>
-                    <span
-                      className={`shrink-0 font-mono text-[10px] font-semibold ${
-                        entry.pqcVerified && entry.cipherMode
-                          ? 'text-[#047857] dark:text-[#6EE7B7]'
-                          : 'text-[#7A818F] dark:text-[#949BA8]'
-                      }`}
-                    >
-                      {entry.pqcVerified && entry.cipherMode
-                        ? `Quantum encrypted · ${entry.cipherMode}`
-                        : 'Standard at-rest'}
-                    </span>
-                  </div>
-                  <p className="mt-1 line-clamp-2 text-xs text-[#5C6270] dark:text-[#949BA8]">
-                    {entry.content ??
-                      (entry.originalFilename
-                        ? `${entry.originalFilename}${entry.fileSizeBytes ? ` (${Math.max(1, Math.round(entry.fileSizeBytes / 1024))} KB)` : ''}`
-                        : '[Encrypted media attachment stored]')}
-                  </p>
-                  {entry.sha256Checksum && (
-                    <p className="mt-1 truncate font-mono text-[10px] text-[#7A818F] dark:text-[#949BA8]">
-                      SHA-256: {entry.sha256Checksum.slice(0, 16)}…
-                    </p>
-                  )}
-                  <div className="mt-1.5 flex items-center justify-between gap-2">
-                    <p className="font-mono text-[10px] text-[#7A818F] dark:text-[#949BA8] tabular">
-                      {new Date(entry.createdAt).toLocaleString()}
-                    </p>
-                    {(entry.hasFile || entry.type === 'photo' || entry.type === 'audio') && (
-                      <button
-                        type="button"
-                        disabled={evidenceBusy}
-                        onClick={() => void downloadEvidenceFile(entry)}
-                        className="rounded-lg border border-[#DDD9D0] px-2 py-0.5 text-[11px] font-semibold text-[#111318] transition hover:bg-[#EFECE7] disabled:opacity-50 dark:border-[#323847] dark:text-[#F5F3EF] dark:hover:bg-[#252A36]"
-                      >
-                        Download
-                      </button>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 space-y-1">
+                      <p className="flex items-center gap-2 text-sm font-bold">
+                        {item.status === 'failed' ? (
+                          <CircleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+                        )}
+                        <span className="truncate">{item.filename}</span>
+                      </p>
+                      <p className="text-xs font-medium">
+                        {formatBytes(item.sizeBytes)} ·{' '}
+                        {item.status === 'uploading'
+                          ? 'Uploading to server — not stored yet'
+                          : item.status === 'confirming'
+                          ? 'Confirming with server — not stored yet'
+                          : 'Upload failed — not stored'}
+                      </p>
+                      {item.error && <p className="text-xs">{item.error}</p>}
+                    </div>
+                    {item.status === 'failed' && (
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          className={BTN_SECONDARY}
+                          disabled={evidenceBusy}
+                          onClick={() => void persistMedia(item.file, item.type, item.title, item.id)}
+                        >
+                          <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                          <span>Retry</span>
+                        </button>
+                        <button
+                          type="button"
+                          className={BTN_SECONDARY}
+                          onClick={() => dismissPendingUpload(item.id)}
+                        >
+                          <X className="h-4 w-4" aria-hidden="true" />
+                          <span>Dismiss</span>
+                        </button>
+                      </div>
                     )}
                   </div>
-                </div>
+                  {item.status !== 'failed' && (
+                    <div
+                      role="progressbar"
+                      aria-label={`Uploading ${item.filename}`}
+                      className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-sr-surface/70"
+                    >
+                      <div
+                        className={`h-full rounded-full bg-sr-brand transition-all duration-300 ${
+                          item.status === 'confirming' ? 'w-4/5' : 'w-1/2 animate-pulse'
+                        }`}
+                      />
+                    </div>
+                  )}
+                </li>
               ))}
-            </div>
-            {evidenceEntries.error && (
-              <p className="text-center text-xs text-[#D92D4B] dark:text-[#F04462]">{evidenceEntries.error}</p>
-            )}
-            {evidenceEntries.hasMore && (
-              <div className="flex justify-center pt-1">
-                <button
-                  type="button"
-                  className={BTN_SECONDARY}
-                  disabled={evidenceEntries.loadingMore}
-                  onClick={() => void evidenceEntries.loadMore()}
-                >
-                  {evidenceEntries.loadingMore ? 'Loading more…' : 'Load more evidence'}
-                </button>
-              </div>
-            )}
+            </ul>
           </div>
         )}
+
+        {/* Saved vault entries */}
+        <div className="space-y-3 border-t border-sr-border-subtle pt-4">
+          {evidenceEntries.loading ? (
+            <ResourceState
+              kind="loading"
+              title="Loading evidence vault"
+              detail="Checking records saved on your account."
+            />
+          ) : evidenceEntries.error && evidenceEntries.data.length === 0 ? (
+            <ResourceState
+              kind={isOnline ? 'error' : 'offline'}
+              title={isOnline ? 'Could not load evidence vault' : 'Offline — vault unavailable'}
+              detail={
+                isOnline
+                  ? evidenceEntries.error
+                  : 'Reconnect to view saved vault entries from the server.'
+              }
+              onRetry={() => void evidenceEntries.reload()}
+            />
+          ) : evidenceEntries.data.length === 0 ? (
+            <ResourceState
+              kind="empty"
+              title="No saved evidence yet"
+              detail="Save a note, photo, or audio clip above. Items appear here only after the server confirms storage."
+              illustrationSrc={illEmptyJourneys}
+            />
+          ) : (
+            <>
+              <p className="text-xs font-bold tracking-wider uppercase text-sr-ink-muted">
+                Stored vault entries
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {evidenceEntries.data.map((entry) => {
+                  const hasProtectedMode = Boolean(entry.pqcVerified && entry.cipherMode);
+                  return (
+                    <div
+                      key={entry.id}
+                      className="flex flex-col justify-between gap-2.5 rounded-xl border border-sr-border-card bg-sr-inset p-4"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="truncate text-sm font-bold text-sr-ink">
+                            {entry.title ?? entry.type}
+                          </span>
+                          <StatusTag
+                            tone={hasProtectedMode ? 'emerald' : 'neutral'}
+                            label={
+                              entry.pqcVerified && entry.cipherMode
+                                ? `Protected · ${entry.cipherMode}`
+                                : 'Standard protection'
+                            }
+                          />
+                        </div>
+                        <p className="line-clamp-2 text-xs leading-relaxed text-sr-ink-secondary">
+                          {entry.content ??
+                            (entry.originalFilename
+                              ? `${entry.originalFilename}${
+                                  entry.fileSizeBytes != null ? ` (${formatBytes(entry.fileSizeBytes)})` : ''
+                                }`
+                              : entry.fileSizeBytes != null
+                              ? `Media attachment (${formatBytes(entry.fileSizeBytes)})`
+                              : 'Media attachment')}
+                        </p>
+                        {entry.sha256Checksum && (
+                          <p className="truncate font-mono text-xs text-sr-ink-muted">
+                            SHA-256: {entry.sha256Checksum.slice(0, 16)}…
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <p className="font-mono text-xs text-sr-ink-muted tabular">
+                          Stored · {new Date(entry.createdAt).toLocaleString()}
+                        </p>
+                        {(entry.hasFile || entry.type === 'photo' || entry.type === 'audio') && (
+                          <button
+                            type="button"
+                            disabled={evidenceBusy}
+                            onClick={() => void downloadEvidenceFile(entry)}
+                            className={BTN_SECONDARY}
+                          >
+                            <Download className="h-4 w-4" aria-hidden="true" />
+                            <span>Download</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              {evidenceEntries.error && (
+                <p role="alert" className="text-center text-xs font-semibold text-sr-emergency-text">
+                  {evidenceEntries.error}
+                </p>
+              )}
+              {evidenceEntries.hasMore && (
+                <div className="flex justify-center pt-1">
+                  <button
+                    type="button"
+                    className={BTN_SECONDARY}
+                    disabled={evidenceEntries.loadingMore}
+                    onClick={() => void evidenceEntries.loadMore()}
+                  >
+                    {evidenceEntries.loadingMore ? 'Loading more…' : 'Load more evidence'}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
       </article>
     </div>
   );

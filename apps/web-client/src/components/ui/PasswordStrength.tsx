@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { Check, Circle, CircleAlert, ShieldCheck } from 'lucide-react';
 
 export function PasswordStrength({ value }: { value: string }) {
   if (!value) return null;
@@ -13,49 +13,55 @@ export function PasswordStrength({ value }: { value: string }) {
   const score = checks.filter((c) => c.met).length;
   const label = score <= 1 ? 'Weak' : score === 2 ? 'Fair' : score === 3 ? 'Good' : 'Strong';
   const barColor =
-    score <= 1
-      ? 'bg-[#D92D4B]'
-      : score === 2
-      ? 'bg-[#D97706]'
+    score <= 2 ? 'bg-sr-warning' : score === 3 ? 'bg-sr-brand' : 'bg-sr-success';
+  const labelTone =
+    score <= 2
+      ? 'text-sr-warning-soft-ink'
       : score === 3
-      ? 'bg-[#0F9D68]'
-      : 'bg-[#0F9D68]';
+      ? 'text-sr-brand-text'
+      : 'text-sr-success-soft-ink';
 
   return (
-    <div className="mt-2 space-y-2 rounded-xl border border-[#EAE4DC] bg-[#FAF9F7] p-3 dark:border-[#252A36] dark:bg-[#1C202B]">
-      <div className="flex items-center justify-between text-[11px]">
-        <span className="font-medium text-[#5C6270] dark:text-[#949BA8]">Password strength</span>
-        <span className="font-semibold text-[#111318] dark:text-[#F5F3EF]">{label}</span>
+    <div
+      className="mt-2 space-y-2 rounded-[10px] border border-sr-border-card bg-sr-inset p-3"
+      aria-live="polite"
+    >
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="font-medium text-sr-ink-secondary">Password strength</span>
+        <span className={`inline-flex items-center gap-1 font-bold ${labelTone}`}>
+          {score >= 3 ? (
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          ) : (
+            <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          )}
+          <span>{label}</span>
+        </span>
       </div>
       <div className="grid grid-cols-4 gap-1.5" aria-hidden="true">
         {[1, 2, 3, 4].map((step) => (
           <div
             key={step}
             className={`h-1.5 rounded-full transition-colors ${
-              step <= score ? barColor : 'bg-[#E4DFD7] dark:bg-[#2E3442]'
+              step <= score ? barColor : 'bg-sr-border-subtle'
             }`}
           />
         ))}
       </div>
-      <ul className="grid grid-cols-2 gap-1.5 pt-0.5 text-[11px]">
+      <ul className="grid grid-cols-1 gap-1.5 pt-0.5 text-xs sm:grid-cols-2">
         {checks.map((check) => (
           <li
             key={check.label}
             className={`flex items-center gap-1.5 ${
-              check.met
-                ? 'font-medium text-[#065F46] dark:text-[#6EE7B7]'
-                : 'text-[#6C7280] dark:text-[#949BA8]'
+              check.met ? 'font-bold text-sr-success-soft-ink' : 'text-sr-ink-muted'
             }`}
           >
-            <span
-              className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full ${
-                check.met
-                  ? 'bg-[#0F9D68] text-white'
-                  : 'border border-[#D4CEC6] dark:border-[#3A4152]'
-              }`}
-            >
-              {check.met && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
-            </span>
+            {check.met ? (
+              <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-sr-success text-sr-success-ink">
+                <Check className="h-3 w-3" strokeWidth={3} aria-hidden="true" />
+              </span>
+            ) : (
+              <Circle className="h-4 w-4 shrink-0 text-sr-ink-muted" aria-hidden="true" />
+            )}
             <span>{check.label}</span>
           </li>
         ))}

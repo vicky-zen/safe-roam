@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SafeRoam Original Identity &amp; Red/Black Assets Preview</title>
+  <style>
+    :root { color-scheme: dark; --bg:#0A0A0B; --surface:#141416; --inset:#1C1C20; --ink:#F5F3EF; --muted:#A1A1AA; --border:#63636B; --red:#F04462; --fill-red:#D92D4B; }
+    * { box-sizing:border-box; }
+    body { margin:0; padding:24px 16px 64px; background:var(--bg); color:var(--ink); font-family:"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; font-size:14px; line-height:1.5; }
+    .wrap { max-width:1120px; margin:0 auto; display:grid; gap:28px; }
+    h1 { margin:0 0 6px; font-size:26px; }
+    h2 { margin:0 0 10px; font-size:18px; border-bottom:1px solid #27272C; padding-bottom:6px; }
+    p { margin:0; color:var(--muted); max-width:78ch; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:14px; }
+    .grid-wide { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:14px; }
+    .tile { background:var(--surface); border:1px solid var(--border); border-radius:12px; overflow:hidden; display:grid; }
+    .stage { min-height:140px; padding:18px; display:grid; place-items:center; }
+    .stage-dark { background:#0A0A0B; }
+    .stage-light { background:#FAF9F7; color:#111318; }
+    .stage-cover { padding:0; min-height:200px; overflow:hidden; }
+    .stage-cover svg { width:100%; height:200px; display:block; }
+    .stage svg { max-width:100%; max-height:112px; }
+    .stage img { max-width:104px; max-height:104px; }
+    .meta { padding:10px 12px; border-top:1px solid #27272C; display:grid; gap:2px; }
+    .mono { font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; color:var(--muted); }
+    .summary { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:18px; display:grid; gap:8px; }
+    .badge { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:700; background:#2A0E14; color:#FF8FA3; border:1px solid #F04462; width:fit-content; }
+    table { width:100%; border-collapse:collapse; font-size:13px; background:var(--surface); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+    th, td { text-align:left; padding:8px 12px; border-bottom:1px solid #27272C; }
+    th { background:var(--inset); color:var(--ink); font-weight:700; }
+    .swatch { display:inline-block; width:14px; height:14px; border-radius:3px; vertical-align:middle; margin-right:6px; border:1px solid #63636B; }
+    .pass { color:#7CE0B4; font-weight:700; }
+    .note { font-size:12px; color:var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="summary">
+      <span class="badge">Original SafeRoam Identity · Red &amp; Black Theme</span>
+      <h1>SafeRoam Original Logo, Icons &amp; Recoloured Assets</h1>
+      <p>The original Adobe Illustrator S-pin logo (<span class="mono">#D9303F</span>) and splash animations are restored untouched. PNG/ICO app icons were rasterized directly from <span class="mono">safe-roam.svg</span>. All teal/Harbor Slate marks were archived under <span class="mono">docs/design/archived-teal-assets/</span>. Stage 3 illustrations, map markers, and login SVGs are recoloured to SafeRoam red and black.</p>
+    </header>
+
+    <section>
+      <h2>1. Original Logo (Exact Paths — No Redrawing or Recolouring)</h2>
+      <div class="grid">
+        
+      <div class="tile">
+        <div class="stage stage-light"><svg id="SafeRoam" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 1024 1024">
+  <defs>
+    <style>
+      .st0 {
+        fill: #d9303f;
+      }
+    </style>
+  </defs>
+  <g id="Group">
+    <path id="Bottom" class="st0" d="M719.56,905.95c.72.68,1.05,1.05,1.03,1.22,0,.09-.11.13-.27.14-3.48.02-18.94,0-41.83,0-110.3-1.26-335.09,2.71-363.9-1.89-94.43-17.03-167.79-96.68-177.15-191.68-2.04-19.01-1.4-40.3,1.9-58.75.3-1.3.56-1.74.91-1.81,18.44-.13,383.84.04,501.39-.02,3.42.04,7.94.84,11.59,1.91,38.49,11.59,35.97,65.33-3.41,73.13-87.09,2.55-392.82.03-429.5.92-.28.05-.42.26-.38.85.05.9.57,2.82,1.43,5.56,16.49,53.69,65.71,94.27,122.53,99.03,86.27.65,307.68-1.23,331.09.65,8.28,28.44,21.86,51.7,44.49,70.68l.07.07Z"/>
+    <path id="Top" class="st0" d="M834.84,548.63c-34.2-39.95-82.6-67.45-135.37-74.22-79.51-1-259.81,2.02-289-1.21-48.08-13.36-53.83-79.26-9.21-100.81,2.84-1.56,9.23-3.78,11.42-4.07,22.92-.07,450.67.02,470.97-.03.34-.03.6-.26.86-1.05,3.92-20.48,4.09-44.09,1.45-64.94-12.89-105.88-103.92-190.06-212.41-191.75-95.5-.54-247.36.2-340.82-.09-98.24,9.15-179.11,87.33-193.68,184.14-14.09,85.25,26.11,174.77,99.62,220.43,33.58,21.57,75.69,33.9,117.45,33.65,20.52-.03,236.58.02,312.68,0,68.4-.55,127.42,52.57,139.91,118.12.69,3.04,1.71,6.21,4.04,8.16,2.12,1.89,5.49,2.72,8.44,3.18,21.49,3.19,41.2,11.61,58.02,23.97,1.03.72,2,1.35,2.89,1.8,1.63.83,2.91.97,3.77.19,1.31-1.06,1.64-4.93,1.65-7.26.25-11.06-.33-22.23-1.7-33.03-5.33-42.71-23.5-83.14-50.86-115.04l-.13-.16ZM308.84,369.49c-10.33,22.63-13.69,48.76-9.75,73.27.68,4.3,1.59,8.57,2.7,12.77.46,1.87,1.2,4.39,1.05,5.95-.33,4.11-5.92.93-8.29-.15-23.79-11.78-43.84-30.08-57.88-52.61-55.73-88.86.44-209.13,106.26-219.75,5.99-.55,10.32-.78,15.28-.81,80.71-.04,292.67.03,315.26,0,62.34-.71,118.43,41.31,136.61,99.49.95,2.95,1.93,5.73.82,5.88-19.28.05-280.31-.02-353.98,0-8.22,0-15.14,0-20.46,0-55.71-3.35-104.96,26.18-127.54,75.76l-.09.19Z"/>
+    <path id="Pin" class="st0" d="M865.28,748.45c-14.93-14.68-35.17-23.01-55.95-22.07-23.66-.06-46.37,12.55-59.86,31.85-36.52,53.36,11.7,118.39,55.12,151.62,2.13,1.69,4.82,3.49,7.32,3.75,2.83.37,5.56-1.2,7.78-3.07,16.3-14.15,33.45-32.27,46.31-52.06,23.04-33.81,31.33-78.18-.56-109.86l-.16-.16ZM833.87,820.15c-27.2,32.01-72.07-13.23-40.04-40.64,16.46-13.33,41.47-2.73,45.55,17.29,1.72,7.36-.06,16.8-5.36,23.15l-.15.19Z"/>
+  </g>
+</svg></div>
+        <div class="meta"><strong>Original Logo (Warm Light)</strong><span class="mono">apps/web-client/src/assets/safe-roam.svg · #d9303f</span></div>
+      </div>
+        
+      <div class="tile">
+        <div class="stage stage-dark"><svg id="SafeRoam" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 1024 1024">
+  <defs>
+    <style>
+      .st0 {
+        fill: #d9303f;
+      }
+    </style>
+  </defs>
+  <g id="Group">
+    <path id="Bottom" class="st0" d="M719.56,905.95c.72.68,1.05,1.05,1.03,1.22,0,.09-.11.13-.27.14-3.48.02-18.94,0-41.83,0-110.3-1.26-335.09,2.71-363.9-1.89-94.43-17.03-167.79-96.68-177.15-191.68-2.04-19.01-1.4-40.3,1.9-58.75.3-1.3.56-1.74.91-1.81,18.44-.13,383.84.04,501.39-.02,3.42.04,7.94.84,11.59,1.91,38.49,11.59,35.97,65.33-3.41,73.13-87.09,2.55-392.82.03-429.5.92-.28.05-.42.26-.38.85.05.9.57,2.82,1.43,5.56,16.49,53.69,65.71,94.27,122.53,99.03,86.27.65,307.68-1.23,331.09.65,8.28,28.44,21.86,51.7,44.49,70.68l.07.07Z"/>
+    <path id="Top" class="st0" d="M834.84,548.63c-34.2-39.95-82.6-67.45-135.37-74.22-79.51-1-259.81,2.02-289-1.21-48.08-13.36-53.83-79.26-9.21-100.81,2.84-1.56,9.23-3.78,11.42-4.07,22.92-.07,450.67.02,470.97-.03.34-.03.6-.26.86-1.05,3.92-20.48,4.09-44.09,1.45-64.94-12.89-105.88-103.92-190.06-212.41-191.75-95.5-.54-247.36.2-340.82-.09-98.24,9.15-179.11,87.33-193.68,184.14-14.09,85.25,26.11,174.77,99.62,220.43,33.58,21.57,75.69,33.9,117.45,33.65,20.52-.03,236.58.02,312.68,0,68.4-.55,127.42,52.57,139.91,118.12.69,3.04,1.71,6.21,4.04,8.16,2.12,1.89,5.49,2.72,8.44,3.18,21.49,3.19,41.2,11.61,58.02,23.97,1.03.72,2,1.35,2.89,1.8,1.63.83,2.91.97,3.77.19,1.31-1.06,1.64-4.93,1.65-7.26.25-11.06-.33-22.23-1.7-33.03-5.33-42.71-23.5-83.14-50.86-115.04l-.13-.16ZM308.84,369.49c-10.33,22.63-13.69,48.76-9.75,73.27.68,4.3,1.59,8.57,2.7,12.77.46,1.87,1.2,4.39,1.05,5.95-.33,4.11-5.92.93-8.29-.15-23.79-11.78-43.84-30.08-57.88-52.61-55.73-88.86.44-209.13,106.26-219.75,5.99-.55,10.32-.78,15.28-.81,80.71-.04,292.67.03,315.26,0,62.34-.71,118.43,41.31,136.61,99.49.95,2.95,1.93,5.73.82,5.88-19.28.05-280.31-.02-353.98,0-8.22,0-15.14,0-20.46,0-55.71-3.35-104.96,26.18-127.54,75.76l-.09.19Z"/>
+    <path id="Pin" class="st0" d="M865.28,748.45c-14.93-14.68-35.17-23.01-55.95-22.07-23.66-.06-46.37,12.55-59.86,31.85-36.52,53.36,11.7,118.39,55.12,151.62,2.13,1.69,4.82,3.49,7.32,3.75,2.83.37,5.56-1.2,7.78-3.07,16.3-14.15,33.45-32.27,46.31-52.06,23.04-33.81,31.33-78.18-.56-109.86l-.16-.16ZM833.87,820.15c-27.2,32.01-72.07-13.23-40.04-40.64,16.46-13.33,41.47-2.73,45.55,17.29,1.72,7.36-.06,16.8-5.36,23.15l-.15.19Z"/>
+  </g>
+</svg></div>
+        <div class="meta"><strong>Original Logo (Near Black)</strong><span class="mono">apps/web-client/public/icon.svg · #d9303f</span></div>
+      </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Generated App Icons (Rasterized from Original safe-roam.svg)</h2>
+      <div class="grid">
+        
+      <div class="tile">
+        <div class="stage stage-light"><img src="data:image/png;base64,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" alt="192 icon"></div>
+        <div class="meta"><strong>PWA 192×192 PNG</strong><span class="mono">public/pwa-192x192.png · 2065 B</span></div>
+      </div>
+        
+      <div class="tile">
+        <div class="stage stage-dark"><img src="data:image/png;base64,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" alt="512 icon"></div>
+        <div class="meta"><strong>PWA 512×512 PNG</strong><span class="mono">public/pwa-512x512.png · 6336 B</span></div>
+      </div>
+        
+      <div class="tile">
+        <div class="stage stage-dark"><img src="data:image/png;base64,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" alt="Maskable icon"></div>
+        <div class="meta"><strong>Maskable 512×512 PNG</strong><span class="mono">public/pwa-maskable-512x512.png · #0A0A0B bg</span></div>
+      </div>
+        
+      <div class="tile">
+        <div class="stage stage-dark"><img src="data:image/png;base64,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" alt="Apple touch icon"></div>
+        <div class="meta"><strong>Apple Touch 180×180 PNG</strong><span class="mono">public/apple-touch-icon.png · #0A0A0B bg</span></div>
+      </div>
+        
+      <div class="tile">
+        <div class="stage stage-light"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAB8ElEQVR42sVXLXPCQBCNQFQgIhAVERGIiooVCERnFoFAVCAqERUIRAWioqICh+gPqIhAVFRUViARFRUVFRWZnQpEBQJRgUBE0LmZzczONRe45ADxJpmby967/Xi78QjQOyZ23VglwNACgQsCPgHeE2BMgJuC+CDAW76AFYE2AS5LHKzjhwCbuxJQhyfi44RvMrHEKwGuhB31frGNgK/dfEqA9RJJpuw9aJ7w8wiMtcMrjrL9Ttgd5RGYC7cHjkvuk23PTQRqguUsw8AJAfYL5EKKL2G/lkUgFBsm2uFnBPjtsCrCLAKB2PAs1isaexcITDmQVsBCJOCl+DDiUOxNih/FYTe8NhJrp/vuBSo2a1EJPa2EmodoRv0MGU3fVSIOmFhLoEuA1xquZLLZ9oKBJsebkg2pXaQbnhPgiwhJWYyLzgNVjn3LEgMWtI1Jhm0GkjLoiXAm7NmDEvC4pFMvPB2DQEU0upWJQOhQaiNDS17l9QKXBGKDJ5SMD6WimtrxskTbjTIUs8MV0NlWBekEvHao++M8PdA3Dx2PZD6X3jsBNlgVEzkXZsUodjiU1rSkjPImIjn9LDL0fGYB6eY3MQv+G/dMzOvstjKV0GBbDdFP1BNshKjL41nMN7DBVPySKTu/3KK9YyihZ0po79i/53+QLnn3ejgA5gAAAABJRU5ErkJggg==" alt="Favicon 32"></div>
+        <div class="meta"><strong>Favicon 32×32 PNG (+ ICO 16/32/48)</strong><span class="mono">public/favicon-32x32.png & favicon.ico</span></div>
+      </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>3. SOS Graphics &amp; Illustrations (Red &amp; Black)</h2>
+      <div class="grid">
+        
+      <div class="tile">
+        <div class="stage stage-dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="sr-sos-m">
+  <title id="sr-sos-m">Emergency SOS</title>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#D92D4B" stroke="#FFFFFF" stroke-width="3"/>
+  <path d="M32 14 L50 46 H14 Z" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round"/>
+  <line x1="32" y1="25" x2="32" y2="36" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="32" cy="41.5" r="2.2" fill="#FFFFFF"/>
+</svg>
+</div>
+        <div class="meta"><strong>SOS Button Mark</strong><span class="mono">sos-button-mark.svg · #D92D4B + white ring</span></div>
+      </div>
+        
+      <div class="tile">
+        <div class="stage stage-dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-labelledby="sr-sos-r">
+  <title id="sr-sos-r">3-second SOS countdown ring</title>
+  <circle cx="60" cy="60" r="52" fill="#2A0E14" stroke="#63636B" stroke-width="6"/>
+  <circle cx="60" cy="60" r="52" fill="none" stroke="#D92D4B" stroke-width="6" stroke-dasharray="218 327" stroke-linecap="round" transform="rotate(-90 60 60)"/>
+  <circle cx="60" cy="60" r="40" fill="#D92D4B" stroke="#F04462" stroke-width="2"/>
+  <text x="60" y="69" text-anchor="middle" fill="#FFFFFF" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="28" font-weight="600">3</text>
+</svg>
+</div>
+        <div class="meta"><strong>SOS Countdown Ring</strong><span class="mono">sos-countdown-ring.svg</span></div>
+      </div>
+        
+      <div class="tile">
+        <div class="stage stage-dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" role="img" aria-labelledby="ill-ec">
+  <title id="ill-ec">No trusted contacts yet</title>
+  <rect x="8" y="8" width="144" height="104" rx="14" fill="#141416" stroke="#63636B" stroke-width="2"/>
+  <path d="M52 60 H108" stroke="#63636B" stroke-width="2.5" stroke-dasharray="5 5" stroke-linecap="round"/>
+  <circle cx="48" cy="60" r="20" fill="#1C1C20" stroke="#F04462" stroke-width="2.5"/>
+  <circle cx="48" cy="54" r="6" fill="none" stroke="#D4D4D8" stroke-width="2.5"/>
+  <path d="M36 71 A13 13 0 0 1 60 71" fill="none" stroke="#D4D4D8" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="112" cy="60" r="20" fill="#1C1C20" stroke="#7A7A85" stroke-width="2.5" stroke-dasharray="4 4"/>
+  <line x1="112" y1="51" x2="112" y2="69" stroke="#F04462" stroke-width="2.8" stroke-linecap="round"/>
+  <line x1="103" y1="60" x2="121" y2="60" stroke="#F04462" stroke-width="2.8" stroke-linecap="round"/>
+</svg>
+</div>
+        <div class="meta"><strong>Empty Contacts</strong><span class="mono">ill-empty-contacts.svg</span></div>
+      </div>
+        
+      <div class="tile">
+        <div class="stage stage-dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" role="img" aria-labelledby="ill-ej">
+  <title id="ill-ej">No active journey</title>
+  <rect x="8" y="8" width="144" height="104" rx="14" fill="#141416" stroke="#63636B" stroke-width="2"/>
+  <path d="M36 82 C54 82 54 40 80 40 C106 40 100 66 122 66" fill="none" stroke="#F04462" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="6 6"/>
+  <circle cx="36" cy="82" r="7" fill="#2A0E14" stroke="#F04462" stroke-width="3"/>
+  <path d="M122 44 C114 44 109 50 109 57 C109 65 122 76 122 76 C122 76 135 65 135 57 C135 50 130 44 122 44 Z" fill="#1C1C20" stroke="#FF8FA3" stroke-width="2.5"/>
+  <circle cx="122" cy="56" r="4" fill="#F04462"/>
+</svg>
+</div>
+        <div class="meta"><strong>Empty Journeys</strong><span class="mono">ill-empty-journeys.svg</span></div>
+      </div>
+        
+      <div class="tile">
+        <div class="stage stage-dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" role="img" aria-labelledby="ill-err">
+  <title id="ill-err">Unable to load</title>
+  <rect x="8" y="8" width="144" height="104" rx="14" fill="#2A0E14" stroke="#F04462" stroke-width="2"/>
+  <circle cx="80" cy="60" r="30" fill="#141416" stroke="#F04462" stroke-width="3"/>
+  <line x1="80" y1="44" x2="80" y2="62" stroke="#FF8FA3" stroke-width="4.5" stroke-linecap="round"/>
+  <circle cx="80" cy="73" r="3" fill="#FF8FA3"/>
+</svg>
+</div>
+        <div class="meta"><strong>Error State</strong><span class="mono">ill-error.svg</span></div>
+      </div>
+        
+      <div class="tile">
+        <div class="stage stage-dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" role="img" aria-labelledby="ill-off">
+  <title id="ill-off">Offline — SOS has not been sent</title>
+  <rect x="8" y="8" width="144" height="104" rx="14" fill="#2B200B" stroke="#F2B649" stroke-width="2"/>
+  <path d="M42 54 A54 54 0 0 1 118 54" fill="none" stroke="#A1A1AA" stroke-width="4" stroke-linecap="round"/>
+  <path d="M56 68 A34 34 0 0 1 104 68" fill="none" stroke="#F2B649" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="80" cy="82" r="5" fill="#F2B649"/>
+  <line x1="46" y1="30" x2="114" y2="94" stroke="#F04462" stroke-width="4.5" stroke-linecap="round"/>
+</svg>
+</div>
+        <div class="meta"><strong>Offline State</strong><span class="mono">ill-offline.svg</span></div>
+      </div>
+        
+      <div class="tile">
+        <div class="stage stage-dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" role="img" aria-labelledby="ill-ok">
+  <title id="ill-ok">Confirmed</title>
+  <rect x="8" y="8" width="144" height="104" rx="14" fill="#0E291E" stroke="#3AC489" stroke-width="2"/>
+  <path d="M80 26 L108 36 V60 C108 78 96 90 80 96 C64 90 52 78 52 60 V36 Z" fill="#141416" stroke="#3AC489" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M67 60 L76 69 L95 50" fill="none" stroke="#7CE0B4" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</div>
+        <div class="meta"><strong>Success State</strong><span class="mono">ill-success.svg</span></div>
+      </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>4. Map Markers (Distinct Shapes + Red &amp; Black Palette)</h2>
+      <div class="grid">
+        
+      <div class="tile">
+        <div class="stage stage-dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="Active location">
+  <circle cx="20" cy="20" r="17" fill="#2A0E14" fill-opacity="0.7" stroke="#F04462" stroke-width="2"/>
+  <circle cx="20" cy="20" r="10" fill="#D92D4B" stroke="#FFFFFF" stroke-width="2.5"/>
+  <path d="M20 13 L25 23 L20 20.5 L15 23 Z" fill="#FFFFFF"/>
+</svg>
+</div>
+        <div class="meta"><strong>Active User (Circle)</strong><span class="mono">marker-user-active.svg</span></div>
+      </div>
+        
+      <div class="tile">
+        <div class="stage stage-dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 46" role="img" aria-label="Destination">
+  <path d="M20 3 C11 3 5 9 5 18 C5 29 20 43 20 43 C20 43 35 29 35 18 C35 9 29 3 20 3 Z" fill="#D92D4B" stroke="#FFFFFF" stroke-width="2.5"/>
+  <path d="M15 26 V12 L26 16 L15 20" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>
+</div>
+        <div class="meta"><strong>Destination (Teardrop Pin)</strong><span class="mono">marker-destination.svg</span></div>
+      </div>
+        
+      <div class="tile">
+        <div class="stage stage-dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 48" role="img" aria-label="SOS alert location">
+  <path d="M22 3 L40 21 L22 45 L4 21 Z" fill="#D92D4B" stroke="#FFFFFF" stroke-width="2.5" stroke-linejoin="round"/>
+  <line x1="22" y1="13" x2="22" y2="23" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="22" cy="29" r="2" fill="#FFFFFF"/>
+</svg>
+</div>
+        <div class="meta"><strong>SOS Alert (Diamond)</strong><span class="mono">marker-sos.svg</span></div>
+      </div>
+        
+      <div class="tile">
+        <div class="stage stage-dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 46" role="img" aria-label="Scheduled check-in">
+  <rect x="6" y="4" width="28" height="28" rx="7" fill="#8F4F06" stroke="#FFFFFF" stroke-width="2.5"/>
+  <path d="M16 32 L20 42 L24 32 Z" fill="#8F4F06" stroke="#FFFFFF" stroke-width="1.5" stroke-linejoin="round"/>
+  <circle cx="20" cy="18" r="8" fill="none" stroke="#FFFFFF" stroke-width="2.2"/>
+  <path d="M20 13 V18 L23.5 20" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>
+</svg>
+</div>
+        <div class="meta"><strong>Check-in (Square/Check)</strong><span class="mono">marker-checkin.svg</span></div>
+      </div>
+        
+      <div class="tile">
+        <div class="stage stage-dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="Stale last known location">
+  <circle cx="20" cy="20" r="15" fill="#1C1C20" stroke="#A1A1AA" stroke-width="2.5" stroke-dasharray="4 3"/>
+  <circle cx="20" cy="20" r="5" fill="#A1A1AA"/>
+</svg>
+</div>
+        <div class="meta"><strong>Stale Signal (Dashed Ring)</strong><span class="mono">marker-stale.svg</span></div>
+      </div>
+        
+      <div class="tile">
+        <div class="stage stage-dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 40" role="img" aria-label="Reported unsafe zone">
+  <path d="M22 4 L40 35 H4 Z" fill="#F2B649" stroke="#271702" stroke-width="2.5" stroke-linejoin="round"/>
+  <line x1="22" y1="15" x2="22" y2="24" stroke="#271702" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="22" cy="29.5" r="1.8" fill="#271702"/>
+</svg>
+</div>
+        <div class="meta"><strong>Unsafe Zone (Triangle)</strong><span class="mono">marker-unsafe-zone.svg</span></div>
+      </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>5. Login Backgrounds (SVG Only — No Photos)</h2>
+      <div class="grid-wide">
+        
+      <div class="tile">
+        <div class="stage stage-cover"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <defs>
+    <linearGradient id="pbd" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0A0A0B"/>
+      <stop offset="60%" stop-color="#141416"/>
+      <stop offset="100%" stop-color="#2A0E14"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="900" fill="url(#pbd)"/>
+  <g fill="none" stroke="#F04462" stroke-opacity="0.14" stroke-width="1.5">
+    <path d="M-40 660 C180 560 360 720 620 600 C880 480 1020 560 1240 440"/>
+    <path d="M-40 720 C210 620 400 780 650 660 C900 540 1050 620 1240 500"/>
+    <path d="M-40 780 C240 680 430 840 680 720 C930 600 1080 680 1240 560"/>
+    <path d="M-40 520 C160 440 340 580 580 470 C820 360 990 420 1240 310" stroke-opacity="0.09"/>
+    <path d="M-40 380 C180 310 350 430 600 320 C840 215 1010 270 1240 175" stroke-opacity="0.06"/>
+  </g>
+  <g fill="none" stroke="#63636B" stroke-opacity="0.16" stroke-width="1">
+    <circle cx="960" cy="240" r="140"/>
+    <circle cx="960" cy="240" r="240"/>
+    <circle cx="960" cy="240" r="340"/>
+  </g>
+</svg>
+</div>
+        <div class="meta"><strong>PWA Login (Dark)</strong><span class="mono">login-bg-pwa-dark.svg · #0A0A0B → #1C1013</span></div>
+      </div>
+        
+      <div class="tile">
+        <div class="stage stage-cover"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <defs>
+    <linearGradient id="pbl" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FAF9F7"/>
+      <stop offset="65%" stop-color="#F4F1EC"/>
+      <stop offset="100%" stop-color="#FBECEF"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="900" fill="url(#pbl)"/>
+  <g fill="none" stroke="#D92D4B" stroke-opacity="0.12" stroke-width="1.5">
+    <path d="M-40 660 C180 560 360 720 620 600 C880 480 1020 560 1240 440"/>
+    <path d="M-40 720 C210 620 400 780 650 660 C900 540 1050 620 1240 500"/>
+    <path d="M-40 780 C240 680 430 840 680 720 C930 600 1080 680 1240 560"/>
+    <path d="M-40 520 C160 440 340 580 580 470 C820 360 990 420 1240 310" stroke-opacity="0.08"/>
+  </g>
+  <g fill="none" stroke="#857F77" stroke-opacity="0.12" stroke-width="1">
+    <circle cx="960" cy="240" r="140"/>
+    <circle cx="960" cy="240" r="240"/>
+  </g>
+</svg>
+</div>
+        <div class="meta"><strong>PWA Login (Light)</strong><span class="mono">login-bg-pwa-light.svg · #FAF9F7 → #FBECEF</span></div>
+      </div>
+        
+      <div class="tile">
+        <div class="stage stage-cover"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <defs>
+    <linearGradient id="abd" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#0A0A0B"/>
+      <stop offset="100%" stop-color="#141416"/>
+    </linearGradient>
+    <pattern id="grid-d" width="72" height="72" patternUnits="userSpaceOnUse">
+      <path d="M72 0 H0 V72" fill="none" stroke="#27272C" stroke-width="1" stroke-opacity="0.55"/>
+    </pattern>
+  </defs>
+  <rect width="1440" height="900" fill="url(#abd)"/>
+  <rect width="1440" height="900" fill="url(#grid-d)"/>
+  <g fill="none" stroke="#F04462" stroke-opacity="0.14" stroke-width="1.5">
+    <path d="M0 640 H360 L480 520 H920 L1060 380 H1440"/>
+    <path d="M0 712 H420 L540 592 H980 L1120 452 H1440" stroke-opacity="0.08"/>
+    <circle cx="480" cy="520" r="6" fill="#F04462" fill-opacity="0.22"/>
+    <circle cx="920" cy="520" r="6" fill="#F04462" fill-opacity="0.22"/>
+    <circle cx="1060" cy="380" r="8" fill="#F04462" fill-opacity="0.28"/>
+  </g>
+</svg>
+</div>
+        <div class="meta"><strong>Admin Login (Dark)</strong><span class="mono">login-bg-admin-dark.svg</span></div>
+      </div>
+        
+      <div class="tile">
+        <div class="stage stage-cover"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <defs>
+    <linearGradient id="abl" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#FAF9F7"/>
+      <stop offset="100%" stop-color="#E6EDF1"/>
+    </linearGradient>
+    <pattern id="grid-l" width="72" height="72" patternUnits="userSpaceOnUse">
+      <path d="M72 0 H0 V72" fill="none" stroke="#E8E3DC" stroke-width="1" stroke-opacity="0.65"/>
+    </pattern>
+  </defs>
+  <rect width="1440" height="900" fill="url(#abl)"/>
+  <rect width="1440" height="900" fill="url(#grid-l)"/>
+  <g fill="none" stroke="#D92D4B" stroke-opacity="0.14" stroke-width="1.5">
+    <path d="M0 640 H360 L480 520 H920 L1060 380 H1440"/>
+    <path d="M0 712 H420 L540 592 H980 L1120 452 H1440" stroke-opacity="0.08"/>
+    <circle cx="480" cy="520" r="6" fill="#D92D4B" fill-opacity="0.22"/>
+    <circle cx="920" cy="520" r="6" fill="#D92D4B" fill-opacity="0.22"/>
+    <circle cx="1060" cy="380" r="8" fill="#D92D4B" fill-opacity="0.28"/>
+  </g>
+</svg>
+</div>
+        <div class="meta"><strong>Admin Login (Light)</strong><span class="mono">login-bg-admin-light.svg</span></div>
+      </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>6. Verified WCAG 2.1 Contrast Table</h2>
+      <table>
+        <thead><tr><th>Mode</th><th>Pair</th><th>Ratio</th><th>Result</th></tr></thead>
+        <tbody>
+          <tr><td>Light</td><td><span class="swatch" style="background:#111318"></span>#111318 text on #FAF9F7 / #FFFFFF / #F4F1EC</td><td class="mono">17.66 / 18.58 / 16.49:1</td><td class="pass">PASS (≥4.5:1)</td></tr>
+          <tr><td>Light</td><td><span class="swatch" style="background:#B81D38"></span>#B81D38 red text on #FAF9F7 / #FFFFFF / #F4F1EC</td><td class="mono">6.10 / 6.42 / 5.70:1</td><td class="pass">PASS (fixed #D92D4B on inset 4.21:1)</td></tr>
+          <tr><td>Light</td><td><span class="swatch" style="background:#D92D4B"></span>#FFFFFF text on #D92D4B SOS/112 button</td><td class="mono">4.74:1</td><td class="pass">PASS (≥4.5:1)</td></tr>
+          <tr><td>Light</td><td><span class="swatch" style="background:#111318"></span>#FFFFFF text on #111318 everyday primary button</td><td class="mono">18.58:1</td><td class="pass">PASS (≥4.5:1)</td></tr>
+          <tr><td>Dark</td><td><span class="swatch" style="background:#F5F3EF"></span>#F5F3EF text on #0A0A0B / #141416 / #1C1C20</td><td class="mono">17.86 / 16.60 / 15.33:1</td><td class="pass">PASS (≥4.5:1)</td></tr>
+          <tr><td>Dark</td><td><span class="swatch" style="background:#F04462"></span>#F04462 red text/accent on #0A0A0B / #141416 / #1C1C20</td><td class="mono">5.38 / 5.00 / 4.62:1</td><td class="pass">PASS (≥4.5:1)</td></tr>
+          <tr><td>Dark</td><td><span class="swatch" style="background:#D92D4B"></span>#FFFFFF text on #D92D4B SOS/112 button</td><td class="mono">4.74:1</td><td class="pass">PASS (never #F04462 = 3.68:1)</td></tr>
+          <tr><td>Dark</td><td><span class="swatch" style="background:#FFFFFF"></span>#FFFFFF SOS ring on #141416</td><td class="mono">18.40:1</td><td class="pass">PASS (≥3:1)</td></tr>
+          <tr><td>Dark</td><td><span class="swatch" style="background:#63636B"></span>#63636B card border on #0A0A0B / #141416</td><td class="mono">3.32 / 3.09:1</td><td class="pass">PASS (≥3:1)</td></tr>
+          <tr><td>Dark</td><td><span class="swatch" style="background:#F5F3EF"></span>#0A0A0B text on #F5F3EF everyday primary button</td><td class="mono">17.86:1</td><td class="pass">PASS (≥4.5:1)</td></tr>
+        </tbody>
+      </table>
+      <p class="note" style="margin-top:8px;">All teal logos, teal PNG/ICO icons, and Stage 3 logo options are preserved unused in <code>docs/design/archived-teal-assets/</code>.</p>
+    </section>
+  </div>
+</body>
+</html>

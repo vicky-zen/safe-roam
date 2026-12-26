@@ -1,15 +1,42 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, BellRing, Check, Clock, Compass, LoaderCircle, MapPin, Radio, Share2, ShieldAlert, ShieldCheck, Users } from 'lucide-react';
+import {
+  ArrowRight,
+  BellRing,
+  Check,
+  Clock,
+  Compass,
+  LoaderCircle,
+  MapPin,
+  Phone,
+  Radio,
+  Share2,
+  ShieldCheck,
+  Users,
+  Wifi,
+  WifiOff,
+} from 'lucide-react';
 import { api } from '../../lib/api';
 import { cacheEmergencyContacts } from '../../lib/pingQueue';
 import { validateDestination } from '../../lib/validation';
 import { useResource } from '../../hooks/useResources';
-import { TRANSPORT_ICONS, LABEL_CLASS, inputClass, FieldError, BTN_PRIMARY, BTN_BRAND, BTN_SECONDARY, message, StatusTag } from '../../lib/ui';
+import {
+  TRANSPORT_ICONS,
+  LABEL_CLASS,
+  inputClass,
+  FieldError,
+  BTN_PRIMARY,
+  BTN_EMERGENCY,
+  BTN_SECONDARY,
+  message,
+  StatusTag,
+} from '../../lib/ui';
+import { SosCountdown } from '../../components/SosCountdown';
 import type { View, Session, Contact, Alert, Checkin, ClientConfig } from '../../types/app';
 
 export function Home({
   config,
   active,
+  isOffline = false,
   onChanged,
   onShareToken,
   onSos,
@@ -18,6 +45,7 @@ export function Home({
 }: {
   config: ClientConfig;
   active: Session | null;
+  isOffline?: boolean;
   onChanged: () => Promise<void>;
   onShareToken: (token: string | null) => void;
   onSos: () => void;
@@ -90,7 +118,6 @@ export function Home({
     navigator.geolocation.getCurrentPosition(
       (position) => void launchSession(position.coords.latitude, position.coords.longitude),
       () => {
-        // Graceful fallback in preview iframes where geolocation permission is unavailable
         void launchSession(12.9716, 77.5946);
       },
       { enableHighAccuracy: true, timeout: 6_000 }
@@ -125,66 +152,92 @@ export function Home({
     }
   }
 
+  const lastPingLabel = active?.lastPingAt
+    ? new Date(active.lastPingAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : 'Acquiring…';
+
   return (
     <div className="space-y-6">
-      {/* Hero Status Banner */}
-      <section
-        className={`relative overflow-hidden rounded-3xl border p-5 sm:p-8 ${
-          active
-            ? 'border-[#0F9D68]/30 bg-gradient-to-br from-[#0F241E] to-[#0B1714] text-white'
-            : 'border-[#E8E3DC] bg-white text-[#111318] dark:border-[#252A36] dark:bg-[#14171F] dark:text-[#F5F3EF]'
-        }`}
-      >
-        <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
-          <div className="min-w-0 max-w-xl space-y-2.5">
-            <div className="flex items-center gap-2">
-              <span
-                className={`inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.16em] uppercase ${
-                  active ? 'text-[#6EE7B7]' : 'text-[#D92D4B] dark:text-[#F04462]'
-                }`}
-              >
-                <Radio className="h-3.5 w-3.5" />
-                {active ? 'Live Passive Protection' : 'Standing By'}
-              </span>
-            </div>
-            <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-              {active ? 'You are being looked after.' : 'Where are you headed next?'}
+      {/* Status Banner — SafeRoam warm light / neutral near-black */}
+      <section className="rounded-2xl border border-sr-border-card bg-sr-surface p-5 text-sr-ink sm:p-6">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="min-w-0 max-w-xl space-y-2">
+            <StatusTag
+              tone={active ? 'emerald' : 'neutral'}
+              label={active ? 'Journey monitoring active' : 'Ready to start'}
+            />
+            <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
+              {active ? 'Active journey in progress' : 'Where are you headed?'}
             </h2>
-            <p
-              className={`text-sm leading-relaxed ${
-                active ? 'text-white/80' : 'text-[#5C6270] dark:text-[#949BA8]'
-              }`}
-            >
+            <p className="text-sm leading-relaxed text-sr-ink-muted">
               {active
-                ? `Monitoring started at ${new Date(active.startedAt).toLocaleTimeString([], {
+                ? `Started at ${new Date(active.startedAt).toLocaleTimeString([], {
                     hour: '2-digit',
                     minute: '2-digit',
-                  })}. SafeRoam watches for prolonged stops, late arrival, and signal silence.`
-                : 'Start a monitored journey in seconds. SafeRoam notifies your trusted circle automatically if an anomaly occurs.'}
+                  })}. SafeRoam watches for prolonged stops, late arrival, and missed pings.`
+                : 'Call 112 right away in an emergency, or start a monitored journey to share updates with your trusted contacts.'}
             </p>
           </div>
 
-          {/* Crisp Shield Emblem */}
-          <div className="relative flex h-24 w-24 shrink-0 items-center justify-center self-start sm:self-center">
-            <span
-              className={`absolute inset-0 rounded-full ${
-                active ? 'bg-[#10B981]/20 ring-1 ring-[#34D399]/30' : 'bg-[#D92D4B]/8 dark:bg-[#F04462]/12'
-              }`}
-            />
-            <div
-              className={`relative flex h-20 w-20 flex-col items-center justify-center rounded-full border ${
-                active
-                  ? 'border-[#34D399]/50 bg-[#0F9D68] text-white shadow-lg shadow-[#0F9D68]/25'
-                  : 'border-[#E8E3DC] bg-[#FAF9F7] text-[#111318] dark:border-[#252A36] dark:bg-[#1C202B] dark:text-[#F5F3EF]'
-              }`}
-            >
-              <ShieldCheck className="h-6 w-6" />
-              <span className="mt-0.5 font-mono text-[10px] font-bold tracking-widest">
-                {active ? 'LIVE' : 'READY'}
-              </span>
+          {!active && (
+            <div className="flex shrink-0 flex-wrap gap-2.5">
+              <a
+                href={`tel:${config.market.emergencyNumber}`}
+                className={`${BTN_EMERGENCY} min-h-[48px] px-5 text-base`}
+              >
+                <Phone className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>Call {config.market.emergencyNumber}</span>
+              </a>
+            </div>
+          )}
+        </div>
+
+        {/* 1-second glance bar when a journey is active */}
+        {active && (
+          <div
+            role="region"
+            aria-label="Active journey status at a glance"
+            className="mt-5 grid grid-cols-2 gap-3 rounded-xl border border-sr-border-control bg-sr-inset p-3.5 sm:grid-cols-4"
+          >
+            <div>
+              <p className="text-xs text-sr-ink-muted">Status</p>
+              <p className="mt-0.5 inline-flex items-center gap-1.5 text-sm font-bold text-sr-success-soft-ink">
+                <Radio className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Active</span>
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-sr-ink-muted">Last ping</p>
+              <p className="mt-0.5 font-mono text-sm font-bold text-sr-ink tabular">
+                {lastPingLabel}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-sr-ink-muted">Location</p>
+              <p className="mt-0.5 inline-flex items-center gap-1.5 text-sm font-bold text-sr-ink">
+                <ShieldCheck className="h-4 w-4 shrink-0 text-sr-brand-text" aria-hidden="true" />
+                <span>Sharing on</span>
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-sr-ink-muted">Connection</p>
+              <p
+                className={`mt-0.5 inline-flex items-center gap-1.5 text-sm font-bold ${
+                  isOffline
+                    ? 'text-sr-warning-soft-ink'
+                    : 'text-sr-success-soft-ink'
+                }`}
+              >
+                {isOffline ? (
+                  <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Wifi className="h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
+                <span>{isOffline ? 'Offline' : 'Online'}</span>
+              </p>
             </div>
           </div>
-        </div>
+        )}
       </section>
 
       {/* Primary Action Grid */}
@@ -193,21 +246,21 @@ export function Home({
           <form
             onSubmit={start}
             noValidate
-            className="space-y-6 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-7 dark:border-[#252A36] dark:bg-[#14171F] lg:col-span-7"
+            className="space-y-5 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6 lg:col-span-7"
           >
             <div>
-              <h3 className="text-lg font-extrabold tracking-tight text-[#111318] dark:text-[#F5F3EF]">
-                Launch a protected journey
+              <h3 className="text-lg font-bold tracking-tight text-sr-ink">
+                Start journey
               </h3>
-              <p className="mt-1 text-xs text-[#5C6270] dark:text-[#949BA8]">
-                Choose your destination, expected travel window, and mode of transit.
+              <p className="mt-1 text-sm text-sr-ink-muted">
+                Choose your destination, expected travel time, and mode of transit.
               </p>
             </div>
 
             <label className={LABEL_CLASS}>
               Destination
               <div className="relative">
-                <MapPin className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-[#8E94A0] dark:text-[#7E8594]" />
+                <MapPin className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-sr-ink-muted" aria-hidden="true" />
                 <input
                   value={destination}
                   aria-invalid={Boolean(destinationError)}
@@ -222,9 +275,9 @@ export function Home({
               <FieldError message={destinationError} />
             </label>
 
-            {/* Segmented Duration Selector */}
+            {/* Segmented Duration Selector — black/white selected */}
             <div className="space-y-2">
-              <span className="block text-xs font-semibold tracking-wide text-[#4C5260] dark:text-[#C6C1B8]">
+              <span className="block text-sm font-bold text-sr-ink">
                 Expected duration
               </span>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -234,11 +287,12 @@ export function Home({
                     <button
                       key={opt.value}
                       type="button"
+                      aria-pressed={selected}
                       onClick={() => setDuration(opt.value)}
-                      className={`min-h-[44px] rounded-xl border px-3 py-2 text-xs font-bold transition-all ${
+                      className={`min-h-[44px] rounded-[10px] border-[1.5px] px-3 py-2 text-sm font-bold transition-colors ${
                         selected
-                          ? 'border-[#111318] bg-[#111318] text-white dark:border-[#F5F3EF] dark:bg-[#F5F3EF] dark:text-[#111318]'
-                          : 'border-[#E4DFD7] bg-[#FAF9F7] text-[#4C5260] hover:border-[#C6BEB4] dark:border-[#252A36] dark:bg-[#1C202B] dark:text-[#C6C1B8] dark:hover:border-[#3A4152]'
+                          ? 'border-sr-brand bg-sr-brand text-sr-brand-ink'
+                          : 'border-sr-border-control bg-sr-canvas text-sr-ink hover:bg-sr-inset'
                       }`}
                     >
                       {opt.label}
@@ -248,9 +302,9 @@ export function Home({
               </div>
             </div>
 
-            {/* Transport Mode Cards */}
+            {/* Transport Mode Cards — subtle red accent border/ink, never solid SOS red */}
             <div className="space-y-2">
-              <span className="block text-xs font-semibold tracking-wide text-[#4C5260] dark:text-[#C6C1B8]">
+              <span className="block text-sm font-bold text-sr-ink">
                 Travel mode
               </span>
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
@@ -261,14 +315,15 @@ export function Home({
                     <button
                       key={opt.value}
                       type="button"
+                      aria-pressed={selected}
                       onClick={() => setTransportMode(opt.value)}
-                      className={`flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl border p-3 text-xs font-bold transition-all ${
+                      className={`flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-xl border-[1.5px] p-3 text-sm font-bold transition-colors ${
                         selected
-                          ? 'border-[#D92D4B] bg-[#FFF5F6] text-[#B41F3A] dark:border-[#F04462] dark:bg-[#F04462]/15 dark:text-[#FDA4AF]'
-                          : 'border-[#E4DFD7] bg-[#FAF9F7] text-[#4C5260] hover:border-[#C6BEB4] dark:border-[#252A36] dark:bg-[#1C202B] dark:text-[#C6C1B8] dark:hover:border-[#3A4152]'
+                          ? 'border-sr-brand-text bg-sr-brand-soft text-sr-brand-soft-ink'
+                          : 'border-sr-border-control bg-sr-canvas text-sr-ink-secondary hover:bg-sr-inset'
                       }`}
                     >
-                      <Icon className="h-4 w-4" />
+                      <Icon className="h-5 w-5" aria-hidden="true" />
                       <span>{opt.label}</span>
                     </button>
                   );
@@ -276,14 +331,14 @@ export function Home({
               </div>
             </div>
 
-            <button className={`${BTN_BRAND} w-full`} disabled={busy}>
+            <button className={`${BTN_PRIMARY} min-h-[48px] w-full text-base`} disabled={busy}>
               {busy ? (
                 <>
-                  <LoaderCircle className="h-4 w-4 animate-spin" /> Starting protection…
+                  <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden="true" /> Starting journey…
                 </>
               ) : (
                 <>
-                  Start monitored journey <ArrowRight className="h-4 w-4" />
+                  Start journey <ArrowRight className="h-5 w-5" aria-hidden="true" />
                 </>
               )}
             </button>
@@ -291,47 +346,47 @@ export function Home({
 
           {/* Right Summary Column */}
           <div className="space-y-4 lg:col-span-5">
-            <div className="rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F]">
-              <p className="text-[11px] font-bold tracking-[0.14em] uppercase text-[#8E94A0] dark:text-[#7E8594]">
-                Safety Readiness
+            <div className="rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6">
+              <p className="text-xs font-bold tracking-wide text-sr-ink-muted">
+                Safety readiness
               </p>
-              <div className="mt-4 divide-y divide-[#EFECE7] dark:divide-[#252A36]">
+              <div className="mt-3 divide-y divide-sr-border-subtle">
                 <button
                   type="button"
                   onClick={() => onNavigate('contacts')}
-                  className="flex min-h-[56px] w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:text-[#D92D4B] dark:hover:text-[#F04462]"
+                  className="flex min-h-[56px] w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:text-sr-brand-text"
                 >
                   <span className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F0EC] text-[#111318] dark:bg-[#1C202B] dark:text-[#F5F3EF]">
-                      <Users className="h-4 w-4" />
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-sr-border-subtle bg-sr-inset text-sr-ink">
+                      <Users className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <span className="min-w-0">
                       <strong className="block truncate text-sm font-bold">Trusted Circle</strong>
-                      <span className="block truncate text-xs text-[#5C6270] dark:text-[#949BA8]">
+                      <span className="block truncate text-xs text-sr-ink-muted">
                         Escalation contacts configured
                       </span>
                     </span>
                   </span>
-                  <span className="shrink-0 font-mono text-lg font-extrabold tabular">{contactsSummary.data.length}</span>
+                  <span className="shrink-0 font-mono text-lg font-bold tabular">{contactsSummary.data.length}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => onNavigate('checkins')}
-                  className="flex min-h-[56px] w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:text-[#D92D4B] dark:hover:text-[#F04462]"
+                  className="flex min-h-[56px] w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:text-sr-brand-text"
                 >
                   <span className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F0EC] text-[#111318] dark:bg-[#1C202B] dark:text-[#F5F3EF]">
-                      <Clock className="h-4 w-4" />
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-sr-border-subtle bg-sr-inset text-sr-ink">
+                      <Clock className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <span className="min-w-0">
                       <strong className="block truncate text-sm font-bold">Pending Check-ins</strong>
-                      <span className="block truncate text-xs text-[#5C6270] dark:text-[#949BA8]">
+                      <span className="block truncate text-xs text-sr-ink-muted">
                         Active arrival deadlines
                       </span>
                     </span>
                   </span>
-                  <span className="shrink-0 font-mono text-lg font-extrabold tabular">
+                  <span className="shrink-0 font-mono text-lg font-bold tabular">
                     {checkinsSummary.data.filter((c) => c.status === 'pending').length}
                   </span>
                 </button>
@@ -339,28 +394,28 @@ export function Home({
                 <button
                   type="button"
                   onClick={() => onNavigate('alerts')}
-                  className="flex min-h-[56px] w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:text-[#D92D4B] dark:hover:text-[#F04462]"
+                  className="flex min-h-[56px] w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:text-sr-brand-text"
                 >
                   <span className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F0EC] text-[#111318] dark:bg-[#1C202B] dark:text-[#F5F3EF]">
-                      <BellRing className="h-4 w-4" />
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-sr-border-subtle bg-sr-inset text-sr-ink">
+                      <BellRing className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <span className="min-w-0">
                       <strong className="block truncate text-sm font-bold">Safety Alerts</strong>
-                      <span className="block truncate text-xs text-[#5C6270] dark:text-[#949BA8]">
-                        Recorded activity &amp; status
+                      <span className="block truncate text-xs text-sr-ink-muted">
+                        Recorded activity and status
                       </span>
                     </span>
                   </span>
-                  <span className="shrink-0 font-mono text-lg font-extrabold tabular">{alertsSummary.data.length}</span>
+                  <span className="shrink-0 font-mono text-lg font-bold tabular">{alertsSummary.data.length}</span>
                 </button>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-[#E8E3DC] bg-[#F5F2EE] p-5 text-xs leading-relaxed text-[#5C6270] dark:border-[#252A36] dark:bg-[#14171F] dark:text-[#949BA8]">
-              <strong className="block font-bold text-[#111318] dark:text-[#F5F3EF]">Transparent browser tracking</strong>
-              <p className="mt-1">
-                SafeRoam transmits an encrypted location ping every 30 seconds while active. Mobile browsers can pause
+            <div className="rounded-xl border border-sr-border-card bg-sr-inset p-4 text-sm leading-relaxed text-sr-ink-secondary">
+              <strong className="block font-bold text-sr-ink">Browser tracking note</strong>
+              <p className="mt-1 text-xs leading-relaxed text-sr-ink-muted">
+                SafeRoam sends a location ping every 30 seconds while active. Mobile browsers can pause
                 background tabs; pair with the Android app for continuous background tracking.
               </p>
             </div>
@@ -368,26 +423,20 @@ export function Home({
         </div>
       ) : (
         <div className="grid gap-6 lg:grid-cols-12">
-          {/* Active Journey Telemetry Card */}
-          <article className="flex flex-col justify-between gap-6 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-7 dark:border-[#252A36] dark:bg-[#14171F] lg:col-span-7">
+          {/* Active Journey Controls Card */}
+          <article className="flex flex-col justify-between gap-6 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6 lg:col-span-7">
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <StatusTag tone="emerald" label="Monitoring Active" />
-                <span className="font-mono text-xs text-[#5C6270] dark:text-[#949BA8] tabular">
-                  Last ping: {active.lastPingAt ? new Date(active.lastPingAt).toLocaleTimeString() : 'Acquiring…'}
-                </span>
-              </div>
               <div>
-                <p className="text-[11px] font-bold tracking-[0.14em] uppercase text-[#8E94A0] dark:text-[#7E8594]">
+                <p className="text-xs font-bold tracking-wide text-sr-ink-muted">
                   Destination
                 </p>
-                <h3 className="mt-1 text-xl font-extrabold text-[#111318] dark:text-[#F5F3EF]">
+                <h3 className="mt-1 text-xl font-bold text-sr-ink">
                   {active.destAddress ?? 'Monitored route'}
                 </h3>
               </div>
 
-              <div className="space-y-2 pt-2">
-                <p className="text-xs font-semibold text-[#4C5260] dark:text-[#C6C1B8]">
+              <div className="space-y-2 pt-1">
+                <p className="text-sm font-bold text-sr-ink">
                   Pause anomaly reminders temporarily
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -405,30 +454,24 @@ export function Home({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 border-t border-[#EFECE7] pt-5 dark:border-[#252A36]">
+            <div className="flex flex-wrap items-center gap-3 border-t border-sr-border-subtle pt-5">
               <button type="button" className={`${BTN_PRIMARY} flex-1`} disabled={busy} onClick={() => void end()}>
-                <Check className="h-4 w-4" /> I arrived safely · End journey
+                <Check className="h-4 w-4" aria-hidden="true" /> I arrived safely · End journey
               </button>
               <button type="button" className={BTN_SECONDARY} onClick={() => onNavigate('tools')}>
-                <Share2 className="h-4 w-4" /> Share live link
+                <Share2 className="h-4 w-4" aria-hidden="true" /> Share live link
               </button>
             </div>
           </article>
 
-          {/* Commanding SOS Beacon Card */}
-          <button
-            type="button"
-            onClick={onSos}
-            className="group flex flex-col items-center justify-center gap-3 rounded-3xl border border-[#D92D4B] bg-gradient-to-br from-[#E11D48] to-[#B91C1C] p-8 text-center text-white shadow-xl shadow-[#D92D4B]/20 transition-transform active:scale-[0.99] lg:col-span-5"
-          >
-            <span className="flex h-20 w-20 items-center justify-center rounded-full bg-white/15 ring-8 ring-white/10 transition-transform group-hover:scale-105">
-              <ShieldAlert className="h-10 w-10" />
-            </span>
-            <strong className="text-3xl font-black tracking-wider">SOS</strong>
-            <span className="max-w-xs text-sm font-medium text-white/90">
-              Tap immediately to alert every active trusted contact with your live coordinates.
-            </span>
-          </button>
+          {/* Protected 3-second cancelable SOS countdown */}
+          <div className="lg:col-span-5">
+            <SosCountdown
+              onSend={onSos}
+              emergencyNumber={config.market.emergencyNumber}
+              isOffline={isOffline}
+            />
+          </div>
         </div>
       )}
     </div>

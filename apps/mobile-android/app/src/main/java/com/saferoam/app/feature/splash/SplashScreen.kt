@@ -142,7 +142,17 @@ L811.91 913.6
         Pair(topMeasure.length, bottomMeasure.length)
     }
 
-    LaunchedEffect(Unit) {
+    val animatorsEnabled = remember {
+        runCatching { android.animation.ValueAnimator.areAnimatorsEnabled() }.getOrDefault(true)
+    }
+
+    LaunchedEffect(animatorsEnabled) {
+        if (!animatorsEnabled) {
+            progress.snapTo(1f)
+            showFinalPin = true
+            onFinished()
+            return@LaunchedEffect
+        }
         progress.animateTo(
             targetValue = 1f,
             animationSpec = androidx.compose.animation.core.tween(

@@ -1,52 +1,158 @@
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
 
 @theme {
-  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Self-hosted Atkinson Hyperlegible + IBM Plex Mono via @fontsource (font-display: swap) */
+  --font-sans: "Atkinson Hyperlegible", "Noto Sans Tamil", "Noto Sans Devanagari", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  --color-canvas: #FAF9F7;
-  --color-surface: #FFFFFF;
-  --color-subtle: #F3F0EC;
-  --color-hairline: #E8E3DC;
-  --color-ink: #111318;
-  --color-ink-muted: #5C6270;
-  --color-brand: #D92D4B;
-  --color-brand-deep: #B41F3A;
-  --color-emerald: #0F9D68;
-  --color-amber: #D97706;
+  --color-canvas: var(--sr-canvas);
+  --color-surface: var(--sr-surface);
+  --color-subtle: var(--sr-inset);
+  --color-hairline: var(--sr-border-subtle);
+  --color-ink: var(--sr-ink);
+  --color-ink-muted: var(--sr-ink-muted);
+  --color-brand: var(--sr-brand);
+  --color-brand-deep: var(--sr-brand-hover);
+  --color-emerald: var(--sr-success);
+  --color-amber: var(--sr-warning);
+
+  --color-sr-canvas: var(--sr-canvas);
+  --color-sr-surface: var(--sr-surface);
+  --color-sr-inset: var(--sr-inset);
+  --color-sr-ink: var(--sr-ink);
+  --color-sr-ink-secondary: var(--sr-ink-secondary);
+  --color-sr-ink-muted: var(--sr-ink-muted);
+  --color-sr-border-card: var(--sr-border-card);
+  --color-sr-border-control: var(--sr-border-control);
+  --color-sr-border-subtle: var(--sr-border-subtle);
+
+  --color-sr-brand: var(--sr-brand);
+  --color-sr-brand-hover: var(--sr-brand-hover);
+  --color-sr-brand-ink: var(--sr-brand-ink);
+  --color-sr-brand-text: var(--sr-brand-text);
+  --color-sr-brand-soft: var(--sr-brand-soft);
+  --color-sr-brand-soft-ink: var(--sr-brand-soft-ink);
+
+  --color-sr-emergency: var(--sr-emergency);
+  --color-sr-emergency-hover: var(--sr-emergency-hover);
+  --color-sr-emergency-ink: var(--sr-emergency-ink);
+  --color-sr-emergency-text: var(--sr-emergency-text);
+  --color-sr-emergency-ring: var(--sr-emergency-ring);
+  --color-sr-emergency-soft: var(--sr-emergency-soft);
+  --color-sr-emergency-soft-ink: var(--sr-emergency-soft-ink);
+
+  --color-sr-success: var(--sr-success);
+  --color-sr-success-ink: var(--sr-success-ink);
+  --color-sr-success-soft: var(--sr-success-soft);
+  --color-sr-success-soft-ink: var(--sr-success-soft-ink);
+
+  --color-sr-warning: var(--sr-warning);
+  --color-sr-warning-ink: var(--sr-warning-ink);
+  --color-sr-warning-soft: var(--sr-warning-soft);
+  --color-sr-warning-soft-ink: var(--sr-warning-soft-ink);
+
+  --color-sr-info: var(--sr-info);
+  --color-sr-info-ink: var(--sr-info-ink);
+  --color-sr-info-soft: var(--sr-info-soft);
+  --color-sr-info-soft-ink: var(--sr-info-soft-ink);
 }
 
 :root {
   color-scheme: light;
   --sr-canvas: #FAF9F7;
   --sr-surface: #FFFFFF;
-  --sr-subtle: #F3F0EC;
+  --sr-inset: #F4F1EC;
+  --sr-subtle: #F4F1EC;
   --sr-hairline: #E8E3DC;
-  --sr-hairline-strong: #D6CFC5;
+  --sr-hairline-strong: #857F77;
   --sr-ink: #111318;
-  --sr-ink-secondary: #4C5260;
-  --sr-ink-muted: #6C7280;
-  --sr-brand: #D92D4B;
-  --sr-brand-hover: #B8203B;
-  --sr-success: #0F9D68;
-  --sr-amber: #D97706;
+  --sr-ink-secondary: #44403C;
+  --sr-ink-muted: #57534E;
+  --sr-border-card: #857F77;
+  --sr-border-control: #6B655E;
+  --sr-border-subtle: #E8E3DC;
+
+  /* Everyday primary actions: near-black in light mode, red accents only */
+  --sr-brand: #111318;
+  --sr-brand-hover: #27272A;
+  --sr-brand-ink: #FFFFFF;
+  --sr-brand-text: #B81D38;
+  --sr-brand-soft: #FFF1F3;
+  --sr-brand-soft-ink: #8E142B;
+  --sr-focus: #B81D38;
+
+  /* Emergency red — SOLID #D92D4B buttons RESERVED for SOS and Call 112 ONLY */
+  --sr-emergency: #D92D4B;
+  --sr-emergency-hover: #B81D38;
+  --sr-emergency-ink: #FFFFFF;
+  --sr-emergency-text: #B81D38;
+  --sr-emergency-ring: #D92D4B;
+  --sr-emergency-soft: #FFF1F3;
+  --sr-emergency-soft-ink: #8E142B;
+
+  --sr-success: #146B46;
+  --sr-success-ink: #FFFFFF;
+  --sr-success-soft: #E8F6EF;
+  --sr-success-soft-ink: #0E5235;
+  --sr-amber: #8F4F06;
+  --sr-warning: #8F4F06;
+  --sr-warning-ink: #FFFFFF;
+  --sr-warning-soft: #FDF3E3;
+  --sr-warning-soft-ink: #6E3B04;
+  --sr-info: #1E4E8C;
+  --sr-info-ink: #FFFFFF;
+  --sr-info-soft: #EBF2FB;
+  --sr-info-soft-ink: #163B6B;
 }
 
-.dark {
+.dark,
+[data-theme="dark"] {
   color-scheme: dark;
-  --sr-canvas: #0D0F14;
-  --sr-surface: #14171F;
-  --sr-subtle: #1C202B;
-  --sr-hairline: #252A36;
-  --sr-hairline-strong: #32394A;
+  --sr-canvas: #0A0A0B;
+  --sr-surface: #141416;
+  --sr-inset: #1C1C20;
+  --sr-subtle: #1C1C20;
+  --sr-hairline: #27272C;
+  --sr-hairline-strong: #63636B;
   --sr-ink: #F5F3EF;
-  --sr-ink-secondary: #C6C1B8;
-  --sr-ink-muted: #949BA8;
-  --sr-brand: #F04462;
-  --sr-brand-hover: #D92D4B;
-  --sr-success: #22C58B;
-  --sr-amber: #FBBF24;
+  --sr-ink-secondary: #D4D4D8;
+  --sr-ink-muted: #A1A1AA;
+  --sr-border-card: #63636B;
+  --sr-border-control: #7A7A85;
+  --sr-border-subtle: #27272C;
+
+  /* Everyday primary actions: off-white in dark mode, red accents only */
+  --sr-brand: #F5F3EF;
+  --sr-brand-hover: #E4E4E7;
+  --sr-brand-ink: #0A0A0B;
+  --sr-brand-text: #F04462;
+  --sr-brand-soft: #2A0E14;
+  --sr-brand-soft-ink: #FF8FA3;
+  --sr-focus: #F04462;
+
+  /* Emergency red — SOLID #D92D4B (never #F04462 behind white text) with white ring */
+  --sr-emergency: #D92D4B;
+  --sr-emergency-hover: #B81D38;
+  --sr-emergency-ink: #FFFFFF;
+  --sr-emergency-text: #F04462;
+  --sr-emergency-ring: #FFFFFF;
+  --sr-emergency-soft: #2A0E14;
+  --sr-emergency-soft-ink: #FF8FA3;
+
+  --sr-success: #3AC489;
+  --sr-success-ink: #052216;
+  --sr-success-soft: #0E291E;
+  --sr-success-soft-ink: #7CE0B4;
+  --sr-amber: #F2B649;
+  --sr-warning: #F2B649;
+  --sr-warning-ink: #271702;
+  --sr-warning-soft: #2B200B;
+  --sr-warning-soft-ink: #F7D084;
+  --sr-info: #7BB2FA;
+  --sr-info-ink: #071B36;
+  --sr-info-soft: #102138;
+  --sr-info-soft-ink: #B1D3FD;
 }
 
 @layer base {
@@ -61,9 +167,9 @@
     overflow-x: clip;
   }
 
-  .dark body,
-  .dark {
-    letter-spacing: 0.005em;
+  :lang(ta),
+  :lang(hi) {
+    line-height: 1.68;
   }
 
   button,
@@ -79,7 +185,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--sr-brand);
+    outline: 2px solid var(--sr-focus);
     outline-offset: 2px;
   }
 }
@@ -111,11 +217,11 @@
 }
 
 .animate-fade-up {
-  animation: fade-up 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fade-up 180ms cubic-bezier(0.2, 0, 0, 1) both;
 }
 
 .animate-pulse-ring {
-  animation: pulse-ring 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  animation: pulse-ring 2.4s cubic-bezier(0.2, 0, 0, 1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

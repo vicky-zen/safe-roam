@@ -433,7 +433,7 @@ Repeat for `journey-service`, `alerting-service`, `community-service`, `evidence
 - **Manifest & Installability**: Configured in `apps/web-client/public/manifest.webmanifest` (`display: "standalone"`, `theme_color: "#e8354a"`, `background_color: "#09090e"`).
 - **Service Worker & Push**: `apps/web-client/public/firebase-messaging-sw.js` handles background push notifications.
 - **Background Timers**: `apps/web-client/src/workers/ticker.worker.ts` runs countdown tickers off the main thread for active journeys and check-ins.
-- **Login & Onboarding Experience**: Split-screen twilight editorial layout (`pwa_login_twilight_1797170292608.jpg`) with segmented Sign In / Create Account / Account Recovery flows, below-field inline validation errors (`src/lib/validation.ts`), accessible password visibility toggles, resilient image fallback, live `QuantumCipherBadge`, and one-click Demo Workspace entry.
+- **Login & Onboarding Experience**: Split-screen Harbor Slate contour layout (`login-bg-pwa-light.svg` / `login-bg-pwa-dark.svg`) with segmented Sign In / Create Account / Account Recovery / MFA flows, below-field inline validation errors (`src/lib/validation.ts`), accessible password visibility toggles, and live `QuantumCipherBadge`.
 - **Core Navigation Views**: `home`, `journeys`, `contacts`, `checkins`, `zones`, `alerts`, `tools`, and `settings`.
 
 ### Enterprise Admin Console (`apps/web-admin`)

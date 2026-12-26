@@ -1,5 +1,6 @@
 import { useCursorList } from '../../hooks/useResources';
 import { BTN_SECONDARY, StatusTag, ResourceState } from '../../lib/ui';
+import illEmptyJourneys from '../../assets/ill-empty-journeys.svg';
 import type { Session } from '../../types/app';
 
 export function Journeys() {
@@ -18,7 +19,14 @@ export function Journeys() {
     );
   }
   if (!resource.data.length) {
-    return <ResourceState kind="empty" title="No completed journeys yet" detail="Finished trips appear here with encrypted timestamps." />;
+    return (
+      <ResourceState
+        kind="empty"
+        title="No completed journeys yet"
+        detail="Finished trips appear here with timestamps."
+        illustrationSrc={illEmptyJourneys}
+      />
+    );
   }
   return (
     <div className="space-y-4">
@@ -26,27 +34,32 @@ export function Journeys() {
         {resource.data.map((item) => (
           <article
             key={item.id ?? item.sessionId}
-            className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E8E3DC] bg-white p-5 transition-colors hover:border-[#D4CEC6] dark:border-[#252A36] dark:bg-[#14171F] dark:hover:border-[#32394A]"
+            className="flex flex-col justify-between gap-4 rounded-xl border border-sr-border-card bg-sr-surface p-5 transition-colors hover:border-sr-brand-text"
           >
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <StatusTag tone="emerald" label={item.status} />
-                <span className="font-mono text-xs text-[#7A818F] dark:text-[#949BA8] tabular">
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <StatusTag
+                  tone={item.status === 'sos' ? 'crimson' : item.status === 'active' ? 'amber' : 'emerald'}
+                  label={item.status}
+                />
+                <span className="font-mono text-xs text-sr-ink-muted tabular">
                   {item.pingCount ?? 0} pings
                 </span>
               </div>
-              <h3 className="text-base font-bold text-[#111318] dark:text-[#F5F3EF]">
+              <h3 className="text-base font-bold text-sr-ink">
                 {item.destAddress ?? 'Private monitored trip'}
               </h3>
             </div>
-            <p className="font-mono text-xs text-[#5C6270] dark:text-[#949BA8] tabular">
+            <p className="font-mono text-xs text-sr-ink-muted tabular">
               {new Date(item.startedAt).toLocaleString()}
             </p>
           </article>
         ))}
       </section>
       {resource.error && (
-        <p className="text-center text-xs text-[#D92D4B] dark:text-[#F04462]">{resource.error}</p>
+        <p role="alert" className="text-center text-xs font-bold text-sr-emergency-text">
+          {resource.error}
+        </p>
       )}
       {resource.hasMore && (
         <div className="flex justify-center">

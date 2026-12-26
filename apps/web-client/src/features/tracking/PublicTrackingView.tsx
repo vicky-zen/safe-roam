@@ -67,7 +67,7 @@ export function PublicTracking({ token, config }: { token: string; config: Clien
             Destination: {tracking.destAddress ?? 'Not specified'}
           </p>
         </div>
-        <dl className="divide-y divide-[#EFECE7] rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] px-4 text-sm dark:divide-[#252A36] dark:border-[#252A36] dark:bg-[#1C202B]">
+        <dl className="divide-y divide-[#E8E3DC] rounded-2xl border border-[#E8E3DC] bg-[#FAF9F7] px-4 text-sm dark:divide-[#27272C] dark:border-[#63636B] dark:bg-[#1C1C20]">
           <div className="flex flex-wrap justify-between gap-2 py-3">
             <dt className="text-[#5C6270] dark:text-[#949BA8]">Last update</dt>
             <dd className="font-mono text-xs font-semibold text-[#111318] dark:text-[#F5F3EF] tabular">

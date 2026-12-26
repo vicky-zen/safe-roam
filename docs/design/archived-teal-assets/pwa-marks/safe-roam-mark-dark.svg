@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="sr-logo-d">
+  <title id="sr-logo-d">SafeRoam</title>
+  <path d="M72 32 H50 A16 16 0 0 0 50 64 H78 A16 16 0 0 1 78 96 H38" fill="none" stroke="#5BC0D4" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="94" cy="32" r="8" fill="#8AD6E5"/>
+</svg>

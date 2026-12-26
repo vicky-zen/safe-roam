@@ -25,6 +25,7 @@ export function Settings({
   onLogout: () => Promise<void>;
 }) {
   const pqc = usePqcSession();
+  const isPqcActive = pqc.status === 'active' && Boolean(pqc.keyId) && Boolean(pqc.establishedAt);
   const [duressCurrentPwd, setDuressCurrentPwd] = useState('');
   const [duressPwd, setDuressPwd] = useState('');
   const [duressErrors, setDuressErrors] = useState<FieldErrors<'current' | 'duress'>>({});
@@ -127,20 +128,20 @@ export function Settings({
     <div>
       <div className="grid gap-6 lg:grid-cols-12">
       {/* Account Summary */}
-      <section className="space-y-6 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F] lg:col-span-5">
+      <section className="space-y-6 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6 lg:col-span-5">
         <div className="flex items-center gap-3.5">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#111318] text-base font-bold text-white dark:bg-[#F5F3EF] dark:text-[#111318]">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sr-brand text-base font-bold text-sr-brand-ink">
             {user.name?.[0]?.toUpperCase() ?? 'S'}
           </span>
           <div className="min-w-0">
-            <h2 className="truncate text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">{user.name}</h2>
-            <p className="truncate text-xs text-[#5C6270] dark:text-[#949BA8]">{user.email}</p>
+            <h2 className="truncate text-base font-bold text-sr-ink">{user.name}</h2>
+            <p className="truncate text-sm text-sr-ink-muted">{user.email}</p>
           </div>
         </div>
 
-        <dl className="divide-y divide-[#EFECE7] text-sm dark:divide-[#252A36]">
+        <dl className="divide-y divide-sr-border-subtle text-sm">
           <div className="flex items-center justify-between gap-2 py-3">
-            <dt className="text-[#5C6270] dark:text-[#949BA8]">Two-factor auth (MFA)</dt>
+            <dt className="text-sr-ink-muted">Two-factor auth (MFA)</dt>
             <dd>
               <StatusTag
                 tone={user.mfaEnabled ? 'emerald' : user.role === 'admin' ? 'crimson' : 'neutral'}
@@ -158,7 +159,7 @@ export function Settings({
             </dd>
           </div>
           <div className="flex items-center justify-between gap-2 py-3">
-            <dt className="text-[#5C6270] dark:text-[#949BA8]">Email verified</dt>
+            <dt className="text-sr-ink-muted">Email verified</dt>
             <dd>
               <StatusTag
                 tone={user.emailVerified ? 'emerald' : 'neutral'}
@@ -167,7 +168,7 @@ export function Settings({
             </dd>
           </div>
           <div className="flex items-center justify-between gap-2 py-3">
-            <dt className="text-[#5C6270] dark:text-[#949BA8]">Phone verified</dt>
+            <dt className="text-sr-ink-muted">Phone verified</dt>
             <dd>
               <StatusTag
                 tone={user.phoneVerified ? 'emerald' : 'neutral'}
@@ -176,32 +177,36 @@ export function Settings({
             </dd>
           </div>
           <div className="flex items-center justify-between gap-2 py-3">
-            <dt className="text-[#5C6270] dark:text-[#949BA8]">Emergency number</dt>
-            <dd className="font-mono font-semibold text-[#111318] dark:text-[#F5F3EF]">
+            <dt className="text-sr-ink-muted">Emergency number</dt>
+            <dd className="font-mono font-semibold text-sr-ink">
               {config.market.emergencyNumber} (manual)
             </dd>
           </div>
           <div className="flex items-center justify-between gap-2 py-3">
-            <dt className="text-[#5C6270] dark:text-[#949BA8]">Session cipher</dt>
-            <dd className="text-right font-mono text-xs font-semibold text-[#047857] dark:text-[#6EE7B7]">
-              {pqc.cipherLabel}
+            <dt className="text-sr-ink-muted">Session cipher</dt>
+            <dd
+              className={`text-right font-mono text-xs font-semibold ${
+                isPqcActive ? 'text-sr-success-soft-ink' : 'text-sr-ink-secondary'
+              }`}
+            >
+              {isPqcActive ? pqc.cipherLabel : 'Standard protection'}
             </dd>
           </div>
           <div className="flex items-center justify-between gap-2 py-3">
-            <dt className="text-[#5C6270] dark:text-[#949BA8]">Session protection</dt>
-            <dd className="font-semibold text-[#111318] dark:text-[#F5F3EF]">HTTP-only cookies</dd>
+            <dt className="text-sr-ink-muted">Session protection</dt>
+            <dd className="font-semibold text-sr-ink">HTTP-only cookies</dd>
           </div>
         </dl>
 
         <PWAInstallButton variant="card" />
 
-        <div className="space-y-2.5 rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] p-4 dark:border-[#252A36] dark:bg-[#1C202B]">
-          <p className="text-xs font-bold text-[#111318] dark:text-[#F5F3EF]">Appearance</p>
+        <div className="space-y-2.5 rounded-xl border border-sr-border-card bg-sr-inset p-4">
+          <p className="text-sm font-bold text-sr-ink">Appearance</p>
           <ThemeToggle />
         </div>
 
-        <div className="space-y-2.5 rounded-2xl border border-[#EFECE7] bg-[#FAF9F7] p-4 dark:border-[#252A36] dark:bg-[#1C202B]">
-          <p className="text-xs font-bold text-[#111318] dark:text-[#F5F3EF]">Device push notifications</p>
+        <div className="space-y-2.5 rounded-xl border border-sr-border-card bg-sr-inset p-4">
+          <p className="text-sm font-bold text-sr-ink">Device push notifications</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={BTN_SECONDARY} onClick={() => void enablePush()}>
               Enable
@@ -214,10 +219,11 @@ export function Settings({
 
         <button
           type="button"
-          className={`${BTN_SECONDARY} w-full text-[#D92D4B] dark:text-[#FDA4AF]`}
+          className={`${BTN_SECONDARY} w-full`}
           onClick={() => void onLogout()}
         >
-          <LogOut className="h-4 w-4" /> Sign out on this device
+          <LogOut className="h-4 w-4" aria-hidden="true" />
+          <span>Sign out on this device</span>
         </button>
       </section>
 
@@ -282,11 +288,11 @@ export function Settings({
         <form
           onSubmit={(e) => void savePassword(e)}
           noValidate
-          className="space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F]"
+          className="space-y-4 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6"
         >
           <div>
-            <h3 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">Change Primary Password</h3>
-            <p className="mt-0.5 text-xs text-[#5C6270] dark:text-[#949BA8]">Rotate your primary password anytime.</p>
+            <h3 className="text-base font-bold text-sr-ink">Change Primary Password</h3>
+            <p className="mt-0.5 text-sm text-sr-ink-muted">Update your primary password anytime.</p>
           </div>
           <div className="grid gap-3.5 sm:grid-cols-2">
             <label className={`${LABEL_CLASS} sm:col-span-2`}>
@@ -294,6 +300,7 @@ export function Settings({
               <input
                 className={inputClass(pwdErrors.current)}
                 type="password"
+                autoComplete="current-password"
                 aria-invalid={Boolean(pwdErrors.current)}
                 value={changeCurrentPwd}
                 onChange={(e) => {
@@ -308,6 +315,7 @@ export function Settings({
               <input
                 className={inputClass(pwdErrors.next)}
                 type="password"
+                autoComplete="new-password"
                 aria-invalid={Boolean(pwdErrors.next)}
                 placeholder="8+ chars, uppercase & number"
                 value={changeNewPwd}
@@ -324,6 +332,7 @@ export function Settings({
               <input
                 className={inputClass(pwdErrors.confirm)}
                 type="password"
+                autoComplete="new-password"
                 aria-invalid={Boolean(pwdErrors.confirm)}
                 placeholder="Re-enter new password"
                 value={changeConfirmPwd}

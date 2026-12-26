@@ -16,7 +16,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
       // Ignore storage quota errors in restricted sandboxes
     }
     const meta = document.querySelector('meta[name="theme-color"]:not([media])');
-    if (meta) meta.setAttribute('content', dark ? '#0D0F14' : '#FAF9F7');
+    if (meta) meta.setAttribute('content', dark ? '#0A0A0B' : '#FAF9F7');
   }, [dark]);
 
   return (
@@ -27,19 +27,19 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
       title={dark ? 'Switch to light theme' : 'Switch to dark theme'}
       className={
         compact
-          ? 'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E4DFD7] bg-white text-[#4C5260] transition-colors hover:bg-[#F3F0EC] hover:text-[#111318] dark:border-[#252A36] dark:bg-[#14171F] dark:text-[#C6C1B8] dark:hover:bg-[#1C202B] dark:hover:text-[#F5F3EF]'
-          : 'flex w-full min-h-[42px] items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-[#4C5260] transition-colors hover:bg-[#F5F2EE] hover:text-[#111318] dark:text-[#C6C1B8] dark:hover:bg-[#1C202B] dark:hover:text-[#F5F3EF]'
+          ? 'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-surface text-sr-ink transition-colors hover:bg-sr-inset'
+          : 'flex min-h-[44px] w-full items-center justify-between gap-3 rounded-[10px] px-3 py-2 text-sm font-bold text-sr-ink-secondary transition-colors hover:bg-sr-inset hover:text-sr-ink'
       }
     >
       {compact ? (
-        dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />
+        dark ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />
       ) : (
         <>
           <span className="flex items-center gap-3">
-            {dark ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
+            {dark ? <Sun className="h-[18px] w-[18px]" aria-hidden="true" /> : <Moon className="h-[18px] w-[18px]" aria-hidden="true" />}
             <span>{dark ? 'Light theme' : 'Dark theme'}</span>
           </span>
-          <span className="text-[11px] font-medium text-[#7A818F] dark:text-[#949BA8]">
+          <span className="text-xs font-semibold text-sr-ink-muted">
             {dark ? 'Dark' : 'Light'}
           </span>
         </>

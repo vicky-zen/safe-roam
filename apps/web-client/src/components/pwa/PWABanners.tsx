@@ -4,6 +4,7 @@ import {
   buildEmergencyTelUri,
   formatOfflineSosSmsBody,
 } from '../../lib/pingQueue';
+import { BTN_EMERGENCY } from '../../lib/ui';
 import { useOnlineStatus, useServiceWorkerUpdate } from './usePWA';
 
 export function PWABanners({
@@ -40,23 +41,23 @@ export function PWABanners({
   const emergencySmsHref = buildEmergencySmsUri(emergencyNumber, smsBody);
 
   return (
-    <div className="space-y-2.5 mb-4">
+    <div className="mb-4 space-y-3">
       {hasUnsentSos && (
         <div
           role="alert"
           aria-live="assertive"
-          className="rounded-2xl border-2 border-[#D92D4B] bg-[#FFF1F2] p-4 text-[#881337] shadow-sm animate-fade-up dark:border-[#F04462] dark:bg-[#2A1019] dark:text-[#FECDD3]"
+          className="animate-fade-up rounded-xl border-2 border-sr-emergency-ring bg-sr-emergency-soft p-4 text-sr-emergency-soft-ink"
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="flex items-start gap-2.5 min-w-0 flex-1">
-              <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#D92D4B] dark:text-[#F04462]" />
+            <div className="flex min-w-0 flex-1 items-start gap-2.5">
+              <ShieldAlert className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
               <div className="min-w-0 space-y-1">
-                <p className="text-sm font-extrabold tracking-tight text-[#9F1239] dark:text-[#FDA4AF]">
+                <p className="text-base font-bold tracking-tight">
                   {pendingSos.length > 0
                     ? 'SOS has NOT been sent'
                     : 'SOS could NOT be delivered'}
                 </p>
-                <p className="text-xs leading-relaxed">
+                <p className="text-sm leading-snug">
                   {pendingSos.length > 0 && !isOnline
                     ? `You are offline. ${pendingSos.length === 1 ? 'Your SOS is' : `${pendingSos.length} SOS alerts are`} saved on this device and will send automatically when signal returns — trusted contacts have NOT been notified yet.`
                     : pendingSos.length > 0
@@ -71,9 +72,9 @@ export function PWABanners({
                 type="button"
                 disabled={retrying}
                 onClick={() => void retryNow()}
-                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg border border-[#D92D4B]/40 bg-white px-3 py-1.5 text-xs font-bold text-[#9F1239] transition-colors hover:bg-[#FFE4E6] disabled:opacity-60 dark:border-[#F04462]/40 dark:bg-[#1C0B11] dark:text-[#FDA4AF]"
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[10px] border-[1.5px] border-sr-emergency-ring bg-sr-surface px-3.5 py-2 text-xs font-bold text-sr-emergency-soft-ink transition-colors hover:bg-sr-inset disabled:opacity-60"
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${retrying ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`h-4 w-4 ${retrying ? 'animate-spin' : ''}`} aria-hidden="true" />
                 {retrying ? 'Retrying…' : 'Retry now'}
               </button>
             )}
@@ -87,44 +88,41 @@ export function PWABanners({
                     void dismissFailedSos(item.id);
                   }
                 }}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#9F1239] hover:bg-[#FECDD3]/50 dark:text-[#FDA4AF] dark:hover:bg-white/10"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] text-sr-emergency-soft-ink hover:bg-black/5 dark:hover:bg-white/10"
               >
-                <X className="h-4 w-4" />
+                <X className="h-5 w-5" aria-hidden="true" />
               </button>
             )}
           </div>
 
-          <div className="mt-3 flex flex-wrap gap-2">
-            <a
-              href={emergencyTelHref}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#D92D4B] px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-[#B8203B] dark:bg-[#F04462] dark:hover:bg-[#D92D4B]"
-            >
-              <Phone className="h-3.5 w-3.5 shrink-0" />
-              Call {emergencyNumber} now
+          <div className="mt-3.5 flex flex-wrap gap-2">
+            <a href={emergencyTelHref} className={`${BTN_EMERGENCY} text-sm`}>
+              <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Call {emergencyNumber} now</span>
             </a>
             <a
               href={emergencySmsHref}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#D92D4B] bg-white px-3.5 py-2 text-xs font-bold text-[#9F1239] transition-colors hover:bg-[#FFE4E6] dark:border-[#F04462] dark:bg-[#1C0B11] dark:text-[#FECDD3] dark:hover:bg-[#3A1622]"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border-[1.5px] border-sr-emergency-ring bg-sr-surface px-3.5 py-2 text-sm font-bold text-sr-emergency-soft-ink transition-colors hover:bg-sr-inset"
             >
-              <MessageSquare className="h-3.5 w-3.5 shrink-0" />
-              Text {emergencyNumber}
+              <MessageSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Text {emergencyNumber}</span>
             </a>
 
             {emergencyContacts.slice(0, 2).map((contact) => (
-              <div key={contact.id} className="inline-flex items-center gap-1.5">
+              <div key={contact.id} className="inline-flex flex-wrap items-center gap-2">
                 <a
                   href={buildEmergencyTelUri(contact.contactPhone)}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#E4B4BE] bg-white px-3 py-2 text-xs font-semibold text-[#881337] transition-colors hover:bg-[#FFE4E6] dark:border-[#F04462]/30 dark:bg-[#1C0B11] dark:text-[#FECDD3]"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-surface px-3.5 py-2 text-sm font-bold text-sr-ink transition-colors hover:bg-sr-inset"
                 >
-                  <Phone className="h-3.5 w-3.5 shrink-0" />
-                  Call {contact.contactName.split(' ')[0]}
+                  <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Call {contact.contactName.split(' ')[0]}</span>
                 </a>
                 <a
                   href={buildEmergencySmsUri(contact.contactPhone, smsBody)}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#E4B4BE] bg-white px-3 py-2 text-xs font-semibold text-[#881337] transition-colors hover:bg-[#FFE4E6] dark:border-[#F04462]/30 dark:bg-[#1C0B11] dark:text-[#FECDD3]"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-surface px-3.5 py-2 text-sm font-bold text-sr-ink transition-colors hover:bg-sr-inset"
                 >
-                  <MessageSquare className="h-3.5 w-3.5 shrink-0" />
-                  Text {contact.contactName.split(' ')[0]}
+                  <MessageSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Text {contact.contactName.split(' ')[0]}</span>
                 </a>
               </div>
             ))}
@@ -136,31 +134,28 @@ export function PWABanners({
         <div
           role="status"
           aria-live="polite"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-xs text-[#92400E] animate-fade-up dark:border-[#FBBF24]/30 dark:bg-[#FBBF24]/10 dark:text-[#FDE68A]"
+          className="animate-fade-up flex flex-wrap items-center justify-between gap-3 rounded-xl border-[1.5px] border-[#8F4F06] bg-[#FDF3E3] px-4 py-3 text-sm text-[#6E3B04] dark:border-[#F2B649] dark:bg-[#2B200B] dark:text-[#F7D084]"
         >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <WifiOff className="h-4 w-4 shrink-0" />
+          <div className="flex min-w-0 flex-1 items-start gap-2.5">
+            <WifiOff className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
             <p className="leading-snug">
-              <strong className="font-semibold">Offline mode — in-app SOS cannot be sent.</strong>{' '}
+              <strong className="font-bold">Offline mode — in-app SOS cannot be sent.</strong>{' '}
               {queuedCount > 0
                 ? `${queuedCount} location ping${queuedCount === 1 ? '' : 's'} queued for sync when signal returns.`
                 : 'Location pings will queue locally. Call or text directly in an emergency.'}
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <a
-              href={emergencyTelHref}
-              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#92400E] px-3 py-1 text-[11px] font-bold text-white dark:bg-[#FBBF24] dark:text-[#111318]"
-            >
-              <Phone className="h-3 w-3 shrink-0" />
-              Call {emergencyNumber}
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <a href={emergencyTelHref} className={`${BTN_EMERGENCY} text-xs`}>
+              <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Call {emergencyNumber}</span>
             </a>
             <a
               href={emergencySmsHref}
-              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#92400E]/40 bg-white px-3 py-1 text-[11px] font-bold text-[#92400E] dark:border-[#FBBF24]/40 dark:bg-transparent dark:text-[#FDE68A]"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border-[1.5px] border-sr-warning bg-sr-surface px-3.5 py-2 text-xs font-bold text-sr-warning-soft-ink hover:bg-sr-inset"
             >
-              <MessageSquare className="h-3 w-3 shrink-0" />
-              Text {emergencyNumber}
+              <MessageSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Text {emergencyNumber}</span>
             </a>
           </div>
         </div>
@@ -170,9 +165,9 @@ export function PWABanners({
         <div
           role="status"
           aria-live="polite"
-          className="flex items-center gap-2.5 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-2.5 text-xs font-medium text-[#065F46] animate-fade-up dark:border-[#22C58B]/30 dark:bg-[#22C58B]/10 dark:text-[#6EE7B7]"
+          className="animate-fade-up flex items-center gap-2.5 rounded-xl border border-[#146B46] bg-[#E8F6EF] px-4 py-3 text-sm font-medium text-[#0E5235] dark:border-[#3AC489] dark:bg-[#0E291E] dark:text-[#7CE0B4]"
         >
-          <Wifi className="h-4 w-4 shrink-0" />
+          <Wifi className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
             Connection restored
             {queuedCount > 0 ? ` — syncing ${queuedCount} queued update${queuedCount === 1 ? '' : 's'}.` : ' — all updates are up to date.'}
@@ -184,19 +179,19 @@ export function PWABanners({
         <div
           role="status"
           aria-live="polite"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E8E3DC] bg-white px-4 py-3 text-xs text-[#111318] shadow-xs animate-fade-up dark:border-[#252A36] dark:bg-[#14171F] dark:text-[#F5F3EF]"
+          className="animate-fade-up flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sr-border-card bg-sr-surface px-4 py-3 text-sm text-sr-ink"
         >
           <div className="flex items-center gap-2.5">
-            <RefreshCw className="h-4 w-4 shrink-0 text-[#D92D4B] dark:text-[#F04462]" />
+            <RefreshCw className="h-4 w-4 shrink-0 text-sr-brand-text" aria-hidden="true" />
             <span>
-              <strong className="font-semibold">Update available.</strong> A newer version of SafeRoam is ready.
+              <strong className="font-bold">Update available.</strong> A newer version of SafeRoam is ready.
             </span>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={applyUpdate}
-              className="inline-flex min-h-[34px] items-center rounded-lg bg-[#111318] px-3 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-[#232733] dark:bg-[#F5F3EF] dark:text-[#111318]"
+              className="inline-flex min-h-[44px] items-center rounded-[10px] bg-sr-brand px-3.5 py-2 text-xs font-bold text-sr-brand-ink transition-colors hover:bg-sr-brand-hover"
             >
               Update now
             </button>
@@ -204,9 +199,9 @@ export function PWABanners({
               type="button"
               aria-label="Dismiss update notification"
               onClick={dismissUpdate}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-[#5C6270] hover:bg-[#F3F0EC] dark:text-[#949BA8] dark:hover:bg-[#1C202B]"
+              className="flex h-11 w-11 items-center justify-center rounded-[10px] text-sr-ink-muted hover:bg-sr-inset"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </div>

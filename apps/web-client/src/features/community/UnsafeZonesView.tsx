@@ -3,10 +3,22 @@ import { ExternalLink, ThumbsUp } from 'lucide-react';
 import { api } from '../../lib/api';
 import { validateZoneForm, type FieldErrors } from '../../lib/validation';
 import { useCursorList } from '../../hooks/useResources';
-import { LABEL_CLASS, inputClass, FieldError, BTN_PRIMARY, BTN_SECONDARY, message, StatusTag, ResourceState } from '../../lib/ui';
+import {
+  LABEL_CLASS,
+  inputClass,
+  FieldError,
+  BTN_PRIMARY,
+  BTN_SECONDARY,
+  message,
+  StatusTag,
+  ResourceState,
+} from '../../lib/ui';
+import { useOnlineStatus } from '../../components/pwa/usePWA';
 import type { Zone, ClientConfig } from '../../types/app';
+import illEmptyJourneys from '../../assets/ill-empty-journeys.svg';
 
 export function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNotice: (value: string) => void }) {
+  const { isOnline } = useOnlineStatus();
   const zones = useCursorList<Zone>('/zones', 50);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -76,43 +88,56 @@ export function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNo
         {zones.loading ? (
           <ResourceState kind="loading" title="Loading community notices" detail="Fetching peer-verified safety reports." />
         ) : zones.error && !zones.data.length ? (
-          <ResourceState kind="error" title="Community feed unavailable" detail={zones.error} onRetry={() => void zones.reload()} />
+          <ResourceState
+            kind={isOnline ? 'error' : 'offline'}
+            title={isOnline ? 'Community feed unavailable' : 'Offline — community feed unavailable'}
+            detail={isOnline ? zones.error : 'Reconnect to load recent community safety notices.'}
+            onRetry={() => void zones.reload()}
+          />
         ) : zones.data.length ? (
           <>
             {zones.data.map((zone) => {
               const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${zone.lat},${zone.lng}`)}`;
+              const plainStatus = zone.verificationStatus.replace(/_/g, ' ');
               return (
-                <article key={zone.id} className="space-y-3 rounded-2xl border border-[#E8E3DC] bg-white p-5 dark:border-[#252A36] dark:bg-[#14171F]">
-                  <div className="flex items-center justify-between gap-2">
+                <article
+                  key={zone.id}
+                  className="space-y-3 rounded-2xl border border-sr-border-card bg-sr-surface p-5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <StatusTag
                       tone={zone.verificationStatus === 'verified' ? 'emerald' : 'amber'}
-                      label={zone.verificationStatus}
+                      label={plainStatus}
                     />
-                    <span className="font-mono text-[11px] text-[#7A818F] dark:text-[#949BA8] tabular">
+                    <span className="font-mono text-xs text-sr-ink-muted tabular">
                       {zone.radiusMeters}m radius
                     </span>
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-[#111318] dark:text-[#F5F3EF]">
+                    <h3 className="text-base font-bold text-sr-ink">
                       {zone.title || zone.category.replace(/_/g, ' ')}
                     </h3>
-                    <p className="mt-1 text-sm leading-relaxed text-[#5C6270] dark:text-[#949BA8]">
+                    <p className="mt-1 text-sm leading-relaxed text-sr-ink-secondary">
                       {zone.description || 'Community safety observation'}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     <a href={mapUrl} target="_blank" rel="noreferrer" className={BTN_SECONDARY}>
-                      <ExternalLink className="h-3.5 w-3.5" /> View on map
+                      <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                      <span>View on map</span>
                     </a>
                     <button type="button" className={BTN_SECONDARY} onClick={() => void vote(zone.id)}>
-                      <ThumbsUp className="h-3.5 w-3.5" /> Helpful ({zone.voteCount})
+                      <ThumbsUp className="h-4 w-4" aria-hidden="true" />
+                      <span>Helpful ({zone.voteCount})</span>
                     </button>
                   </div>
                 </article>
               );
             })}
             {zones.error && (
-              <p className="text-center text-xs text-[#D92D4B] dark:text-[#F04462]">{zones.error}</p>
+              <p role="alert" className="text-center text-xs font-semibold text-sr-emergency-text">
+                {zones.error}
+              </p>
             )}
             {zones.hasMore && (
               <div className="flex justify-center pt-1">
@@ -128,19 +153,24 @@ export function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNo
             )}
           </>
         ) : (
-          <ResourceState kind="empty" title="No community notices" detail="Be the first to share a helpful safety observation." />
+          <ResourceState
+            kind="empty"
+            title="No community notices"
+            detail="Be the first to share a helpful safety observation."
+            illustrationSrc={illEmptyJourneys}
+          />
         )}
       </section>
 
       <form
-        className="h-fit space-y-4 rounded-3xl border border-[#E8E3DC] bg-white p-5 sm:p-6 dark:border-[#252A36] dark:bg-[#14171F] lg:col-span-5"
+        className="h-fit space-y-4 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6 lg:col-span-5"
         onSubmit={report}
         noValidate
       >
         <div>
-          <h2 className="text-base font-extrabold text-[#111318] dark:text-[#F5F3EF]">Report a safety notice</h2>
-          <p className="mt-0.5 text-xs text-[#5C6270] dark:text-[#949BA8]">
-            Published anonymously—reporter identity stays in private audit storage.
+          <h2 className="text-base font-bold text-sr-ink">Report a safety notice</h2>
+          <p className="mt-0.5 text-sm text-sr-ink-muted">
+            Published without your name on the public feed.
           </p>
         </div>
         <label className={LABEL_CLASS}>
@@ -193,7 +223,7 @@ export function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNo
           </select>
           <FieldError message={fieldErrors.category} />
         </label>
-        <button className={`${BTN_PRIMARY} w-full`} disabled={busy}>
+        <button type="submit" className={`${BTN_PRIMARY} w-full`} disabled={busy}>
           {busy ? 'Submitting…' : 'Submit anonymous report'}
         </button>
       </form>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" role="img" aria-labelledby="ill-ej">
+  <title id="ill-ej">No active journey</title>
+  <rect x="8" y="8" width="144" height="104" rx="14" fill="#141416" stroke="#63636B" stroke-width="2"/>
+  <path d="M36 82 C54 82 54 40 80 40 C106 40 100 66 122 66" fill="none" stroke="#F04462" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="6 6"/>
+  <circle cx="36" cy="82" r="7" fill="#2A0E14" stroke="#F04462" stroke-width="3"/>
+  <path d="M122 44 C114 44 109 50 109 57 C109 65 122 76 122 76 C122 76 135 65 135 57 C135 50 130 44 122 44 Z" fill="#1C1C20" stroke="#FF8FA3" stroke-width="2.5"/>
+  <circle cx="122" cy="56" r="4" fill="#F04462"/>
+</svg>

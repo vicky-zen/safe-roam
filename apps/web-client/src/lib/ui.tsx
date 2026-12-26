@@ -4,6 +4,7 @@ import {
   Car,
   CircleAlert,
   CircleCheck,
+  Clock,
   Footprints,
   House,
   Inbox,
@@ -17,6 +18,8 @@ import {
 } from 'lucide-react';
 import type { View } from '../types/app';
 import saferoamLogo from '../assets/safe-roam.svg';
+import illError from '../assets/ill-error.svg';
+import illOffline from '../assets/ill-offline.svg';
 
 export const NAV_ITEMS: Array<{ id: View; label: string; icon: LucideIcon }> = [
   { id: 'home', label: 'Home', icon: House },
@@ -32,12 +35,12 @@ export const VIEW_META: Record<View, { eyebrow: string; title: string; descripti
   home: {
     eyebrow: 'Personal Safety',
     title: 'Home',
-    description: 'Start, monitor, and share a protected journey with calm precision.',
+    description: 'Start, monitor, and share a protected journey clearly and calmly.',
   },
   journeys: {
     eyebrow: 'Travel Archive',
     title: 'Journeys',
-    description: 'Your encrypted private log of completed monitored trips.',
+    description: 'Completed monitored trips saved to your account.',
   },
   contacts: {
     eyebrow: 'Trusted Circle',
@@ -50,7 +53,7 @@ export const VIEW_META: Record<View, { eyebrow: string; title: string; descripti
     description: 'Set an arrival deadline and confirm safely with a single tap.',
   },
   zones: {
-    eyebrow: 'Community Intelligence',
+    eyebrow: 'Community Map',
     title: 'Community Map',
     description: 'Anonymous peer-verified safety notices around your routes.',
   },
@@ -60,14 +63,14 @@ export const VIEW_META: Record<View, { eyebrow: string; title: string; descripti
     description: 'Inspect, acknowledge, or resolve recorded safety events.',
   },
   tools: {
-    eyebrow: 'Discreet Toolkit',
+    eyebrow: 'Safety Toolkit',
     title: 'Safety Tools',
-    description: 'Encrypted evidence vault, fake call exit, shake SOS, and live share.',
+    description: 'Evidence vault, fake call exit, shake SOS, and live share link.',
   },
   settings: {
     eyebrow: 'Account Security',
     title: 'Settings',
-    description: 'Manage covert duress protection, password security, and device alerts.',
+    description: 'Manage account security, password, and device alerts.',
   },
 };
 
@@ -79,10 +82,10 @@ export const TRANSPORT_ICONS: Record<string, LucideIcon> = {
 };
 
 export const INPUT_CLASS =
-  'w-full rounded-xl border border-[#E4DFD7] bg-white px-3.5 py-2.5 text-base text-[#111318] placeholder:text-[#8E94A0] transition-colors focus:border-[#111318] focus:outline-none focus:ring-2 focus:ring-[#111318]/10 sm:text-sm dark:border-[#252A36] dark:bg-[#14171F] dark:text-[#F5F3EF] dark:placeholder:text-[#7E8594] dark:focus:border-[#F5F3EF] dark:focus:ring-white/10';
+  'min-h-[44px] w-full rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-surface px-3.5 py-2.5 text-base text-sr-ink placeholder:text-sr-ink-muted transition-colors focus:border-sr-brand-text focus:outline-none';
 export const INPUT_ERROR_CLASS =
-  'w-full rounded-xl border border-[#D92D4B] bg-[#FFF9FA] px-3.5 py-2.5 text-base text-[#111318] placeholder:text-[#8E94A0] transition-colors focus:border-[#D92D4B] focus:outline-none focus:ring-2 focus:ring-[#D92D4B]/15 sm:text-sm dark:border-[#F04462] dark:bg-[#23141A] dark:text-[#F5F3EF] dark:placeholder:text-[#7E8594] dark:focus:border-[#F04462] dark:focus:ring-[#F04462]/20';
-export const LABEL_CLASS = 'block space-y-1.5 text-xs font-semibold tracking-wide text-[#4C5260] dark:text-[#C6C1B8]';
+  'min-h-[44px] w-full rounded-[10px] border-[1.5px] border-sr-emergency-ring bg-sr-emergency-soft px-3.5 py-2.5 text-base text-sr-ink placeholder:text-sr-ink-muted transition-colors focus:border-sr-emergency-ring focus:outline-none';
+export const LABEL_CLASS = 'block space-y-1.5 text-sm font-bold text-sr-ink';
 
 export function inputClass(hasError?: string, extra = ''): string {
   return `${hasError ? INPUT_ERROR_CLASS : INPUT_CLASS}${extra ? ` ${extra}` : ''}`;
@@ -91,29 +94,36 @@ export function inputClass(hasError?: string, extra = ''): string {
 export function FieldError({ message: errorMessage }: { message?: string }) {
   if (!errorMessage) return null;
   return (
-    <p role="alert" className="mt-1 flex items-center gap-1.5 text-[11px] font-medium text-[#BE123C] dark:text-[#FDA4AF]">
-      <CircleAlert className="h-3.5 w-3.5 shrink-0 text-[#D92D4B] dark:text-[#F04462]" />
+    <p role="alert" className="mt-1 flex items-center gap-1.5 text-xs font-bold text-sr-emergency-text">
+      <CircleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
       <span>{errorMessage}</span>
     </p>
   );
 }
 
+/* Primary everyday action — black in light mode, off-white in dark mode */
 export const BTN_PRIMARY =
-  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#111318] px-4 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#232733] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#F5F3EF] dark:text-[#111318] dark:hover:bg-[#E5E2DC]';
-export const BTN_BRAND =
-  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#D92D4B] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-all hover:bg-[#B8203B] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#F04462] dark:hover:bg-[#D92D4B]';
+  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] bg-sr-brand px-4 py-2.5 text-sm font-bold text-sr-brand-ink transition-colors hover:bg-sr-brand-hover active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-55';
+
+/* Brand alias kept for existing consumers — maps to neutral primary action */
+export const BTN_BRAND = BTN_PRIMARY;
+
+/* Emergency button — SOLID #D92D4B reserved for SOS and Call 112 ONLY, always with icon + text + white/light ring */
+export const BTN_EMERGENCY =
+  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] border-2 border-sr-emergency-ring ring-2 ring-inset ring-white dark:ring-0 bg-sr-emergency px-4 py-2.5 text-sm font-bold text-sr-emergency-ink transition-colors hover:bg-sr-emergency-hover active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-55';
+
 export const BTN_SECONDARY =
-  'inline-flex min-h-[42px] sm:min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#E4DFD7] bg-white px-3.5 py-2 text-xs font-semibold text-[#111318] transition-colors hover:bg-[#F5F2EE] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#252A36] dark:bg-[#14171F] dark:text-[#F5F3EF] dark:hover:bg-[#1C202B]';
+  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-surface px-3.5 py-2 text-sm font-bold text-sr-ink transition-colors hover:bg-sr-inset disabled:cursor-not-allowed disabled:opacity-50';
 
 export function message(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong.';
 }
 
 export function BrandMark({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
-  const dims = size === 'sm' ? 'h-9 w-9 rounded-xl p-1.5' : size === 'lg' ? 'h-12 w-12 rounded-2xl p-2' : 'h-10 w-10 rounded-xl p-1.5';
+  const dims = size === 'sm' ? 'h-9 w-9 rounded-[10px] p-1.5' : size === 'lg' ? 'h-12 w-12 rounded-xl p-2' : 'h-10 w-10 rounded-[10px] p-1.5';
   const px = size === 'sm' ? 24 : size === 'lg' ? 32 : 28;
   return (
-    <span className={`inline-flex shrink-0 items-center justify-center border border-[#EAE4DC] bg-[#FFFAF8] shadow-xs dark:border-[#252A36] dark:bg-[#1C202B] ${dims}`}>
+    <span className={`inline-flex shrink-0 items-center justify-center border border-sr-border-card bg-sr-surface ${dims}`}>
       <img
         src={saferoamLogo}
         alt="SafeRoam"
@@ -126,16 +136,31 @@ export function BrandMark({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
   );
 }
 
+/* StatusTag ALWAYS pairs an icon with visible text — never color alone, minimum 12px */
 export function StatusTag({ tone, label }: { tone: 'emerald' | 'crimson' | 'amber' | 'neutral'; label: string }) {
-  const styles = {
-    emerald: 'bg-[#ECFDF5] text-[#047857] border-[#A7F3D0] dark:bg-[#22C58B]/12 dark:text-[#6EE7B7] dark:border-[#22C58B]/30',
-    crimson: 'bg-[#FFF1F2] text-[#BE123C] border-[#FECDD3] dark:bg-[#F04462]/15 dark:text-[#FDA4AF] dark:border-[#F04462]/30',
-    amber: 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A] dark:bg-[#FBBF24]/12 dark:text-[#FDE68A] dark:border-[#FBBF24]/30',
-    neutral: 'bg-[#F3F0EC] text-[#4C5260] border-[#E4DFD7] dark:bg-[#1C202B] dark:text-[#C6C1B8] dark:border-[#252A36]',
+  const config = {
+    emerald: {
+      cls: 'bg-sr-success-soft text-sr-success-soft-ink border-sr-success',
+      Icon: CircleCheck,
+    },
+    crimson: {
+      cls: 'bg-sr-emergency-soft text-sr-emergency-soft-ink border-sr-emergency-ring',
+      Icon: CircleAlert,
+    },
+    amber: {
+      cls: 'bg-sr-warning-soft text-sr-warning-soft-ink border-sr-warning',
+      Icon: Clock,
+    },
+    neutral: {
+      cls: 'bg-sr-inset text-sr-ink-secondary border-sr-border-control',
+      Icon: Inbox,
+    },
   }[tone];
+  const Icon = config.Icon;
   return (
-    <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold capitalize ${styles}`}>
-      {label}
+    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold capitalize ${config.cls}`}>
+      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span>{label}</span>
     </span>
   );
 }
@@ -144,45 +169,51 @@ export function ResourceState({
   kind,
   title,
   detail,
+  illustrationSrc,
   onRetry,
 }: {
-  kind: 'loading' | 'empty' | 'error';
+  kind: 'loading' | 'empty' | 'error' | 'offline';
   title: string;
   detail: string;
+  illustrationSrc?: string;
   onRetry?: () => void;
 }) {
+  const resolvedIllustration =
+    illustrationSrc ?? (kind === 'offline' ? illOffline : kind === 'error' ? illError : undefined);
+
   return (
     <div
-      className="flex flex-col items-center justify-center rounded-2xl border border-[#E8E3DC] bg-white px-6 py-12 text-center dark:border-[#252A36] dark:bg-[#14171F]"
-      role={kind === 'error' ? 'alert' : 'status'}
+      className="flex flex-col items-center justify-center rounded-2xl border border-sr-border-card bg-sr-surface px-6 py-12 text-center"
+      role={kind === 'error' || kind === 'offline' ? 'alert' : 'status'}
       aria-live="polite"
     >
-      <div
-        className={`mb-4 flex h-12 w-12 items-center justify-center rounded-2xl ${
-          kind === 'error'
-            ? 'bg-[#FFF1F2] text-[#D92D4B] dark:bg-[#F04462]/15 dark:text-[#F04462]'
-            : kind === 'loading'
-            ? 'bg-[#F3F0EC] text-[#111318] dark:bg-[#1C202B] dark:text-[#F5F3EF]'
-            : 'bg-[#F3F0EC] text-[#5C6270] dark:bg-[#1C202B] dark:text-[#949BA8]'
-        }`}
-      >
-        {kind === 'loading' ? (
-          <LoaderCircle className="h-5 w-5 animate-spin" />
-        ) : kind === 'error' ? (
-          <CircleAlert className="h-5 w-5" />
-        ) : (
-          <Inbox className="h-5 w-5" />
-        )}
-      </div>
-      <h3 className="text-base font-bold text-[#111318] dark:text-[#F5F3EF]">{title}</h3>
-      <p className="mt-1 max-w-sm text-sm text-[#5C6270] dark:text-[#949BA8]">{detail}</p>
-      {kind === 'loading' && (
-        <div className="mt-5 flex w-full max-w-xs flex-col gap-2.5" aria-hidden="true">
-          <div className="mx-auto h-2.5 w-3/4 animate-pulse rounded-full bg-[#EFECE7] dark:bg-[#252A36]" />
-          <div className="mx-auto h-2.5 w-1/2 animate-pulse rounded-full bg-[#EFECE7] dark:bg-[#252A36]" />
+      {resolvedIllustration ? (
+        <img
+          src={resolvedIllustration}
+          alt=""
+          width={144}
+          height={108}
+          decoding="async"
+          className="mb-4 h-[108px] w-[144px] object-contain"
+        />
+      ) : (
+        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-sr-border-control bg-sr-inset text-sr-ink">
+          {kind === 'loading' ? (
+            <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden="true" />
+          ) : (
+            <Inbox className="h-5 w-5" aria-hidden="true" />
+          )}
         </div>
       )}
-      {kind === 'error' && onRetry && (
+      <h3 className="text-base font-bold text-sr-ink">{title}</h3>
+      <p className="mt-1 max-w-sm text-sm text-sr-ink-muted">{detail}</p>
+      {kind === 'loading' && (
+        <div className="mt-5 flex w-full max-w-xs flex-col gap-2.5" aria-hidden="true">
+          <div className="mx-auto h-3 w-3/4 rounded bg-sr-inset" />
+          <div className="mx-auto h-3 w-1/2 rounded bg-sr-inset" />
+        </div>
+      )}
+      {(kind === 'error' || kind === 'offline') && onRetry && (
         <button type="button" className={`${BTN_SECONDARY} mt-5`} onClick={onRetry}>
           Try again
         </button>

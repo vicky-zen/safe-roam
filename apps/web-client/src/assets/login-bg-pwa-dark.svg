@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <defs>
+    <linearGradient id="pbd" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0A0A0B"/>
+      <stop offset="60%" stop-color="#141416"/>
+      <stop offset="100%" stop-color="#1C1013"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="900" fill="url(#pbd)"/>
+  <g fill="none" stroke="#F04462" stroke-opacity="0.16" stroke-width="1.5">
+    <path d="M-40 660 C180 560 360 720 620 600 C880 480 1020 560 1240 440"/>
+    <path d="M-40 720 C210 620 400 780 650 660 C900 540 1050 620 1240 500"/>
+    <path d="M-40 780 C240 680 430 840 680 720 C930 600 1080 680 1240 560"/>
+    <path d="M-40 520 C160 440 340 580 580 470 C820 360 990 420 1240 310" stroke-opacity="0.10"/>
+    <path d="M-40 380 C180 310 350 430 600 320 C840 215 1010 270 1240 175" stroke-opacity="0.06"/>
+  </g>
+  <g fill="none" stroke="#63636B" stroke-opacity="0.22" stroke-width="1">
+    <circle cx="960" cy="240" r="140"/>
+    <circle cx="960" cy="240" r="240"/>
+    <circle cx="960" cy="240" r="340"/>
+  </g>
+</svg>

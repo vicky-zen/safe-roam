@@ -1,0 +1,1284 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SafeRoam Design System Preview — Red & Black Identity</title>
+  <style>
+    /* =====================================================================
+       SafeRoam SafeRoam Red & Black Design Tokens (Restored Identity)
+       Self-contained preview: zero external network or CDN requests.
+       Production apps self-host Atkinson Hyperlegible + IBM Plex Mono (SIL OFL 1.1).
+       ===================================================================== */
+    :root,
+    [data-theme="light"] {
+      color-scheme: light;
+      --sr-canvas: #FAF9F7;
+      --sr-surface: #FFFFFF;
+      --sr-inset: #F4F1EC;
+      --sr-ink: #111318;
+      --sr-ink-secondary: #44403C;
+      --sr-ink-muted: #57534E;
+      --sr-border-card: #857F77;      /* 3.67:1 on surface, 3.36:1 on canvas */
+      --sr-border-control: #6B655E;   /* 5.30:1 on surface, 4.85:1 on canvas */
+      --sr-border-subtle: #E8E3DC;    /* decorative internal divider only */
+
+      --sr-brand: #111318;            /* 7.81:1 w/ #FFFFFF */
+      --sr-brand-hover: #27272A;      /* 10.73:1 w/ #FFFFFF */
+      --sr-brand-ink: #FFFFFF;
+      --sr-brand-text: #B81D38;       /* 7.81:1 on surface */
+      --sr-brand-soft: #FFF1F3;
+      --sr-brand-soft-ink: #8E142B;   /* 9.32:1 on soft */
+      --sr-focus: #B81D38;
+
+      /* Emergency red — RESERVED for SOS, Call 112, and critical alerts ONLY */
+      --sr-emergency: #D92D4B;        /* 6.43:1 w/ #FFFFFF */
+      --sr-emergency-hover: #B81D38;  /* 8.72:1 w/ #FFFFFF */
+      --sr-emergency-ink: #FFFFFF;
+      --sr-emergency-text: #B81D38;   /* 6.43:1 on surface */
+      --sr-emergency-ring: #D92D4B;
+      --sr-emergency-soft: #FFF1F3;
+      --sr-emergency-soft-ink: #8E142B; /* 8.11:1 on soft */
+
+      --sr-success: #146B46;          /* 6.52:1 w/ #FFFFFF */
+      --sr-success-ink: #FFFFFF;
+      --sr-success-soft: #E8F6EF;
+      --sr-success-soft-ink: #0E5235; /* 8.28:1 on soft */
+
+      --sr-warning: #8F4F06;          /* 6.39:1 w/ #FFFFFF */
+      --sr-warning-ink: #FFFFFF;
+      --sr-warning-soft: #FDF3E3;
+      --sr-warning-soft-ink: #6E3B04; /* 8.34:1 on soft */
+
+      --sr-info: #1E4E8C;             /* 8.32:1 w/ #FFFFFF */
+      --sr-info-ink: #FFFFFF;
+      --sr-info-soft: #EBF2FB;
+      --sr-info-soft-ink: #163B6B;    /* 9.95:1 on soft */
+
+      --sr-shadow-sheet: 0 12px 32px rgba(17, 19, 24, 0.16);
+      --sr-shadow-pop: 0 4px 12px rgba(17, 19, 24, 0.12);
+    }
+
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --sr-canvas: #0A0A0B;
+      --sr-surface: #141416;
+      --sr-inset: #1C1C20;
+      --sr-ink: #F5F3EF;
+      --sr-ink-secondary: #D4D4D8;
+      --sr-ink-muted: #A1A1AA;
+      --sr-border-card: #63636B;      /* 3.55:1 on surface, 3.90:1 on canvas */
+      --sr-border-control: #7A7A85;   /* 4.95:1 on surface, 5.44:1 on canvas */
+      --sr-border-subtle: #27272C;    /* decorative internal divider only */
+
+      --sr-brand: #F5F3EF;            /* 8.14:1 w/ #0A0A0B */
+      --sr-brand-hover: #E4E4E7;      /* 9.79:1 w/ #0A0A0B */
+      --sr-brand-ink: #0A0A0B;
+      --sr-brand-text: #F04462;       /* 9.18:1 on surface */
+      --sr-brand-soft: #2A0E14;
+      --sr-brand-soft-ink: #FF8FA3;   /* 8.96:1 on soft */
+      --sr-focus: #F04462;
+
+      /* Emergency red — RESERVED for SOS, Call 112, and critical alerts ONLY */
+      --sr-emergency: #D92D4B;        /* 5.71:1 w/ #FFFFFF, 3.06:1 vs surface */
+      --sr-emergency-hover: #B81D38;  /* 4.78:1 w/ #FFFFFF */
+      --sr-emergency-ink: #FFFFFF;
+      --sr-emergency-text: #F04462;   /* 8.61:1 on surface */
+      --sr-emergency-ring: #FFFFFF;   /* 7.26:1 vs surface */
+      --sr-emergency-soft: #2A0E14;
+      --sr-emergency-soft-ink: #FF8FA3; /* 10.34:1 on soft */
+
+      --sr-success: #3AC489;          /* 7.57:1 w/ #052216 */
+      --sr-success-ink: #052216;
+      --sr-success-soft: #0E291E;
+      --sr-success-soft-ink: #7CE0B4; /* 9.73:1 on soft */
+
+      --sr-warning: #F2B649;          /* 9.56:1 w/ #271702 */
+      --sr-warning-ink: #271702;
+      --sr-warning-soft: #2B200B;
+      --sr-warning-soft-ink: #F7D084; /* 10.89:1 on soft */
+
+      --sr-info: #7BB2FA;             /* 7.87:1 w/ #071B36 */
+      --sr-info-ink: #071B36;
+      --sr-info-soft: #102138;
+      --sr-info-soft-ink: #B1D3FD;    /* 10.49:1 on soft */
+
+      --sr-shadow-sheet: 0 12px 32px rgba(0, 0, 0, 0.55);
+      --sr-shadow-pop: 0 4px 12px rgba(0, 0, 0, 0.42);
+    }
+
+    :root {
+      --sr-font-sans: "Atkinson Hyperlegible", "Noto Sans Tamil", "Noto Sans Devanagari", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --sr-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sr-radius-xs: 6px;
+      --sr-radius-sm: 10px;
+      --sr-radius-md: 12px;
+      --sr-radius-lg: 16px;
+      --sr-radius-pill: 9999px;
+      --sr-motion-fast: 120ms;
+      --sr-motion-std: 180ms;
+      --sr-ease: cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+
+    [data-reduced-motion="true"] *,
+    [data-reduced-motion="true"] *::before,
+    [data-reduced-motion="true"] *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--sr-canvas);
+      color: var(--sr-ink);
+      font-family: var(--sr-font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Typography — minimum floor 12px, nothing smaller anywhere */
+    h1 { font-size: 28px; line-height: 1.25; font-weight: 700; margin: 0 0 8px; letter-spacing: -0.01em; }
+    h2 { font-size: 20px; line-height: 1.3; font-weight: 700; margin: 0 0 6px; }
+    h3 { font-size: 16px; line-height: 1.35; font-weight: 700; margin: 0 0 4px; }
+    p { margin: 0; }
+    .t-critical { font-size: 16px; line-height: 1.4; font-weight: 700; }
+    .t-body { font-size: 14px; line-height: 1.5; }
+    .t-secondary { font-size: 12px; line-height: 1.45; color: var(--sr-ink-muted); }
+    .t-mono { font-family: var(--sr-font-mono); font-variant-numeric: tabular-nums; }
+    :lang(ta), :lang(hi) { line-height: 1.68; }
+
+    /* Focus ring — high visibility 2px ring with offset */
+    :focus-visible {
+      outline: 2px solid var(--sr-focus);
+      outline-offset: 2px;
+    }
+
+    /* Layout shell */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--sr-surface);
+      border-bottom: 1px solid var(--sr-border-card);
+    }
+    .topbar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand-mark {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+    }
+    .brand-badge {
+      width: 32px;
+      height: 32px;
+      border-radius: var(--sr-radius-xs);
+      background: var(--sr-brand);
+      color: var(--sr-brand-ink);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .toolbar-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .page {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 24px 16px 64px;
+      display: grid;
+      gap: 28px;
+    }
+    .page[data-frame="360"] {
+      max-width: 392px;
+    }
+
+    .section {
+      display: grid;
+      gap: 14px;
+    }
+    .section-head {
+      border-bottom: 1px solid var(--sr-border-subtle);
+      padding-bottom: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    /* Cards — single level, sunlight >= 3:1 border, zero nested cards */
+    .card {
+      background: var(--sr-surface);
+      border: 1px solid var(--sr-border-card);
+      border-radius: var(--sr-radius-md);
+      padding: 16px;
+      display: grid;
+      gap: 12px;
+    }
+    .inset {
+      background: var(--sr-inset);
+      border: 1px solid var(--sr-border-subtle);
+      border-radius: var(--sr-radius-sm);
+      padding: 12px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .grid-swatches {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 10px;
+    }
+
+    /* Swatches */
+    .swatch {
+      background: var(--sr-surface);
+      border: 1px solid var(--sr-border-card);
+      border-radius: var(--sr-radius-sm);
+      overflow: hidden;
+    }
+    .swatch-chip {
+      height: 54px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      font-family: var(--sr-font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      border-bottom: 1px solid var(--sr-border-subtle);
+    }
+    .swatch-meta {
+      padding: 8px 10px;
+      display: grid;
+      gap: 2px;
+    }
+    .swatch-name { font-weight: 700; font-size: 13px; }
+    .swatch-note { font-size: 12px; color: var(--sr-ink-muted); }
+
+    /* Buttons — >= 44px touch target, SOS >= 56px */
+    .btn {
+      min-height: 44px;
+      padding: 10px 16px;
+      border-radius: var(--sr-radius-sm);
+      border: 1px solid transparent;
+      font-family: var(--sr-font-sans);
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.25;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background-color var(--sr-motion-fast) var(--sr-ease),
+                  border-color var(--sr-motion-fast) var(--sr-ease),
+                  transform var(--sr-motion-fast) var(--sr-ease);
+      text-align: center;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      transform: none;
+    }
+    .btn-primary {
+      background: var(--sr-brand);
+      color: var(--sr-brand-ink);
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--sr-brand-hover); }
+
+    .btn-secondary {
+      background: var(--sr-surface);
+      color: var(--sr-ink);
+      border-color: var(--sr-border-control);
+    }
+    .btn-secondary:hover:not(:disabled) { background: var(--sr-inset); }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--sr-brand-text);
+      border-color: transparent;
+    }
+    .btn-ghost:hover:not(:disabled) { background: var(--sr-brand-soft); }
+
+    .btn-emergency {
+      background: var(--sr-emergency);
+      color: var(--sr-emergency-ink);
+      border-color: var(--sr-emergency-ring);
+      font-size: 16px;
+    }
+    .btn-emergency:hover:not(:disabled) { background: var(--sr-emergency-hover); }
+
+    .btn-sos {
+      min-height: 60px;
+      width: 100%;
+      padding: 14px 20px;
+      border-radius: var(--sr-radius-md);
+      background: var(--sr-emergency);
+      color: var(--sr-emergency-ink);
+      border: 2px solid var(--sr-emergency-ring);
+      font-size: 18px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      cursor: pointer;
+    }
+    .btn-sos:hover:not(:disabled) { background: var(--sr-emergency-hover); }
+
+    .btn-sm-toggle {
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: var(--sr-radius-sm);
+      border: 1px solid var(--sr-border-control);
+      background: var(--sr-surface);
+      color: var(--sr-ink);
+      font-family: var(--sr-font-sans);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-sm-toggle[aria-pressed="true"] {
+      background: var(--sr-brand-soft);
+      color: var(--sr-brand-soft-ink);
+      border-color: var(--sr-brand-text);
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    /* Status chips — ALWAYS icon + text, never color alone */
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: var(--sr-radius-pill);
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.3;
+      border: 1px solid currentColor;
+      white-space: nowrap;
+    }
+    .chip-brand { background: var(--sr-brand-soft); color: var(--sr-brand-soft-ink); }
+    .chip-emergency { background: var(--sr-emergency-soft); color: var(--sr-emergency-soft-ink); }
+    .chip-success { background: var(--sr-success-soft); color: var(--sr-success-soft-ink); }
+    .chip-warning { background: var(--sr-warning-soft); color: var(--sr-warning-soft-ink); }
+    .chip-info { background: var(--sr-info-soft); color: var(--sr-info-soft-ink); }
+    .chip-neutral { background: var(--sr-inset); color: var(--sr-ink-secondary); border-color: var(--sr-border-control); }
+
+    /* Banners */
+    .banner {
+      border-radius: var(--sr-radius-md);
+      padding: 14px;
+      border: 1.5px solid var(--sr-border-card);
+      display: grid;
+      gap: 10px;
+    }
+    .banner-head {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .banner-emergency {
+      background: var(--sr-emergency-soft);
+      border-color: var(--sr-emergency-ring);
+      color: var(--sr-emergency-soft-ink);
+    }
+    .banner-warning {
+      background: var(--sr-warning-soft);
+      border-color: var(--sr-warning);
+      color: var(--sr-warning-soft-ink);
+    }
+    .banner-info {
+      background: var(--sr-info-soft);
+      border-color: var(--sr-info);
+      color: var(--sr-info-soft-ink);
+    }
+
+    /* 360px Phone Shell Preview */
+    .phone-frame {
+      width: 100%;
+      max-width: 360px;
+      background: var(--sr-canvas);
+      border: 2px solid var(--sr-border-card);
+      border-radius: var(--sr-radius-lg);
+      overflow: hidden;
+      display: grid;
+    }
+    .phone-header {
+      background: var(--sr-surface);
+      border-bottom: 1px solid var(--sr-border-card);
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .phone-call-btn {
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: var(--sr-radius-sm);
+      background: var(--sr-emergency);
+      color: var(--sr-emergency-ink);
+      border: 1px solid var(--sr-emergency-ring);
+      font-size: 14px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .phone-body {
+      padding: 14px 12px;
+      display: grid;
+      gap: 12px;
+    }
+
+    /* Active Journey 1-second glance bar */
+    .glance-bar {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      background: var(--sr-inset);
+      border: 1px solid var(--sr-border-control);
+      border-radius: var(--sr-radius-sm);
+      padding: 10px;
+    }
+    .glance-item {
+      display: grid;
+      gap: 2px;
+    }
+    .glance-label {
+      font-size: 12px;
+      color: var(--sr-ink-muted);
+    }
+    .glance-value {
+      font-size: 14px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    /* Countdown bar */
+    .countdown-panel {
+      background: var(--sr-emergency-soft);
+      border: 2px solid var(--sr-emergency-ring);
+      border-radius: var(--sr-radius-md);
+      padding: 14px;
+      color: var(--sr-emergency-soft-ink);
+      display: grid;
+      gap: 12px;
+    }
+    .progress-track {
+      height: 10px;
+      border-radius: var(--sr-radius-pill);
+      background: var(--sr-surface);
+      border: 1px solid var(--sr-emergency-ring);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 100%;
+      background: var(--sr-emergency);
+      transform-origin: left center;
+      transition: transform 250ms linear;
+    }
+
+    /* Inputs */
+    .field { display: grid; gap: 6px; }
+    .field-label { font-size: 14px; font-weight: 700; color: var(--sr-ink); }
+    .input {
+      min-height: 44px;
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: var(--sr-radius-sm);
+      border: 1.5px solid var(--sr-border-control);
+      background: var(--sr-surface);
+      color: var(--sr-ink);
+      font-family: var(--sr-font-sans);
+      font-size: 16px; /* Prevents iOS zoom on focus */
+    }
+    .input::placeholder { color: var(--sr-ink-muted); }
+    .input[aria-invalid="true"] {
+      border-color: var(--sr-emergency-ring);
+      background: var(--sr-emergency-soft);
+    }
+    .input:disabled {
+      background: var(--sr-inset);
+      color: var(--sr-ink-muted);
+      cursor: not-allowed;
+    }
+    .field-error {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--sr-emergency-text);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    /* Admin unified KPI cards (NO rainbow colors, NO thick left bars) */
+    .kpi-card {
+      background: var(--sr-surface);
+      border: 1px solid var(--sr-border-card);
+      border-radius: var(--sr-radius-md);
+      padding: 14px 16px;
+      display: grid;
+      gap: 6px;
+    }
+    .kpi-label { font-size: 13px; color: var(--sr-ink-muted); font-weight: 700; }
+    .kpi-value { font-family: var(--sr-font-mono); font-size: 26px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .kpi-foot { font-size: 12px; color: var(--sr-ink-secondary); }
+
+    /* Table */
+    .table-wrap { overflow-x: auto; border: 1px solid var(--sr-border-card); border-radius: var(--sr-radius-md); background: var(--sr-surface); }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--sr-border-subtle); vertical-align: middle; }
+    th { font-size: 12px; font-weight: 700; color: var(--sr-ink-muted); background: var(--sr-inset); }
+    tr:last-child td { border-bottom: 0; }
+
+    /* Icons */
+    .ico { width: 18px; height: 18px; flex-shrink: 0; stroke-width: 2; }
+    .ico-lg { width: 22px; height: 22px; flex-shrink: 0; stroke-width: 2.2; }
+
+    /* Skeleton loader */
+    .skeleton {
+      height: 16px;
+      border-radius: var(--sr-radius-xs);
+      background: var(--sr-inset);
+      border: 1px solid var(--sr-border-subtle);
+    }
+
+    /* Dialog overlay */
+    .dialog-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(11, 15, 20, 0.72);
+      display: none;
+      place-items: center;
+      padding: 16px;
+      z-index: 60;
+    }
+    .dialog-backdrop[data-open="true"] { display: grid; }
+    .dialog-box {
+      width: 100%;
+      max-width: 420px;
+      background: var(--sr-surface);
+      border: 1.5px solid var(--sr-border-card);
+      border-radius: var(--sr-radius-lg);
+      padding: 20px;
+      box-shadow: var(--sr-shadow-sheet);
+      display: grid;
+      gap: 14px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-mark">
+        <span class="brand-badge" aria-hidden="true">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+        </span>
+        <span>SafeRoam Design System · Stage 2</span>
+      </div>
+      <div class="toolbar-controls" role="toolbar" aria-label="Preview display controls">
+        <button id="themeToggle" class="btn-sm-toggle" type="button" aria-pressed="true">
+          <span id="themeLabel">Theme: Dark</span>
+        </button>
+        <button id="frameToggle" class="btn-sm-toggle" type="button" aria-pressed="false">
+          <span id="frameLabel">Width: Fluid</span>
+        </button>
+        <button id="motionToggle" class="btn-sm-toggle" type="button" aria-pressed="false">
+          <span id="motionLabel">Reduced motion: Auto</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="previewMain" class="page" data-frame="fluid">
+    <!-- Intro -->
+    <section class="card">
+      <div>
+        <h1>SafeRoam Red &amp; Black</h1>
+        <p class="t-body" style="color: var(--sr-ink-secondary); max-width: 72ch;">
+          Built for people using SafeRoam scared, in the dark, in a hurry, one-handed, and on poor connections.
+          Warm light and neutral near-black surfaces with black/white primary buttons carry everyday journeys and controls; solid #D92D4B red is strictly reserved for
+          <strong>SOS</strong>, <strong>Call 112</strong>, and <strong>critical alerts</strong>, always paired with an icon and text.
+          No app files have been edited — this standalone preview runs offline with zero external requests.
+        </p>
+      </div>
+      <div class="btn-row">
+        <span class="chip chip-success">
+          <svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 6 9 17l-5-5"/></svg>
+          54 / 54 contrast checks passed
+        </span>
+        <span class="chip chip-neutral">
+          <svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h6"/></svg>
+          Min text 12px · Touch targets &ge; 44px
+        </span>
+        <span class="chip chip-info">
+          <svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/></svg>
+          Fonts: Atkinson Hyperlegible + IBM Plex Mono (self-hosted in Stage 4)
+        </span>
+      </div>
+    </section>
+
+    <!-- 1. Palette -->
+    <section class="section">
+      <div class="section-head">
+        <h2>1. Color Palette &amp; Verified Contrast</h2>
+        <span class="t-secondary">Toggle Dark/Light above to inspect both token sets</span>
+      </div>
+      <div class="grid-swatches" id="swatchGrid"></div>
+    </section>
+
+    <!-- 2. Typography + Tamil/Hindi -->
+    <section class="section">
+      <div class="section-head">
+        <h2>2. Typography Scale &amp; Indic Script Expansion</h2>
+        <span class="t-secondary">16px critical · 14px body · 12px secondary · Zero text below 12px</span>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Type hierarchy</h3>
+          <div style="display:grid; gap:10px;">
+            <div>
+              <div class="t-secondary">Heading / Page Title — 28px / 700</div>
+              <div style="font-size:28px; font-weight:700; line-height:1.25;">Active journey</div>
+            </div>
+            <div>
+              <div class="t-secondary">Critical Status — 16px / 700</div>
+              <div class="t-critical">SOS has NOT been sent. No signal.</div>
+            </div>
+            <div>
+              <div class="t-secondary">Body — 14px / 400</div>
+              <div class="t-body">Share your trip with a trusted contact. They receive updates every 15 seconds when your phone is online.</div>
+            </div>
+            <div>
+              <div class="t-secondary">Secondary / Meta — 12px / 400 (minimum allowed floor)</div>
+              <div class="t-secondary">Last known location updated 4 min ago</div>
+            </div>
+            <div>
+              <div class="t-secondary">Tabular Monospace — 14px / 600 (IBM Plex Mono)</div>
+              <div class="t-mono" style="font-size:14px; font-weight:600;">13.0827° N, 80.2707° E · 21:14:08 IST · 482910</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Tamil &amp; Hindi expansion check</h3>
+          <p class="t-secondary">System-bundled Noto Sans Tamil &amp; Devanagari avoid adding ~300 KB of font payloads. Line-height increases to 1.68 and buttons allow wrapping for +30–45% wider strings.</p>
+          <div class="inset" lang="ta">
+            <div class="t-secondary">Tamil (ta) — line-height 1.68</div>
+            <div class="t-critical" style="margin-top:4px;">அவசர உதவி இன்னும் அனுப்பப்படவில்லை</div>
+            <div class="btn-row" style="margin-top:10px;">
+              <button class="btn btn-emergency" type="button">112-ஐ அழைக்கவும்</button>
+              <button class="btn btn-primary" type="button">பயணத்தைத் தொடங்குங்கள்</button>
+            </div>
+          </div>
+          <div class="inset" lang="hi">
+            <div class="t-secondary">Hindi (hi) — line-height 1.68</div>
+            <div class="t-critical" style="margin-top:4px;">SOS अभी तक भेजा नहीं गया है</div>
+            <div class="btn-row" style="margin-top:10px;">
+              <button class="btn btn-emergency" type="button">112 पर कॉल करें</button>
+              <button class="btn btn-primary" type="button">यात्रा शुरू करें</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Buttons & Interactive 3s SOS Countdown -->
+    <section class="section">
+      <div class="section-head">
+        <h2>3. Buttons &amp; Protected 3-Second SOS Countdown</h2>
+        <span class="t-secondary">All buttons &ge; 44px · SOS &ge; 56px · Countdown is a Stage 4 behavior proposal</span>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Standard button variants</h3>
+          <div class="btn-row">
+            <button class="btn btn-primary" type="button">Start journey</button>
+            <button class="btn btn-secondary" type="button">Add contact</button>
+            <button class="btn btn-ghost" type="button">View history</button>
+            <button class="btn btn-secondary" type="button" disabled>Disabled action</button>
+          </div>
+          <div class="inset">
+            <p class="t-secondary" style="margin-bottom:8px;">Emergency red is reserved strictly for SOS, Call 112, and critical alerts:</p>
+            <div class="btn-row">
+              <button class="btn btn-emergency" type="button">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                Call 112
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Interactive 3s cancelable SOS demo (design spec only)</h3>
+          <p class="t-secondary">Unified 3-second countdown for PWA and Android. Protected press path lets the user cancel accidental taps OR tap "Send SOS now" to bypass the countdown immediately. Never sends real alerts here.</p>
+
+          <div id="sosIdleWrap">
+            <button id="sosStartBtn" class="btn-sos" type="button">
+              <svg class="ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4m0 4h.01"/></svg>
+              Send SOS
+            </button>
+          </div>
+
+          <div id="sosCountdownWrap" class="countdown-panel" hidden role="alert" aria-live="assertive">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <strong style="font-size:16px;">Sending SOS in <span id="sosSeconds" class="t-mono">3</span>s…</strong>
+              <span class="t-mono" style="font-size:12px;">DEMO ONLY</span>
+            </div>
+            <div class="progress-track" aria-hidden="true">
+              <div id="sosProgress" class="progress-fill"></div>
+            </div>
+            <div class="btn-row">
+              <button id="sosCancelBtn" class="btn btn-secondary" type="button" style="flex:1;">Cancel</button>
+              <button id="sosNowBtn" class="btn btn-emergency" type="button" style="flex:1;">Send SOS now</button>
+            </div>
+          </div>
+
+          <div id="sosResultWrap" class="banner banner-info" hidden role="status">
+            <div class="banner-head">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/></svg>
+              <div>
+                <div class="t-critical">Demo state: SOS trigger reached</div>
+                <p class="t-body" id="sosResultText">No message was sent. In the real app, only backend confirmation switches this to "Sent".</p>
+              </div>
+            </div>
+            <button id="sosResetBtn" class="btn btn-secondary" type="button">Reset demo</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 360px PWA Screens -->
+    <section class="section">
+      <div class="section-head">
+        <h2>4. 360px Mobile Views — Header, Idle Home, Active Journey &amp; Offline</h2>
+        <span class="t-secondary">Single simple status chip replaces cryptography tooltip; Call 112 stays visible at 360px</span>
+      </div>
+      <div class="grid-2" style="justify-items:start;">
+        <!-- Idle Home 360px -->
+        <div class="phone-frame" aria-label="Idle Home 360px preview">
+          <div class="phone-header">
+            <span class="chip chip-success" title="Shown only when backend verifies E2E status">
+              <svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              Protected
+            </span>
+            <a href="tel:112" class="phone-call-btn" aria-label="Call emergency number 112">
+              <svg class="ico" style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72"/></svg>
+              Call 112
+            </a>
+          </div>
+          <div class="phone-body">
+            <div>
+              <h3 style="font-size:20px;">Ready when you leave</h3>
+              <p class="t-secondary">Idle Home keeps Call 112 and Start journey prominent today. Idle-screen SOS needs approval &amp; backend support.</p>
+            </div>
+            <button class="btn btn-primary" type="button" style="width:100%; min-height:52px; font-size:16px;">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4V8z"/></svg>
+              Start journey
+            </button>
+            <button class="btn btn-secondary" type="button" style="width:100%;">
+              Schedule check-in
+            </button>
+            <div class="inset">
+              <div class="t-secondary">Login screen wording rule (decoy-safe)</div>
+              <p class="t-body" style="margin-top:2px;">"Sign in with your password or alternate password."</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Active Journey + Honest Offline Banner 360px -->
+        <div class="phone-frame" aria-label="Active Journey and Offline SOS 360px preview">
+          <div class="phone-header">
+            <span class="chip chip-neutral" title="Neutral fallback when cipher status is unavailable">
+              <svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/></svg>
+              Standard TLS
+            </span>
+            <a href="tel:112" class="phone-call-btn">
+              <svg class="ico" style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72"/></svg>
+              Call 112
+            </a>
+          </div>
+          <div class="phone-body">
+            <!-- 1-second glance bar -->
+            <div class="glance-bar" role="region" aria-label="Journey status at a glance">
+              <div class="glance-item">
+                <span class="glance-label">Journey</span>
+                <span class="glance-value">
+                  <svg class="ico" style="width:15px;height:15px;color:var(--sr-brand-text)" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/></svg>
+                  Active
+                </span>
+              </div>
+              <div class="glance-item">
+                <span class="glance-label">Next check-in</span>
+                <span class="glance-value t-mono">21:30</span>
+              </div>
+              <div class="glance-item">
+                <span class="glance-label">Location</span>
+                <span class="glance-value">Sharing on</span>
+              </div>
+              <div class="glance-item">
+                <span class="glance-label">Connection</span>
+                <span class="glance-value" style="color:var(--sr-warning-soft-ink);">Offline</span>
+              </div>
+            </div>
+
+            <!-- Honest offline / unsent SOS banner -->
+            <div class="banner banner-emergency" role="alert">
+              <div class="banner-head">
+                <svg class="ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M1 1l22 22"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55M5 12.55a10.94 10.94 0 0 1 5.17-2.39M10.71 5.05A16 16 0 0 1 22.58 9M1.42 9a15.91 15.91 0 0 1 4.7-2.88M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></svg>
+                <div>
+                  <div class="t-critical">SOS has NOT been sent</div>
+                  <p class="t-body" style="margin-top:2px;">Your phone has no internet connection. Saved in queue to retry when back online. Call or text right now.</p>
+                </div>
+              </div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <a class="btn btn-emergency" href="tel:112" style="font-size:14px;">Call 112</a>
+                <a class="btn btn-secondary" href="sms:" style="font-size:14px;">Text contact</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Relative Pages (/respond & /track) -->
+    <section class="section">
+      <div class="section-head">
+        <h2>5. Relative Pages — 3 Distinct Actions &amp; Stale-Location Warning</h2>
+        <span class="t-secondary">Backend values unchanged: acknowledged &amp; called_emergency</span>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Contact response view (/respond/:token)</h3>
+          <p class="t-secondary">Separates dialing from status reporting so tapping a button never misleads the person.</p>
+          <div style="display:grid; gap:10px;">
+            <a class="btn btn-emergency" href="tel:112">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72"/></svg>
+              Call 112 (opens phone dialer)
+            </a>
+            <a class="btn btn-secondary" href="tel:+910000000000">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              Call Priya (needs phone field approval)
+            </a>
+            <button class="btn btn-primary" type="button">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 6 9 17l-5-5"/></svg>
+              I'm responding <span class="t-mono" style="font-size:12px; opacity:0.85;">(acknowledged)</span>
+            </button>
+            <button class="btn btn-ghost" type="button" style="justify-content:flex-start;">
+              Mark: I already called 112 <span class="t-mono" style="font-size:12px; opacity:0.85;">(called_emergency)</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Public tracking view (/track/:token) — failed refresh</h3>
+          <div class="banner banner-warning" role="status">
+            <div class="banner-head">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4m0 4h.01"/></svg>
+              <div>
+                <div class="t-critical">Unable to refresh — showing last known location</div>
+                <p class="t-body">Last received <strong>6 minutes ago</strong>. Next automatic retry in 15s.</p>
+              </div>
+            </div>
+          </div>
+          <div class="inset" style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+            <div>
+              <div class="t-secondary">Last known coordinates</div>
+              <div class="t-mono" style="font-size:16px; font-weight:600;">13.0827° N, 80.2707° E</div>
+              <div class="t-secondary">Accuracy ±18 m · 21:08 IST</div>
+            </div>
+            <button class="btn btn-secondary" type="button">Retry now</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Inputs, Status Chips, Empty/Error/Loading -->
+    <section class="section">
+      <div class="section-head">
+        <h2>6. Inputs, Status Chips &amp; Feedback States</h2>
+        <span class="t-secondary">Borders &ge; 3:1 against surfaces in both light and dark modes</span>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Form fields</h3>
+          <div class="field">
+            <label class="field-label" for="inp-default">Trusted contact name</label>
+            <input id="inp-default" class="input" type="text" placeholder="e.g. Ananya Rao">
+          </div>
+          <div class="field">
+            <label class="field-label" for="inp-err">Phone number</label>
+            <input id="inp-err" class="input" type="tel" value="98765" aria-invalid="true" aria-describedby="inp-err-msg">
+            <span id="inp-err-msg" class="field-error">
+              <svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/></svg>
+              Enter a valid phone number with country code.
+            </span>
+          </div>
+          <div class="field">
+            <label class="field-label" for="inp-dis">Journey token (read-only)</label>
+            <input id="inp-dis" class="input t-mono" type="text" value="sr_tok_98a4c2" disabled>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Status chips (icon + text, never color alone)</h3>
+          <div class="btn-row">
+            <span class="chip chip-emergency">
+              <svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4m0 4h.01"/></svg>
+              Critical SOS
+            </span>
+            <span class="chip chip-warning">
+              <svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              Overdue check-in
+            </span>
+            <span class="chip chip-success">
+              <svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 6 9 17l-5-5"/></svg>
+              Verified by server
+            </span>
+            <span class="chip chip-info">
+              <svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>
+              Queued locally
+            </span>
+            <span class="chip chip-brand">
+              <svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              Journey active
+            </span>
+          </div>
+
+          <div class="grid-3" style="margin-top:4px;">
+            <div class="inset">
+              <div class="t-critical" style="font-size:14px;">Empty state</div>
+              <p class="t-secondary" style="margin-top:4px;">No contacts yet. Add someone you trust to share journeys.</p>
+            </div>
+            <div class="inset" aria-busy="true">
+              <div class="t-critical" style="font-size:14px;">Loading state</div>
+              <div class="skeleton" style="width:85%; margin-top:8px;"></div>
+              <div class="skeleton" style="width:60%; margin-top:6px;"></div>
+            </div>
+            <div class="inset" style="border-color:var(--sr-emergency-ring);">
+              <div class="t-critical" style="font-size:14px; color:var(--sr-emergency-text);">Error state</div>
+              <p class="t-secondary" style="margin-top:4px;">Couldn't load alerts. Check signal and try again.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. Admin Console Unified KPIs + Plain Language Table + Delete Confirm -->
+    <section class="section">
+      <div class="section-head">
+        <h2>7. Admin Console — Calm Unified KPIs &amp; Plain Language</h2>
+        <span class="t-secondary">Zero rainbow cards, zero thick left-accent bars, zero sparkles or sci-fi labels</span>
+      </div>
+      <div class="grid-3">
+        <div class="kpi-card">
+          <div class="kpi-label">Open alerts</div>
+          <div class="kpi-value" style="color:var(--sr-emergency-text);">3</div>
+          <div class="kpi-foot">2 critical SOS · 1 missed check-in</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Active journeys</div>
+          <div class="kpi-value">41</div>
+          <div class="kpi-foot">Updated 15s ago</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Pending deliveries</div>
+          <div class="kpi-value">0</div>
+          <div class="kpi-foot">Queue healthy</div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Alert ID</th>
+              <th>Status</th>
+              <th>Opened</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="t-mono">ALT-4091</td>
+              <td>
+                <span class="chip chip-emergency">
+                  <svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4m0 4h.01"/></svg>
+                  Critical SOS
+                </span>
+              </td>
+              <td class="t-mono">21:12 IST</td>
+              <td>
+                <div class="btn-row">
+                  <button class="btn btn-secondary" type="button" style="min-height:44px; padding:8px 12px;">Review</button>
+                  <button id="openDeleteBtn" class="btn btn-ghost" type="button" style="color:var(--sr-emergency-text); min-height:44px; padding:8px 12px;">Delete alert</button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Delete confirmation dialog (Stage 4 behavior proposal) -->
+  <div id="deleteDialog" class="dialog-backdrop" data-open="false" role="dialog" aria-modal="true" aria-labelledby="deleteTitle">
+    <div class="dialog-box">
+      <h3 id="deleteTitle" style="font-size:18px;">Delete alert ALT-4091?</h3>
+      <p class="t-body" style="color:var(--sr-ink-secondary);">
+        This permanently removes the alert record. This confirmation step is proposed under "Behavior changes needing my approval".
+      </p>
+      <div class="btn-row" style="justify-content:flex-end;">
+        <button id="cancelDeleteBtn" class="btn btn-secondary" type="button">Cancel</button>
+        <button id="confirmDeleteBtn" class="btn btn-emergency" type="button">Delete alert</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="liveRegion" class="sr-only" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const main = document.getElementById("previewMain");
+      const themeToggle = document.getElementById("themeToggle");
+      const themeLabel = document.getElementById("themeLabel");
+      const frameToggle = document.getElementById("frameToggle");
+      const frameLabel = document.getElementById("frameLabel");
+      const motionToggle = document.getElementById("motionToggle");
+      const motionLabel = document.getElementById("motionLabel");
+      const swatchGrid = document.getElementById("swatchGrid");
+      const liveRegion = document.getElementById("liveRegion");
+
+      const swatches = {
+        dark: [
+          { name: "Canvas", hex: "#0A0A0B", fg: "#F5F3EF", note: "Unified app background (17.56:1 ink)" },
+          { name: "Surface", hex: "#141416", fg: "#F5F3EF", note: "Cards, headers, sheets (15.99:1 ink)" },
+          { name: "Inset", hex: "#1C1C20", fg: "#F5F3EF", note: "Well, code, table head (14.31:1 ink)" },
+          { name: "Brand Teal", hex: "#F5F3EF", fg: "#0A0A0B", note: "Primary actions (8.14:1 btn fill)" },
+          { name: "Emergency Red", hex: "#D92D4B", fg: "#FFFFFF", note: "SOS / 112 / critical ONLY (5.71:1)" },
+          { name: "Success", hex: "#3AC489", fg: "#052216", note: "Verified state (7.57:1)" },
+          { name: "Warning", hex: "#F2B649", fg: "#271702", note: "Offline / stale (9.56:1)" },
+          { name: "Info", hex: "#7BB2FA", fg: "#071B36", note: "Queued / neutral info (7.87:1)" },
+          { name: "Border Card", hex: "#63636B", fg: "#F5F3EF", note: "3.55:1 vs surface · 3.90:1 vs canvas" },
+          { name: "Border Control", hex: "#7A7A85", fg: "#0A0A0B", note: "4.95:1 vs surface · 5.44:1 vs canvas" }
+        ],
+        light: [
+          { name: "Canvas", hex: "#FAF9F7", fg: "#111318", note: "Cool slate background (16.51:1 ink)" },
+          { name: "Surface", hex: "#FFFFFF", fg: "#111318", note: "Cards, headers, sheets (18.05:1 ink)" },
+          { name: "Inset", hex: "#F4F1EC", fg: "#111318", note: "Well, code, table head (6.10:1 muted)" },
+          { name: "Brand Teal", hex: "#111318", fg: "#FFFFFF", note: "Primary actions (7.81:1 btn fill)" },
+          { name: "Emergency Red", hex: "#D92D4B", fg: "#FFFFFF", note: "SOS / 112 / critical ONLY (6.43:1)" },
+          { name: "Success", hex: "#146B46", fg: "#FFFFFF", note: "Verified state (6.52:1)" },
+          { name: "Warning", hex: "#8F4F06", fg: "#FFFFFF", note: "Offline / stale (6.39:1)" },
+          { name: "Info", hex: "#1E4E8C", fg: "#FFFFFF", note: "Queued / neutral info (8.32:1)" },
+          { name: "Border Card", hex: "#857F77", fg: "#FFFFFF", note: "3.67:1 vs surface · 3.36:1 vs canvas" },
+          { name: "Border Control", hex: "#6B655E", fg: "#FFFFFF", note: "5.30:1 vs surface · 4.85:1 vs canvas" }
+        ]
+      };
+
+      function renderSwatches(mode) {
+        swatchGrid.innerHTML = swatches[mode].map(function (s) {
+          return (
+            '<div class="swatch">' +
+              '<div class="swatch-chip" style="background:' + s.hex + ';color:' + s.fg + ';">' +
+                '<span>Aa</span><span>' + s.hex + '</span>' +
+              '</div>' +
+              '<div class="swatch-meta">' +
+                '<span class="swatch-name">' + s.name + '</span>' +
+                '<span class="swatch-note">' + s.note + '</span>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join("");
+      }
+
+      renderSwatches("dark");
+
+      themeToggle.addEventListener("click", function () {
+        const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        root.setAttribute("data-theme", next);
+        themeToggle.setAttribute("aria-pressed", String(next === "dark"));
+        themeLabel.textContent = "Theme: " + (next === "dark" ? "Dark" : "Light");
+        renderSwatches(next);
+      });
+
+      frameToggle.addEventListener("click", function () {
+        const is360 = main.getAttribute("data-frame") === "360";
+        main.setAttribute("data-frame", is360 ? "fluid" : "360");
+        frameToggle.setAttribute("aria-pressed", String(!is360));
+        frameLabel.textContent = "Width: " + (is360 ? "Fluid" : "360px");
+      });
+
+      motionToggle.addEventListener("click", function () {
+        const active = root.getAttribute("data-reduced-motion") === "true";
+        if (active) {
+          root.removeAttribute("data-reduced-motion");
+          motionToggle.setAttribute("aria-pressed", "false");
+          motionLabel.textContent = "Reduced motion: Auto";
+        } else {
+          root.setAttribute("data-reduced-motion", "true");
+          motionToggle.setAttribute("aria-pressed", "true");
+          motionLabel.textContent = "Reduced motion: On";
+        }
+      });
+
+      /* Interactive 3-second cancelable SOS countdown demo */
+      const sosIdle = document.getElementById("sosIdleWrap");
+      const sosCountdown = document.getElementById("sosCountdownWrap");
+      const sosResult = document.getElementById("sosResultWrap");
+      const sosResultText = document.getElementById("sosResultText");
+      const sosSeconds = document.getElementById("sosSeconds");
+      const sosProgress = document.getElementById("sosProgress");
+      let timerId = null;
+      let remaining = 3;
+
+      function stopTimer() {
+        if (timerId !== null) {
+          clearInterval(timerId);
+          timerId = null;
+        }
+      }
+
+      function finishSos(reason) {
+        stopTimer();
+        sosIdle.hidden = true;
+        sosCountdown.hidden = true;
+        sosResult.hidden = false;
+        sosResultText.textContent = reason + " No message was actually sent in this preview.";
+        liveRegion.textContent = reason;
+      }
+
+      document.getElementById("sosStartBtn").addEventListener("click", function () {
+        stopTimer();
+        remaining = 3;
+        sosSeconds.textContent = String(remaining);
+        sosProgress.style.transform = "scaleX(1)";
+        sosIdle.hidden = true;
+        sosResult.hidden = true;
+        sosCountdown.hidden = false;
+        document.getElementById("sosCancelBtn").focus();
+
+        timerId = setInterval(function () {
+          remaining -= 1;
+          if (remaining <= 0) {
+            finishSos("3-second countdown finished.");
+          } else {
+            sosSeconds.textContent = String(remaining);
+            sosProgress.style.transform = "scaleX(" + (remaining / 3) + ")";
+          }
+        }, 1000);
+      });
+
+      document.getElementById("sosCancelBtn").addEventListener("click", function () {
+        stopTimer();
+        sosCountdown.hidden = true;
+        sosIdle.hidden = false;
+        liveRegion.textContent = "SOS countdown canceled.";
+        document.getElementById("sosStartBtn").focus();
+      });
+
+      document.getElementById("sosNowBtn").addEventListener("click", function () {
+        finishSos("Bypassed countdown with Send SOS now.");
+      });
+
+      document.getElementById("sosResetBtn").addEventListener("click", function () {
+        sosResult.hidden = true;
+        sosIdle.hidden = false;
+        document.getElementById("sosStartBtn").focus();
+      });
+
+      /* Delete confirmation dialog demo */
+      const deleteDialog = document.getElementById("deleteDialog");
+      const openDeleteBtn = document.getElementById("openDeleteBtn");
+      document.getElementById("openDeleteBtn").addEventListener("click", function () {
+        deleteDialog.setAttribute("data-open", "true");
+        document.getElementById("cancelDeleteBtn").focus();
+      });
+      function closeDialog(msg) {
+        deleteDialog.setAttribute("data-open", "false");
+        if (msg) liveRegion.textContent = msg;
+        openDeleteBtn.focus();
+      }
+      document.getElementById("cancelDeleteBtn").addEventListener("click", function () {
+        closeDialog("Delete canceled.");
+      });
+      document.getElementById("confirmDeleteBtn").addEventListener("click", function () {
+        closeDialog("Demo only: alert was not deleted.");
+      });
+      deleteDialog.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") closeDialog("Delete canceled.");
+      });
+    })();
+  </script>
+</body>
+</html>

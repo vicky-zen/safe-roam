@@ -1,14 +1,25 @@
 import { useState } from 'react';
-import { ArrowRight, ChevronRight, CircleAlert, Eye, EyeOff, LoaderCircle, Lock, Sparkles } from 'lucide-react';
+import {
+  ArrowRight,
+  ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  Compass,
+  Eye,
+  EyeOff,
+  Info,
+  LoaderCircle,
+  Lock,
+} from 'lucide-react';
 import { api, ApiError, login } from '../../lib/api';
 import { validateEmail, validateFullName, validateLoginPassword, validatePhone, validateStrongPassword, type FieldErrors } from '../../lib/validation';
-import { LABEL_CLASS, inputClass, FieldError, BTN_BRAND, BTN_SECONDARY, message, BrandMark } from '../../lib/ui';
+import { LABEL_CLASS, inputClass, FieldError, BTN_PRIMARY, BTN_SECONDARY, message, BrandMark } from '../../lib/ui';
 import type { ClientConfig } from '../../types/app';
 import { QuantumCipherBadge, usePqcSession } from '../../components/QuantumCipherBadge';
 import { ThemeToggle } from '../../components/ui/ThemeToggle';
 import { PasswordStrength } from '../../components/ui/PasswordStrength';
-import pwaLoginHero from '../../assets/images/pwa_login_twilight_1797170292608.jpg';
-import pwaLoginHeroWebp from '../../assets/images/pwa_login_twilight_1797170292608.webp';
+import pwaLoginBgLight from '../../assets/login-bg-pwa-light.svg';
+import pwaLoginBgDark from '../../assets/login-bg-pwa-dark.svg';
 
 export function Auth({
   onReady,
@@ -38,12 +49,18 @@ export function Auth({
   const [showPassword, setShowPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [capsLockOn, setCapsLockOn] = useState(false);
-  const [heroFailed, setHeroFailed] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [fieldErrors, setFieldErrors] = useState<
     FieldErrors<'name' | 'phone' | 'email' | 'password' | 'mfaCode' | 'resetToken' | 'newPassword' | 'terms' | 'privacy'>
   >({});
+
+  const isPqcActive = pqc.status === 'active' && Boolean(pqc.keyId) && Boolean(pqc.establishedAt);
+  const sessionProtectionLabel = isPqcActive
+    ? 'Protected session'
+    : pqc.status === 'negotiating'
+    ? 'Checking security…'
+    : 'Standard protection';
 
   function handlePasswordKeyEvent(event: React.KeyboardEvent<HTMLInputElement>) {
     setCapsLockOn(event.getModifierState('CapsLock'));
@@ -193,75 +210,70 @@ export function Auth({
   }
 
   return (
-    <main className="min-h-dvh bg-[#FAF9F7] text-[#111318] transition-colors dark:bg-[#0D0F14] dark:text-[#F5F3EF] lg:grid lg:grid-cols-12">
-      {/* Editorial Twilight Promenade Panel */}
-      <section className="relative hidden overflow-hidden bg-gradient-to-br from-[#141A2B] via-[#101420] to-[#1D131A] lg:col-span-6 lg:flex lg:flex-col lg:justify-between lg:p-12 xl:col-span-7 xl:p-16">
-        {!heroFailed && (
-          <picture className="absolute inset-0 h-full w-full">
-            <source srcSet={pwaLoginHeroWebp} type="image/webp" />
-            <img
-              src={pwaLoginHero}
-              alt="Woman walking confidently along a warmly lit tree-lined Bengaluru avenue at blue-hour twilight"
-              width={896}
-              height={1200}
-              referrerPolicy="no-referrer"
-              loading="eager"
-              decoding="async"
-              fetchPriority="high"
-              onError={() => setHeroFailed(true)}
-              className="h-full w-full scale-[1.01] object-cover object-[center_26%]"
-            />
-          </picture>
-        )}
-        <div
+    <main className="min-h-dvh bg-sr-canvas text-sr-ink transition-colors lg:grid lg:grid-cols-12">
+      {/* Desktop Red & Black Contour Panel */}
+      <section className="relative hidden overflow-hidden border-r border-sr-border-subtle bg-sr-canvas lg:col-span-6 lg:flex lg:flex-col lg:justify-between lg:p-12 xl:col-span-7 xl:p-16">
+        <img
+          src={pwaLoginBgLight}
+          alt=""
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-t from-[#0B0E16]/95 via-[#0B0E16]/34 to-[#0B0E16]/44"
+          width={1200}
+          height={900}
+          decoding="async"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover dark:hidden"
+        />
+        <img
+          src={pwaLoginBgDark}
+          alt=""
+          aria-hidden="true"
+          width={1200}
+          height={900}
+          decoding="async"
+          className="pointer-events-none absolute inset-0 hidden h-full w-full object-cover dark:block"
         />
 
         <div className="relative z-10 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <BrandMark size="md" />
             <div>
-              <p className="text-base font-bold tracking-tight text-white">SafeRoam</p>
-              <p className="text-xs font-medium text-white/80">{config.market.countryName}-first personal safety</p>
+              <p className="text-base font-bold tracking-tight text-sr-ink">SafeRoam</p>
+              <p className="text-xs font-medium text-sr-ink-secondary">
+                {config.market.countryName}-first personal safety
+              </p>
             </div>
           </div>
-          <p className="text-xs font-medium text-white/80 tabular-nums">
+          <p className="text-xs font-semibold text-sr-ink-secondary tabular">
             Passive monitoring · {config.market.emergencyNumber} handoff
           </p>
         </div>
 
         <div className="relative z-10 max-w-xl space-y-6">
-          <p className="text-sm font-semibold tracking-tight text-[#F7B2BE]">
-            Passive protection ·{' '}
-            {pqc.status === 'active' && pqc.keyId
-              ? 'Quantum encrypted'
-              : pqc.status === 'negotiating'
-              ? 'Verifying encryption…'
-              : 'Standard TLS (not quantum-encrypted)'}
+          <p className="inline-flex items-center gap-2 text-sm font-bold tracking-tight text-sr-brand-text">
+            <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Passive protection · {sessionProtectionLabel}</span>
           </p>
-          <h1 className="text-balance text-4xl font-extrabold tracking-tight text-white leading-[1.08] xl:text-5xl">
+          <h1 className="text-balance text-4xl font-bold tracking-tight text-sr-ink leading-[1.12] xl:text-5xl">
             Move freely.
             <br />
             Stay quietly connected.
           </h1>
-          <p className="max-w-lg text-base leading-relaxed text-white/85">
+          <p className="max-w-lg text-base leading-relaxed text-sr-ink-secondary">
             SafeRoam watches over the journeys you choose to share—detecting unexpected stops, late arrivals, and
             silence, then escalating calmly to your trusted circle.
           </p>
 
-          <div className="grid grid-cols-3 gap-6 border-t border-white/15 pt-6 text-white">
+          <div className="grid grid-cols-3 gap-6 border-t border-sr-border-card pt-6 text-sr-ink">
             <div>
-              <p className="text-xs font-medium text-white/70">Session Cipher</p>
-              <p className="mt-1 font-mono text-xs font-semibold tabular-nums">{pqc.cipherLabel}</p>
+              <p className="text-xs font-medium text-sr-ink-muted">Connection</p>
+              <p className="mt-1 text-sm font-bold">{sessionProtectionLabel}</p>
             </div>
             <div>
-              <p className="text-xs font-medium text-white/70">Covert Duress</p>
-              <p className="mt-1 text-sm font-semibold">Silent escalation</p>
+              <p className="text-xs font-medium text-sr-ink-muted">Alerts</p>
+              <p className="mt-1 text-sm font-bold">Trusted circle</p>
             </div>
             <div>
-              <p className="text-xs font-medium text-white/70">Response Model</p>
-              <p className="mt-1 text-sm font-semibold tabular-nums">Human-led {config.market.emergencyNumber}</p>
+              <p className="text-xs font-medium text-sr-ink-muted">Response model</p>
+              <p className="mt-1 text-sm font-bold tabular">Human-led {config.market.emergencyNumber}</p>
             </div>
           </div>
         </div>
@@ -273,8 +285,8 @@ export function Auth({
           <div className="flex min-w-0 items-center gap-2.5 lg:hidden">
             <BrandMark size="sm" />
             <div className="min-w-0">
-              <p className="truncate text-base font-extrabold tracking-tight text-[#111318] dark:text-[#F5F3EF]">SafeRoam</p>
-              <p className="truncate text-[11px] text-[#5C6270] dark:text-[#949BA8]">Personal safety</p>
+              <p className="truncate text-base font-bold tracking-tight text-sr-ink">SafeRoam</p>
+              <p className="truncate text-xs text-sr-ink-muted">Personal safety</p>
             </div>
           </div>
           <div className="ml-auto flex items-center gap-2">
@@ -284,67 +296,68 @@ export function Auth({
         </div>
 
         <div className="mx-auto my-5 w-full max-w-md space-y-5 animate-fade-up sm:my-6 lg:my-8">
-          {/* Mobile & Tablet Editorial Welcome Banner */}
-          <div className="relative h-44 overflow-hidden rounded-3xl bg-gradient-to-br from-[#141A2B] via-[#101420] to-[#1D131A] sm:h-52 lg:hidden">
-            {!heroFailed && (
-              <picture className="absolute inset-0 h-full w-full">
-                <source srcSet={pwaLoginHeroWebp} type="image/webp" />
-                <img
-                  src={pwaLoginHero}
-                  alt="Woman walking confidently along a warmly lit tree-lined Bengaluru avenue at blue-hour twilight"
-                  width={896}
-                  height={1200}
-                  referrerPolicy="no-referrer"
-                  loading="eager"
-                  decoding="async"
-                  onError={() => setHeroFailed(true)}
-                  className="h-full w-full object-cover object-[center_22%]"
-                />
-              </picture>
-            )}
-            <div
+          {/* Mobile & Tablet Contour Welcome Banner */}
+          <div className="relative overflow-hidden rounded-2xl border border-sr-border-card bg-sr-canvas lg:hidden">
+            <img
+              src={pwaLoginBgLight}
+              alt=""
               aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-t from-[#0B0E16]/92 via-[#0B0E16]/34 to-[#0B0E16]/20"
+              width={1200}
+              height={900}
+              decoding="async"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover dark:hidden"
             />
-            <div className="relative z-10 flex h-full flex-col justify-end p-5">
-              <p className="text-xs font-semibold text-[#F7B2BE]">
-                Passive protection ·{' '}
-                {pqc.status === 'active' && pqc.keyId
-                  ? 'Quantum encrypted'
-                  : pqc.status === 'negotiating'
-                  ? 'Verifying encryption…'
-                  : 'Standard TLS (not quantum-encrypted)'}
+            <img
+              src={pwaLoginBgDark}
+              alt=""
+              aria-hidden="true"
+              width={1200}
+              height={900}
+              decoding="async"
+              className="pointer-events-none absolute inset-0 hidden h-full w-full object-cover dark:block"
+            />
+            <div className="relative z-10 flex min-h-[124px] flex-col justify-end p-5">
+              <p className="inline-flex items-center gap-1.5 text-xs font-bold text-sr-brand-text">
+                <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{sessionProtectionLabel}</span>
               </p>
-              <h1 className="mt-1 text-balance text-xl font-extrabold tracking-tight text-white">
+              <h1 className="mt-1 text-balance text-xl font-bold tracking-tight text-sr-ink">
                 Move freely. Stay quietly connected.
               </h1>
             </div>
           </div>
 
-          <div className="rounded-3xl border border-[#E8E3DC] bg-white p-6 shadow-[0_24px_60px_-28px_rgba(17,19,24,0.16)] sm:p-8 dark:border-[#252A36] dark:bg-[#14171F] dark:shadow-[0_24px_60px_-28px_rgba(0,0,0,0.6)]">
+          <div className="rounded-2xl border border-sr-border-card bg-sr-surface p-6 shadow-sm sm:p-8">
             {sessionExpired && (
               <div
                 role="status"
-                className="mb-5 flex items-start gap-2.5 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-2.5 text-xs font-medium text-[#92400E] dark:border-[#FBBF24]/30 dark:bg-[#FBBF24]/10 dark:text-[#FDE68A]"
+                className="mb-5 flex items-start gap-2.5 rounded-[10px] border border-sr-warning bg-sr-warning-soft px-3.5 py-2.5 text-xs font-bold text-sr-warning-soft-ink"
               >
-                <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Your session expired for your security. Sign in again to continue.</span>
               </div>
             )}
             {statusNotice && (
               <div
                 role="status"
-                className="mb-5 flex items-start gap-2.5 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3.5 py-2.5 text-xs font-medium text-[#065F46] dark:border-[#22C58B]/30 dark:bg-[#22C58B]/12 dark:text-[#6EE7B7]"
+                className="mb-5 flex items-start gap-2.5 rounded-[10px] border border-sr-success bg-sr-success-soft px-3.5 py-2.5 text-xs font-bold text-sr-success-soft-ink"
               >
+                <CircleCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{statusNotice}</span>
               </div>
             )}
 
             {/* Segmented Switcher */}
             {mode !== 'forgot' && mode !== 'mfa' && (
-              <div className="mb-6 grid grid-cols-2 rounded-xl bg-[#F3F0EC] p-1 dark:bg-[#1C202B]">
+              <div
+                role="tablist"
+                aria-label="Account access"
+                className="mb-6 grid grid-cols-2 gap-1 rounded-xl border border-sr-border-subtle bg-sr-inset p-1"
+              >
                 <button
                   type="button"
+                  role="tab"
+                  aria-selected={mode === 'login'}
                   onClick={() => {
                     setMode('login');
                     setShowPassword(false);
@@ -352,16 +365,18 @@ export function Auth({
                     setInfo('');
                     setFieldErrors({});
                   }}
-                  className={`min-h-[42px] rounded-lg py-2 text-xs font-bold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D92D4B] ${
+                  className={`min-h-[44px] rounded-[8px] py-2 text-sm font-bold transition-colors ${
                     mode === 'login'
-                      ? 'bg-white text-[#111318] shadow-xs dark:bg-[#14171F] dark:text-[#F5F3EF]'
-                      : 'text-[#5C6270] hover:text-[#111318] dark:text-[#949BA8] dark:hover:text-[#F5F3EF]'
+                      ? 'border border-sr-border-control bg-sr-surface text-sr-ink shadow-xs'
+                      : 'border border-transparent text-sr-ink-secondary hover:text-sr-ink'
                   }`}
                 >
                   Sign in
                 </button>
                 <button
                   type="button"
+                  role="tab"
+                  aria-selected={mode === 'register'}
                   onClick={() => {
                     setMode('register');
                     setShowPassword(false);
@@ -369,10 +384,10 @@ export function Auth({
                     setInfo('');
                     setFieldErrors({});
                   }}
-                  className={`min-h-[42px] rounded-lg py-2 text-xs font-bold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D92D4B] ${
+                  className={`min-h-[44px] rounded-[8px] py-2 text-sm font-bold transition-colors ${
                     mode === 'register'
-                      ? 'bg-white text-[#111318] shadow-xs dark:bg-[#14171F] dark:text-[#F5F3EF]'
-                      : 'text-[#5C6270] hover:text-[#111318] dark:text-[#949BA8] dark:hover:text-[#F5F3EF]'
+                      ? 'border border-sr-border-control bg-sr-surface text-sr-ink shadow-xs'
+                      : 'border border-transparent text-sr-ink-secondary hover:text-sr-ink'
                   }`}
                 >
                   Create account
@@ -381,23 +396,23 @@ export function Auth({
             )}
 
             <div className="mb-6">
-              <h2 className="text-2xl font-extrabold tracking-tight text-[#111318] dark:text-[#F5F3EF]">
+              <h2 className="text-2xl font-bold tracking-tight text-sr-ink">
                 {mode === 'register'
-                  ? 'Create your private space'
+                  ? 'Create your account'
                   : mode === 'forgot'
                   ? 'Recover your account'
                   : mode === 'mfa'
                   ? 'Two-factor verification'
                   : 'Welcome back'}
               </h2>
-              <p className="mt-1.5 text-sm text-[#5C6270] dark:text-[#949BA8]">
+              <p className="mt-1.5 text-sm text-sr-ink-muted">
                 {mode === 'register'
                   ? 'Set up your trusted circle and start protected journeys.'
                   : mode === 'forgot'
                   ? 'Enter your email to generate a one-time reset code.'
                   : mode === 'mfa'
                   ? `Confirm it’s you for ${email || 'your account'}.`
-                  : 'Sign in with your standard or covert duress password.'}
+                  : 'Sign in with your password.'}
               </p>
             </div>
 
@@ -424,6 +439,7 @@ export function Auth({
                     <input
                       className={inputClass(fieldErrors.phone)}
                       type="tel"
+                      inputMode="tel"
                       autoComplete="tel"
                       aria-invalid={Boolean(fieldErrors.phone)}
                       value={phone}
@@ -443,7 +459,10 @@ export function Auth({
                   <input
                     className={inputClass(fieldErrors.email)}
                     type="email"
+                    inputMode="email"
                     autoComplete="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     aria-invalid={Boolean(fieldErrors.email)}
                     placeholder="you@example.com"
                     value={email}
@@ -458,35 +477,43 @@ export function Auth({
 
               {mode === 'mfa' && (
                 <div className="space-y-4">
-                  <div className="grid grid-cols-2 rounded-xl bg-[#F3F0EC] p-1 dark:bg-[#1C202B]">
+                  <div
+                    role="tablist"
+                    aria-label="Verification method"
+                    className="grid grid-cols-2 gap-1 rounded-xl border border-sr-border-subtle bg-sr-inset p-1"
+                  >
                     <button
                       type="button"
+                      role="tab"
+                      aria-selected={mfaMethod === 'totp'}
                       onClick={() => {
                         setMfaMethod('totp');
                         setMfaCode('');
                         clearFieldError('mfaCode');
                         setError('');
                       }}
-                      className={`min-h-[38px] rounded-lg py-1.5 text-xs font-bold transition-all ${
+                      className={`min-h-[44px] rounded-[8px] px-2 py-2 text-xs font-bold transition-colors ${
                         mfaMethod === 'totp'
-                          ? 'bg-white text-[#111318] shadow-xs dark:bg-[#14171F] dark:text-[#F5F3EF]'
-                          : 'text-[#5C6270] hover:text-[#111318] dark:text-[#949BA8] dark:hover:text-[#F5F3EF]'
+                          ? 'border border-sr-border-control bg-sr-surface text-sr-ink shadow-xs'
+                          : 'border border-transparent text-sr-ink-secondary hover:text-sr-ink'
                       }`}
                     >
                       Authenticator code
                     </button>
                     <button
                       type="button"
+                      role="tab"
+                      aria-selected={mfaMethod === 'recovery'}
                       onClick={() => {
                         setMfaMethod('recovery');
                         setMfaCode('');
                         clearFieldError('mfaCode');
                         setError('');
                       }}
-                      className={`min-h-[38px] rounded-lg py-1.5 text-xs font-bold transition-all ${
+                      className={`min-h-[44px] rounded-[8px] px-2 py-2 text-xs font-bold transition-colors ${
                         mfaMethod === 'recovery'
-                          ? 'bg-white text-[#111318] shadow-xs dark:bg-[#14171F] dark:text-[#F5F3EF]'
-                          : 'text-[#5C6270] hover:text-[#111318] dark:text-[#949BA8] dark:hover:text-[#F5F3EF]'
+                          ? 'border border-sr-border-control bg-sr-surface text-sr-ink shadow-xs'
+                          : 'border border-transparent text-sr-ink-secondary hover:text-sr-ink'
                       }`}
                     >
                       Recovery code
@@ -495,7 +522,7 @@ export function Auth({
                   <label className={LABEL_CLASS}>
                     {mfaMethod === 'totp' ? '6-digit verification code' : 'Single-use recovery code'}
                     <input
-                      className={inputClass(fieldErrors.mfaCode, 'font-mono tracking-widest')}
+                      className={inputClass(fieldErrors.mfaCode, 'font-mono tracking-[0.2em] tabular')}
                       inputMode={mfaMethod === 'totp' ? 'numeric' : 'text'}
                       autoComplete={mfaMethod === 'totp' ? 'one-time-code' : 'off'}
                       autoFocus
@@ -507,6 +534,11 @@ export function Auth({
                         clearFieldError('mfaCode');
                       }}
                     />
+                    <span className="block text-xs font-normal text-sr-ink-muted">
+                      {mfaMethod === 'totp'
+                        ? 'Open your authenticator app and enter the current 6-digit code.'
+                        : 'Each recovery code can only be used once.'}
+                    </span>
                     <FieldError message={fieldErrors.mfaCode} />
                   </label>
                 </div>
@@ -514,7 +546,7 @@ export function Auth({
 
               {mode !== 'forgot' && mode !== 'mfa' && (
                 <div className={LABEL_CLASS}>
-                  <span className="flex items-center justify-between gap-2">
+                  <span className="flex flex-wrap items-center justify-between gap-2">
                     <label htmlFor="auth-password">Password</label>
                     {mode === 'login' && (
                       <button
@@ -528,7 +560,7 @@ export function Auth({
                           setFieldErrors({});
                           setResetStep('request');
                         }}
-                        className="rounded text-xs font-semibold text-[#D92D4B] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D92D4B] dark:text-[#F04462]"
+                        className="inline-flex min-h-[44px] items-center rounded px-1 text-xs font-bold text-sr-brand-text hover:underline"
                       >
                         Forgot password?
                       </button>
@@ -555,14 +587,22 @@ export function Auth({
                       onClick={() => setShowPassword((v) => !v)}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
                       aria-pressed={showPassword}
-                      className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#5C6270] transition-colors hover:bg-[#F3F0EC] hover:text-[#111318] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#D92D4B] dark:text-[#949BA8] dark:hover:bg-[#1C202B] dark:hover:text-[#F5F3EF]"
+                      className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[8px] text-sr-ink-secondary transition-colors hover:bg-sr-inset hover:text-sr-ink"
                     >
-                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                      )}
                     </button>
                   </div>
                   {capsLockOn && (
-                    <p className="text-[11px] font-medium text-[#B45309] dark:text-[#FDE68A]">
-                      Caps Lock is on.
+                    <p
+                      role="status"
+                      className="flex items-center gap-1.5 text-xs font-bold text-sr-warning-soft-ink"
+                    >
+                      <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Caps Lock is on.</span>
                     </p>
                   )}
                   {mode === 'register' && <PasswordStrength value={password} />}
@@ -576,6 +616,7 @@ export function Auth({
                     One-time reset code
                     <input
                       className={inputClass(fieldErrors.resetToken, 'font-mono')}
+                      autoComplete="one-time-code"
                       aria-invalid={Boolean(fieldErrors.resetToken)}
                       value={resetToken}
                       onChange={(e) => {
@@ -609,9 +650,13 @@ export function Auth({
                         onClick={() => setShowNewPassword((v) => !v)}
                         aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
                         aria-pressed={showNewPassword}
-                        className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#5C6270] transition-colors hover:bg-[#F3F0EC] hover:text-[#111318] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#D92D4B] dark:text-[#949BA8] dark:hover:bg-[#1C202B] dark:hover:text-[#F5F3EF]"
+                        className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[8px] text-sr-ink-secondary transition-colors hover:bg-sr-inset hover:text-sr-ink"
                       >
-                        {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                        {showNewPassword ? (
+                          <EyeOff className="h-4 w-4" aria-hidden="true" />
+                        ) : (
+                          <Eye className="h-4 w-4" aria-hidden="true" />
+                        )}
                       </button>
                     </div>
                     <PasswordStrength value={newPassword} />
@@ -621,9 +666,9 @@ export function Auth({
               )}
 
               {mode === 'register' && (
-                <div className="space-y-2.5 pt-1 text-xs text-[#5C6270] dark:text-[#949BA8]">
+                <div className="space-y-1 pt-1 text-sm text-sr-ink-secondary">
                   <div>
-                    <label className="flex cursor-pointer items-start gap-2.5">
+                    <label className="flex min-h-[44px] cursor-pointer items-center gap-3 py-1">
                       <input
                         type="checkbox"
                         checked={termsAccepted}
@@ -632,14 +677,14 @@ export function Auth({
                           setTermsAccepted(e.target.checked);
                           clearFieldError('terms');
                         }}
-                        className="mt-0.5 h-4 w-4 rounded border-[#D4CEC6] accent-[#111318] dark:border-[#32394A] dark:accent-[#F04462]"
+                        className="h-5 w-5 shrink-0 rounded border-[1.5px] border-sr-border-control accent-sr-brand"
                       />
                       <span>I accept the SafeRoam Terms of Service.</span>
                     </label>
                     <FieldError message={fieldErrors.terms} />
                   </div>
                   <div>
-                    <label className="flex cursor-pointer items-start gap-2.5">
+                    <label className="flex min-h-[44px] cursor-pointer items-center gap-3 py-1">
                       <input
                         type="checkbox"
                         checked={privacyAccepted}
@@ -648,14 +693,14 @@ export function Auth({
                           setPrivacyAccepted(e.target.checked);
                           clearFieldError('privacy');
                         }}
-                        className="mt-0.5 h-4 w-4 rounded border-[#D4CEC6] accent-[#111318] dark:border-[#32394A] dark:accent-[#F04462]"
+                        className="h-5 w-5 shrink-0 rounded border-[1.5px] border-sr-border-control accent-sr-brand"
                       />
                       <span>I accept the Privacy Policy &amp; zero-tracking pledge.</span>
                     </label>
                     <FieldError message={fieldErrors.privacy} />
                   </div>
                   {!password && (
-                    <p className="text-[11px] text-[#7A818F] dark:text-[#949BA8]">
+                    <p className="pt-1 text-xs text-sr-ink-muted">
                       Use at least 8 characters, one uppercase letter, and one number.
                     </p>
                   )}
@@ -664,33 +709,35 @@ export function Auth({
 
               {info && (
                 <div
-                  className="rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3.5 py-2.5 text-xs font-medium text-[#065F46] dark:border-[#22C58B]/30 dark:bg-[#22C58B]/12 dark:text-[#6EE7B7]"
+                  className="flex items-start gap-2.5 rounded-[10px] border border-sr-success bg-sr-success-soft px-3.5 py-2.5 text-xs font-bold text-sr-success-soft-ink"
                   role="status"
                 >
-                  {info}
+                  <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{info}</span>
                 </div>
               )}
               {error && (
                 <div
-                  className="rounded-xl border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-xs font-medium text-[#9F1239] dark:border-[#F04462]/30 dark:bg-[#F04462]/15 dark:text-[#FDA4AF]"
+                  className="flex items-start gap-2.5 rounded-[10px] border-[1.5px] border-sr-emergency-ring bg-sr-emergency-soft px-3.5 py-2.5 text-xs font-bold text-sr-emergency-soft-ink"
                   role="alert"
                 >
-                  {error}
+                  <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{error}</span>
                 </div>
               )}
 
-              <button className={`${BTN_BRAND} w-full`} disabled={busy}>
+              <button type="submit" className={`${BTN_PRIMARY} w-full`} disabled={busy}>
                 {busy ? (
                   <>
-                    <LoaderCircle className="h-4 w-4 animate-spin" /> Please wait…
+                    <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> Please wait…
                   </>
                 ) : mode === 'register' ? (
                   <>
-                    Create secure account <ArrowRight className="h-4 w-4" />
+                    Create secure account <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </>
                 ) : mode === 'mfa' ? (
                   <>
-                    Verify &amp; sign in <ArrowRight className="h-4 w-4" />
+                    Verify &amp; sign in <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </>
                 ) : mode === 'forgot' ? (
                   resetStep === 'request' ? (
@@ -700,7 +747,7 @@ export function Auth({
                   )
                 ) : (
                   <>
-                    Sign in safely <ArrowRight className="h-4 w-4" />
+                    Sign in safely <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </>
                 )}
               </button>
@@ -724,33 +771,35 @@ export function Auth({
             </form>
 
             {__SAFEROAM_DEMO_MODE__ && mode === 'login' && (
-              <div className="mt-6 border-t border-[#EFECE7] pt-5 dark:border-[#252A36]">
+              <div className="mt-6 border-t border-sr-border-subtle pt-5">
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => void enterDemo()}
-                  className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border border-[#E8E3DC] bg-[#FAF9F7] px-4 py-2.5 text-left transition-colors hover:border-[#D4CEC6] hover:bg-[#F3F0EC] dark:border-[#252A36] dark:bg-[#1C202B] dark:hover:border-[#32394A] dark:hover:bg-[#252A36]"
+                  className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-inset px-4 py-2.5 text-left transition-colors hover:bg-sr-surface disabled:opacity-50"
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
-                    <Sparkles className="h-4 w-4 shrink-0 text-[#D92D4B] dark:text-[#F04462]" />
+                    <Compass className="h-4 w-4 shrink-0 text-sr-brand-text" aria-hidden="true" />
                     <span className="min-w-0">
-                      <strong className="block truncate text-xs font-bold text-[#111318] dark:text-[#F5F3EF]">
+                      <strong className="block truncate text-xs font-bold text-sr-ink">
                         Explore Demo Workspace
                       </strong>
-                      <span className="block truncate text-[11px] text-[#5C6270] dark:text-[#949BA8]">
+                      <span className="block truncate text-xs text-sr-ink-muted">
                         Instant access with sample contacts &amp; routes
                       </span>
                     </span>
                   </span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-[#5C6270] dark:text-[#949BA8]" />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-sr-ink-secondary" aria-hidden="true" />
                 </button>
               </div>
             )}
           </div>
 
-          <p className="mt-5 flex flex-wrap items-center justify-center gap-1.5 text-center text-[11px] text-[#7A818F] dark:text-[#949BA8]">
-            <Lock className="h-3.5 w-3.5 shrink-0" />
-            <span>HTTP-only secure cookies · {pqc.cipherLabel} session protection</span>
+          <p className="mt-5 flex flex-wrap items-center justify-center gap-1.5 text-center text-xs text-sr-ink-muted">
+            <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              HTTP-only secure cookies · {isPqcActive ? pqc.cipherLabel : 'Standard protection'}
+            </span>
           </p>
         </div>
         <div className="h-1" />

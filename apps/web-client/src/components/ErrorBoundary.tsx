@@ -72,7 +72,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, State> {
           <button
             type="button"
             onClick={this.handleReset}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#E4DFD7] bg-white px-4 py-2.5 text-sm font-semibold text-[#111318] transition-colors hover:bg-[#F3F0EC] dark:border-[#252A36] dark:bg-[#1C202B] dark:text-[#F5F3EF]"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#E8E3DC] bg-white px-4 py-2.5 text-sm font-semibold text-[#111318] transition-colors hover:bg-[#F4F1EC] dark:border-[#63636B] dark:bg-[#1C1C20] dark:text-[#F5F3EF]"
           >
             <RefreshCw className="h-4 w-4" />
             <span>{variant === 'section' ? 'Retry section' : 'Reload workspace'}</span>

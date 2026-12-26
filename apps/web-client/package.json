@@ -11,6 +11,8 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource/atkinson-hyperlegible": "^6.0.0",
+    "@fontsource/ibm-plex-mono": "^6.0.0",
     "@noble/post-quantum": "^0.8.0",
     "firebase": "^12.18.0",
     "lucide-react": "^1.39.0",

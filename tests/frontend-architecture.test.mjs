@@ -99,8 +99,17 @@ test('Production safety: vite.config.ts blocks mock code and built dist has zero
     assert.ok(jsFiles.some((f) => f.startsWith(prefix)), `Expected lazy-loaded chunk starting with ${prefix}`);
   }
 
-  // Confirm zero mock code or demo credentials shipped in production JS chunks
-  const forbidden = ['createMockApiMiddleware', 'saferoam-mock-api', 'SafeRoamAdmin2026!', 'SafeRoam2026!', 'asha@saferoam.app'];
+  // Confirm zero mock code, demo UI, or demo credentials shipped in production JS chunks
+  const forbidden = [
+    'createMockApiMiddleware',
+    'saferoam-mock-api',
+    'mock-api',
+    'Explore Demo Workspace',
+    'enterDemo',
+    'SafeRoamAdmin2026!',
+    'SafeRoam2026!',
+    'asha@saferoam.app',
+  ];
   for (const file of jsFiles) {
     const code = fs.readFileSync(path.join(assetsDir, file), 'utf8');
     for (const marker of forbidden) {
@@ -109,26 +118,25 @@ test('Production safety: vite.config.ts blocks mock code and built dist has zero
   }
 });
 
-test('Image optimization: login hero uses compressed JPEG + WebP with explicit dimensions', () => {
-  const jpgPath = path.join(CLIENT_DIR, 'src/assets/images/pwa_login_twilight_1797170292608.jpg');
-  const webpPath = path.join(CLIENT_DIR, 'src/assets/images/pwa_login_twilight_1797170292608.webp');
+test('Image optimization: login hero uses lightweight light/dark SVG backgrounds with explicit dimensions', () => {
+  const lightSvgPath = path.join(CLIENT_DIR, 'src/assets/login-bg-pwa-light.svg');
+  const darkSvgPath = path.join(CLIENT_DIR, 'src/assets/login-bg-pwa-dark.svg');
 
-  assert.ok(fs.existsSync(jpgPath), 'Optimized JPEG hero must exist');
-  assert.ok(fs.existsSync(webpPath), 'WebP hero must exist');
+  assert.ok(fs.existsSync(lightSvgPath), 'Light SVG login background must exist');
+  assert.ok(fs.existsSync(darkSvgPath), 'Dark SVG login background must exist');
 
-  const jpgSize = fs.statSync(jpgPath).size;
-  const webpSize = fs.statSync(webpPath).size;
-  assert.ok(jpgSize < 250_000, `Optimized JPEG must be < 250 KB (got ${jpgSize} bytes)`);
-  assert.ok(webpSize < 200_000, `WebP hero must be < 200 KB (got ${webpSize} bytes)`);
-  assert.ok(webpSize < jpgSize, `WebP (${webpSize}) should be smaller than JPEG (${jpgSize})`);
+  const lightSize = fs.statSync(lightSvgPath).size;
+  const darkSize = fs.statSync(darkSvgPath).size;
+  assert.ok(lightSize < 10_000, `Light SVG login background must be < 10 KB (got ${lightSize} bytes)`);
+  assert.ok(darkSize < 10_000, `Dark SVG login background must be < 10 KB (got ${darkSize} bytes)`);
 
   const authView = fs.readFileSync(path.join(CLIENT_DIR, 'src/features/auth/AuthView.tsx'), 'utf8');
-  assert.match(authView, /<picture\b/);
-  assert.match(authView, /type="image\/webp"/);
-  assert.match(authView, /width=\{896\}/);
-  assert.match(authView, /height=\{1200\}/);
+  assert.match(authView, /login-bg-pwa-light\.svg/);
+  assert.match(authView, /login-bg-pwa-dark\.svg/);
+  assert.match(authView, /width=\{1200\}/);
+  assert.match(authView, /height=\{900\}/);
   assert.match(authView, /decoding="async"/);
-  assert.match(authView, /fetchPriority="high"/);
+  assert.doesNotMatch(authView, /pwa_login_twilight/);
 
   const uiTsx = fs.readFileSync(path.join(CLIENT_DIR, 'src/lib/ui.tsx'), 'utf8');
   assert.match(uiTsx, /width=\{px\}/);
