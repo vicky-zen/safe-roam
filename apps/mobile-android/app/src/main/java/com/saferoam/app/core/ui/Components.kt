@@ -27,6 +27,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -263,6 +267,60 @@ fun AppButton(
                 content = { content() }
             )
         }
+    }
+}
+
+/**
+ * EmergencyButton is reserved exclusively for SOS, Send SOS now, and Call 112.
+ * Always pairs solid #D92D4B fill with white ink (4.74:1), a visible white ring border,
+ * an alert/phone icon, visible text, a >= 52dp touch target, and TalkBack semantics.
+ */
+@Composable
+fun EmergencyButton(
+    text: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    accessibilityLabel: String = text
+) {
+    val radius = LocalAppRadius.current.Medium
+    val spacing = LocalAppSpacing.current
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier
+            .heightIn(min = 52.dp)
+            .semantics {
+                role = Role.Button
+                contentDescription = accessibilityLabel
+            },
+        shape = RoundedCornerShape(radius),
+        border = BorderStroke(2.dp, Color.White),
+        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = SafeRed,
+            contentColor = Color.White,
+            disabledContainerColor = SafeRed.copy(alpha = 0.5f),
+            disabledContentColor = Color.White.copy(alpha = 0.8f)
+        )
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.width(spacing.Space8))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

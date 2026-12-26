@@ -51,7 +51,7 @@ fun AppSettingsScreen(
             text = "BATTERY & LOCAL OFFLINE CACHE",
             color = SafeRed,
             fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             letterSpacing = 1.sp,
             modifier = Modifier.padding(bottom = 8.dp)
         )
@@ -75,7 +75,7 @@ fun AppSettingsScreen(
                         Icon(Icons.Default.BatteryChargingFull, contentDescription = null, tint = SafeGreen)
                         Column {
                             Text("Adaptive Update Intervals", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("Conserve battery using passive GPS limits.", color = TextMuted, fontSize = 11.sp)
+                            Text("Conserve battery using passive GPS limits.", color = TextMuted, fontSize = 12.sp)
                         }
                     }
                     Switch(
@@ -107,7 +107,7 @@ fun AppSettingsScreen(
                         Icon(Icons.Default.NetworkWifi, contentDescription = null, tint = SafeAmber)
                         Column {
                             Text("SMS Fallback Alerts", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("Send offline coords link if net is down.", color = TextMuted, fontSize = 11.sp)
+                            Text("Send offline coords link if net is down.", color = TextMuted, fontSize = 12.sp)
                         }
                     }
                     Switch(
@@ -149,7 +149,7 @@ fun AppSettingsScreen(
                 Icon(Icons.Default.Cached, contentDescription = null, tint = SafeRed)
                 Column {
                     Text("Clear Offline Map Cache", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text("Deletes cached vector tiles to free memory.", color = TextMuted, fontSize = 11.sp)
+                    Text("Deletes cached vector tiles to free memory.", color = TextMuted, fontSize = 12.sp)
                 }
             }
         }

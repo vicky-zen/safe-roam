@@ -1,7 +1,9 @@
 package com.saferoam.app.core.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,10 +23,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.saferoam.app.core.navigation.Screen
 import com.saferoam.app.theme.SafeRed
+import com.saferoam.app.theme.SafeRedHover
+import com.saferoam.app.theme.SafeRedTextDark
 
 @Composable
 fun BottomNavBar(
@@ -68,11 +76,16 @@ fun BottomNavBar(
                 modifier = Modifier.weight(1f)
             )
 
-            // Center SOS Emergency Action
+            // Center SOS Emergency Action (64dp tall touch target, white ring, TalkBack label)
+            val sosTextColor = if (isSystemInDarkTheme()) SafeRedTextDark else SafeRedHover
             Box(
                 modifier = Modifier
                     .weight(1.1f)
                     .fillMaxHeight()
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = "Open emergency SOS"
+                    }
                     .clickable { onNavigate(Screen.SosDashboard) },
                 contentAlignment = Alignment.Center
             ) {
@@ -84,12 +97,13 @@ fun BottomNavBar(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(SafeRed),
+                            .background(SafeRed)
+                            .border(2.dp, Color.White, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Warning,
-                            contentDescription = "SOS",
+                            contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(20.dp)
                         )
@@ -97,7 +111,7 @@ fun BottomNavBar(
                     Text(
                         text = "SOS",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = SafeRed,
+                        color = sosTextColor,
                         maxLines = 1
                     )
                 }

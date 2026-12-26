@@ -106,7 +106,7 @@ fun NotificationSettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("SMS Emergency Alerts", color = Color.White, fontWeight = FontWeight.Bold)
-                            Text("Sends automated text SMS messages containing your live location link to contacts.", color = TextMuted, fontSize = 11.sp)
+                            Text("Sends automated text SMS messages containing your live location link to contacts.", color = TextMuted, fontSize = 12.sp)
                         }
                         Switch(
                             checked = smsAlertsEnabled,
@@ -130,7 +130,7 @@ fun NotificationSettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Push Notifications", color = Color.White, fontWeight = FontWeight.Bold)
-                            Text("Triggers real-time overlay notifications on priority circle devices.", color = TextMuted, fontSize = 11.sp)
+                            Text("Triggers real-time overlay notifications on priority circle devices.", color = TextMuted, fontSize = 12.sp)
                         }
                         Switch(
                             checked = pushNotificationsEnabled,
@@ -154,7 +154,7 @@ fun NotificationSettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Email Alerts & Summaries", color = Color.White, fontWeight = FontWeight.Bold)
-                            Text("Sends trip logs, deviation stats, and alert details to emails of contacts.", color = TextMuted, fontSize = 11.sp)
+                            Text("Sends trip logs, deviation stats, and alert details to emails of contacts.", color = TextMuted, fontSize = 12.sp)
                         }
                         Switch(
                             checked = emailSummariesEnabled,

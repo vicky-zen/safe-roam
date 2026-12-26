@@ -120,7 +120,7 @@ fun ShareJourneyScreen(
             text = "QUICK SHARE VIA",
             color = SafeRed,
             fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             letterSpacing = 1.5.sp,
             modifier = Modifier.padding(bottom = 12.dp).align(Alignment.Start)
         )
@@ -206,7 +206,7 @@ private fun RowScope.QuickShareItem(
         Text(
             text = label,
             color = Color.White,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Medium
         )
     }

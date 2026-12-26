@@ -172,7 +172,7 @@
 
 .error-msg-box {
   background: var(--color-danger-bg);
-  border-left: 4px solid var(--color-danger);
+  border: 1px solid var(--color-danger-border);
   padding: var(--spacing-md);
   border-radius: var(--border-radius-input); /* Rule: 14px for inputs/boxes */
   margin-top: var(--spacing-md);

@@ -8,22 +8,28 @@ body:not(.dark-theme) {
   --surface-card: #FFFFFF;
   --surface-overlay: #F4F1EC;
   --surface-border: #E8E3DC;
-  --surface-border-strong: #D6CFC5;
+  --surface-border-strong: #857F77;
   --surface-hover: #F5F2ED;
   --surface-inset: #F4F1EC;
 
   /* Typography — Deep Obsidian & Warm Stone Ink */
   --text-color: #111318;
-  --text-color-secondary: #57534E;
-  --text-color-muted: #78716C;
+  --text-color-secondary: #44403C;
+  --text-color-muted: #57534E;
 
   --text-muted-rgba: var(--text-color-secondary);
   --text-label-rgba: var(--text-color-muted);
 
-  /* Brand Accent — SafeRoam Rose-Crimson (10% Accent Budget) */
+  /* Everyday primary buttons: near-black in light mode (red reserved for danger/alerts) */
+  --btn-primary-bg: #111318;
+  --btn-primary-hover: #27272A;
+  --btn-primary-ink: #FFFFFF;
+
+  /* Brand Accent — SafeRoam Red (#D92D4B for fills with white text = 4.74:1; #B81D38 for text on light = 6.08:1) */
   --primary-color: #D92D4B;
-  --primary-color-hover: #BE1F3C;
-  --primary-color-active: #A31932;
+  --primary-color-hover: #B81D38;
+  --primary-color-active: #9E172E;
+  --primary-color-ink: #B81D38;
   --primary-color-text: #FFFFFF;
   --primary-color-bg: #FFF1F3;
   --primary-color-border: #FECDD3;

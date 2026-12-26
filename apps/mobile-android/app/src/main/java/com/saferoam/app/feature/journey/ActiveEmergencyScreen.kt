@@ -25,7 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.saferoam.app.core.ui.PrimaryButton
+import com.saferoam.app.core.ui.EmergencyButton
 import com.saferoam.app.theme.*
 
 @Composable
@@ -92,20 +92,16 @@ fun ActiveEmergencyScreen(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Speed dial police button
-            Button(
+            // Speed dial emergency services (white text on #D92D4B = 4.74:1 + white emergency ring)
+            EmergencyButton(
+                text = "Call emergency services (112)",
+                icon = Icons.Default.Phone,
                 onClick = {
                     val callIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))
                     context.startActivity(callIntent)
                 },
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = SafeRed),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Icon(imageVector = Icons.Default.Phone, contentDescription = null, tint = Color.Black)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(text = "CALL EMERGENCY SERVICES (112)", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            }
+                modifier = Modifier.fillMaxWidth()
+            )
 
             // Cancel SOS button
             Button(

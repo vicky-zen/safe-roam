@@ -218,7 +218,7 @@ fun AppPermissionsScreen(
                                 Text(
                                     text = permission.description,
                                     color = TextMuted,
-                                    fontSize = 11.5.sp,
+                                    fontSize = 12.sp,
                                     lineHeight = 16.sp
                                 )
                             }
@@ -234,7 +234,7 @@ fun AppPermissionsScreen(
                                     text = statusText,
                                     color = statusColor,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp
+                                    fontSize = 12.sp
                                 )
                             }
                         }

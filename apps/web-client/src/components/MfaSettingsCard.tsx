@@ -229,7 +229,7 @@ export function MfaSettingsCard({
           </div>
         </div>
         <span
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold tracking-wide uppercase ${
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold ${
             mfaEnabled
               ? 'border-sr-success bg-sr-success-soft text-sr-success-soft-ink'
               : isAdmin

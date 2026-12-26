@@ -306,7 +306,7 @@ fun ZoneItemCard(zone: ZoneResponse) {
                              style = MaterialTheme.typography.labelMedium.copy(
                                  color = SafeAmber,
                                  fontWeight = FontWeight.Bold,
-                                 fontSize = 11.sp
+                                 fontSize = 12.sp
                              )
                          )
                      }

@@ -163,9 +163,9 @@
    4. BUTTON SYSTEM
    ───────────────────────────────────────────────────────────── */
 .sr-btn {
-  background-color: var(--primary-color);
-  color: var(--primary-color-text);
-  border: 1px solid var(--primary-color);
+  background-color: var(--btn-primary-bg);
+  color: var(--btn-primary-ink);
+  border: 1px solid var(--btn-primary-bg);
   border-radius: var(--border-radius-sheet);
   padding: 0.625rem 1.4rem;
   font-family: var(--font-body);
@@ -183,8 +183,8 @@
   min-height: 44px;
 
   &:hover {
-    background-color: var(--primary-color-hover);
-    border-color: var(--primary-color-hover);
+    background-color: var(--btn-primary-hover);
+    border-color: var(--btn-primary-hover);
     transform: translateY(-1px);
   }
 
@@ -193,7 +193,7 @@
   }
 
   &:focus-visible {
-    outline: 2px solid var(--primary-color);
+    outline: 2px solid var(--primary-color-ink);
     outline-offset: 2px;
   }
 
@@ -256,13 +256,13 @@
   }
 
   &.sr-btn-danger {
-    background-color: var(--color-danger);
+    background-color: #D92D4B;
     color: #ffffff;
-    border-color: var(--color-danger);
+    border-color: #D92D4B;
     box-shadow: var(--shadow-sm);
     &:hover {
-      background-color: var(--color-danger-text);
-      border-color: var(--color-danger-text);
+      background-color: #B81D38;
+      border-color: #B81D38;
     }
   }
 

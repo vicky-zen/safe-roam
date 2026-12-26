@@ -4,9 +4,9 @@
     <div class="overview-strip">
       <div class="overview-copy">
         <div>
-          <p class="overview-kicker">Live operations · India 112 corridor</p>
-          <h2>Operational pulse</h2>
-          <p>Current safety demand, platform load, and response readiness.</p>
+          <p class="overview-kicker">Operations overview · India 112</p>
+          <h2>Platform status</h2>
+          <p>Current active alerts, platform traffic, and journey activity.</p>
         </div>
       </div>
       <div class="overview-actions">
@@ -86,14 +86,13 @@
 
   @if (!isLoading()) {
 
-  <!-- Four Pillars KPI Grid -->
+  <!-- KPI Grid — single neutral card style; red reserved for active alerts > 0 -->
   <div class="executive-pillars">
 
-    <!-- Pillar 1: User Engagement -->
-    <div class="pillar-card pillar-blue">
+    <div class="pillar-card">
       <div class="pillar-header">
-        <span class="pillar-label">Protected citizens</span>
-        <sr-icon name="users" class="pillar-icon blue" />
+        <span class="pillar-label">Registered users</span>
+        <sr-icon name="users" class="pillar-icon" />
       </div>
       <div class="pillar-value">{{ stats().totalUsers }}</div>
 
@@ -104,11 +103,10 @@
       </div>
     </div>
 
-    <!-- Pillar 2: Distress Alerts -->
-    <div class="pillar-card pillar-red" [class.sos-active]="stats().activeSos > 0">
+    <div class="pillar-card" [class.sos-active]="stats().activeSos > 0">
       <div class="pillar-header">
-        <span class="pillar-label">Active distress</span>
-        <sr-icon name="bell" class="pillar-icon red" />
+        <span class="pillar-label">Active alerts</span>
+        <sr-icon name="bell" class="pillar-icon" [class.danger-icon]="stats().activeSos > 0" />
       </div>
       <div class="pillar-value" [class.red-txt]="stats().activeSos > 0">{{ stats().activeSos }}</div>
 
@@ -117,11 +115,10 @@
       </div>
     </div>
 
-    <!-- Pillar 3: API Gateway -->
-    <div class="pillar-card pillar-green">
+    <div class="pillar-card">
       <div class="pillar-header">
-        <span class="pillar-label">Platform traffic</span>
-        <sr-icon name="server" class="pillar-icon green" />
+        <span class="pillar-label">API requests</span>
+        <sr-icon name="server" class="pillar-icon" />
       </div>
       <div class="pillar-value">{{ stats().apiTraffic | number }}</div>
 
@@ -132,11 +129,10 @@
       </div>
     </div>
 
-    <!-- Pillar 4: Trips & Geofences -->
-    <div class="pillar-card pillar-orange">
+    <div class="pillar-card">
       <div class="pillar-header">
         <span class="pillar-label">Journeys today</span>
-        <sr-icon name="map" class="pillar-icon orange" />
+        <sr-icon name="map" class="pillar-icon" />
       </div>
       <div class="pillar-value">{{ stats().tripsToday }}</div>
 
@@ -200,20 +196,20 @@
         <h3 class="card-title">Quick Actions</h3>
         <div class="quick-actions-grid">
           <a routerLink="/alerts" class="action-tile">
-            <sr-icon name="bell" class="text-red" />
+            <sr-icon name="bell" [class.text-red]="stats().activeSos > 0" />
             <span>SOS Alerts</span>
           </a>
           <a routerLink="/operations-live" class="action-tile">
-            <sr-icon name="globe" class="text-blue" />
-            <span>Live Ops</span>
+            <sr-icon name="globe" />
+            <span>Live Map</span>
           </a>
           <a routerLink="/feature-flags" class="action-tile">
-            <sr-icon name="sliders-horizontal" class="text-orange" />
+            <sr-icon name="sliders-horizontal" />
             <span>Feature Flags</span>
           </a>
           <a routerLink="/data-explorer" class="action-tile">
-            <sr-icon name="database" class="text-green" />
-            <span>SQL Explorer</span>
+            <sr-icon name="database" />
+            <span>Database Explorer</span>
           </a>
         </div>
       </div>
@@ -254,7 +250,7 @@
           } @else {
           <div class="empty-feed">
             <img class="sr-brand-state-icon" src="/saferoam-logo.svg" alt="" />
-            <p>No active anomalies or user alarms.</p>
+            <p>No active alerts right now.</p>
           </div>
           }
         </div>
@@ -302,22 +298,22 @@
   </div>
   }
 
-  <!-- Resolution Dialogue -->
-  <p-dialog [(visible)]="isResolveDialogOpen" [modal]="true" header="Triage Clearance Form"
+  <!-- Resolution Dialog -->
+  <p-dialog [(visible)]="isResolveDialogOpen" [modal]="true" header="Resolve alert"
     [style]="{ width: '480px', 'max-width': '95vw' }" [draggable]="false" [resizable]="false" [closable]="true">
     <div class="sr-dialog-body">
       <p class="sr-dialog-info">
-        Input verification notes explaining physical safety checks and clearance verification.
+        Add a brief note explaining how the person's safety was confirmed before closing this alert.
       </p>
       <div class="sr-dialog-form-group">
-        <label for="resolutionNoteInput" class="sr-dialog-label">Audit Clearance Description</label>
+        <label for="resolutionNoteInput" class="sr-dialog-label">Resolution note</label>
         <textarea id="resolutionNoteInput" [ngModel]="resolutionNote()" (ngModelChange)="resolutionNote.set($event)"
-          placeholder="e.g. Spoke to citizen via phone loop. Confirmed accidental trigger. Clearance verified." required
+          placeholder="e.g. Called the user and confirmed it was an accidental trigger." required
           class="sr-input sr-dialog-textarea"></textarea>
       </div>
       <div class="sr-dialog-actions">
-        <button (click)="isResolveDialogOpen.set(false)" class="sr-btn sr-btn-secondary">Cancel</button>
-        <button (click)="confirmResolve()" class="sr-btn sr-btn-danger">Resolve Distress</button>
+        <button type="button" (click)="isResolveDialogOpen.set(false)" class="sr-btn sr-btn-secondary">Cancel</button>
+        <button type="button" (click)="confirmResolve()" class="sr-btn sr-btn-danger">Resolve alert</button>
       </div>
     </div>
   </p-dialog>

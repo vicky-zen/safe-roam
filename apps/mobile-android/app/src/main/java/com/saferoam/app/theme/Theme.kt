@@ -28,10 +28,11 @@ import com.saferoam.app.core.ui.LocalAppSpacing
 import com.saferoam.app.core.ui.LocalAppTouchTarget
 
 private val DarkColorScheme = darkColorScheme(
-    primary = SafeRed,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFF2A0E14),
-    onPrimaryContainer = Color(0xFFFF8FA3),
+    // Everyday primary actions: warm off-white in dark mode; SafeRed reserved for SOS/Call 112/error
+    primary = TextPrimary,
+    onPrimary = Background,
+    primaryContainer = CardBgSecondary,
+    onPrimaryContainer = TextPrimary,
 
     secondary = Color(0xFF22C58B),
     onSecondary = Color(0xFF072B1E),
@@ -67,10 +68,11 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = SafeRed,
+    // Everyday primary actions: near-black in light mode; SafeRed reserved for SOS/Call 112/error
+    primary = TextPrimaryLight,
     onPrimary = Color.White,
-    primaryContainer = SafeRoseSoft,
-    onPrimaryContainer = Color(0xFF9F1239),
+    primaryContainer = BackgroundSecondaryLight,
+    onPrimaryContainer = TextPrimaryLight,
 
     secondary = SafeGreen,
     onSecondary = Color.White,

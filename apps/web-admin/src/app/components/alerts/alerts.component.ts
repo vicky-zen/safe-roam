@@ -1,4 +1,4 @@
-import { Component, OnInit, signal, computed, inject } from '@angular/core';
+import { Component, HostListener, OnInit, signal, computed, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AdminService, Alert } from '../../services/admin.service';
@@ -144,6 +144,43 @@ export class AlertsComponent implements OnInit {
       },
       error: (err) => this.messageService.add({ severity: 'error', summary: 'Error', detail: err.error?.message || 'Failed to resolve distress alert' })
     });
+  }
+
+  @HostListener('window:keydown', ['$event'])
+  handleKeydown(event: KeyboardEvent): void {
+    if (event.key.toLowerCase() !== 'r') return;
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    if (this.isResolveDialogOpen()) return;
+    if (!this.canResolveAlert()) return;
+
+    const target = event.target as HTMLElement | null;
+    if (this.isInteractiveOrDialogContext(target)) return;
+
+    const activeEl = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
+    if (activeEl && activeEl !== target && this.isInteractiveOrDialogContext(activeEl)) return;
+
+    if (typeof document !== 'undefined' && document.querySelector('[role="dialog"], .p-dialog')) {
+      return;
+    }
+
+    const active = this.selectedAlert();
+    if (active?.status === 'active') {
+      event.preventDefault();
+      this.resolveAlert(active.id);
+    }
+  }
+
+  private isInteractiveOrDialogContext(el: HTMLElement | null): boolean {
+    if (!el) return false;
+    const tag = el.tagName?.toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (el.isContentEditable) return true;
+    if (typeof el.closest === 'function') {
+      if (el.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], .p-dialog')) {
+        return true;
+      }
+    }
+    return false;
   }
 
 }

@@ -249,7 +249,7 @@ fun SecuritySettingsScreen(
                                                 Text(
                                                     text = "(Current)",
                                                     color = SafeGreen,
-                                                    fontSize = 11.sp,
+                                                    fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold
                                                 )
                                             }
@@ -257,7 +257,7 @@ fun SecuritySettingsScreen(
                                         Text(
                                             text = "IP: ${device.ipAddress ?: "N/A"} · Started: ${device.createdAt.substringBefore("T")}",
                                             color = TextMuted,
-                                            fontSize = 11.sp
+                                            fontSize = 12.sp
                                         )
                                     }
                                 }

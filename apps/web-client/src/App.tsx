@@ -14,16 +14,16 @@ export default function App() {
 
   if (config.loading) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-[#FAF9F7] dark:bg-[#0D0F14]">
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-sr-canvas">
         <BrandMark size="lg" />
-        <p className="text-sm font-medium text-[#5C6270] dark:text-[#949BA8]">Preparing your SafeRoam workspace…</p>
+        <p className="text-sm font-medium text-sr-ink-muted">Preparing your SafeRoam workspace…</p>
       </div>
     );
   }
 
   if (config.error || !config.data) {
     return (
-      <main className="flex min-h-dvh items-center justify-center bg-[#FAF9F7] p-6 dark:bg-[#0D0F14]">
+      <main className="flex min-h-dvh items-center justify-center bg-sr-canvas p-6">
         <div className="w-full max-w-md">
           <ResourceState
             kind="error"

@@ -495,7 +495,7 @@ fun EvidenceItemCard(entry: EvidenceResponse) {
                         style = MaterialTheme.typography.labelMedium.copy(
                             color = SafePurple,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp
+                            fontSize = 12.sp
                         )
                     )
                 }

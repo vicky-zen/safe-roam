@@ -456,7 +456,7 @@ export function Tools({
         {/* Pending & failed uploads — never show "stored" until server confirms */}
         {pendingUploads.length > 0 && (
           <div className="space-y-2.5 border-t border-sr-border-subtle pt-4" aria-live="polite">
-            <p className="text-xs font-bold tracking-wider uppercase text-sr-ink-muted">
+            <p className="text-xs font-bold text-sr-ink-muted">
               Pending uploads ({activePendingCount} in progress)
             </p>
             <ul className="space-y-2.5">
@@ -558,7 +558,7 @@ export function Tools({
             />
           ) : (
             <>
-              <p className="text-xs font-bold tracking-wider uppercase text-sr-ink-muted">
+              <p className="text-xs font-bold text-sr-ink-muted">
                 Stored vault entries
               </p>
               <div className="grid gap-3 sm:grid-cols-2">

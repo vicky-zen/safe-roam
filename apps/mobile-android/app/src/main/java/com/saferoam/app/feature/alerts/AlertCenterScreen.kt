@@ -254,7 +254,7 @@ fun AlertItemCard(
                             style = MaterialTheme.typography.labelSmall.copy(
                                 color = severityColor,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp
+                                fontSize = 12.sp
                             )
                         )
                     }

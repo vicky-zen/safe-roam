@@ -158,7 +158,7 @@ fun SafeZonesScreen(
                 Text(
                     text = "Tap list item to center map",
                     color = SafeGreen,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -175,7 +175,7 @@ fun SafeZonesScreen(
             shape = RoundedCornerShape(16.dp)
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("ADD NEW SAFE LOCATION", color = SafeGreen, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Text("ADD NEW SAFE LOCATION", color = SafeGreen, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 
                 CustomTextField(
                     value = zoneName,
@@ -290,7 +290,7 @@ fun SafeZonesScreen(
                                 Text(
                                     text = "Radius: ${zone.radiusMeters.toInt()}m | Coords: ${String.format("%.4f", zone.latitude)}, ${String.format("%.4f", zone.longitude)}",
                                     color = TextMuted,
-                                    fontSize = 11.sp
+                                    fontSize = 12.sp
                                 )
                             }
                         }

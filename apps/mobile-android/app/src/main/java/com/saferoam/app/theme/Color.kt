@@ -53,8 +53,8 @@ val CardBg = Color(0xFF141416)
 /** Secondary inset card surface */
 val CardBgSecondary = Color(0xFF1C1C20)
 
-/** Card dark border (3.09:1 on #141416) */
-val Border = Color(0xFF63636B)
+/** Card dark border (3.44:1 on #141416, 3.17:1 on #1C1C20) */
+val Border = Color(0xFF6A6A73)
 
 // ══════════════════════════════════════════════════════════════════════════════
 // LIGHT THEME — WARM LIGHT CANVAS & CRISP WHITE SURFACES

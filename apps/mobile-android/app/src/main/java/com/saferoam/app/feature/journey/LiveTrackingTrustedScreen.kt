@@ -99,7 +99,7 @@ fun LiveTrackingTrustedScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(Color(0xFFE8354A), CircleShape)
+                                    .background(SafeRed, CircleShape)
                             )
                         }
                     }
@@ -189,7 +189,7 @@ fun LiveTrackingTrustedScreen(
                             Text(
                                 text = "TRACKING",
                                 color = Color.Gray,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.sp
                             )
@@ -202,17 +202,25 @@ fun LiveTrackingTrustedScreen(
                         }
                     }
 
-                    // Blinking Live Indicator
-                    val infiniteTransition = rememberInfiniteTransition(label = "BlinkingDot")
-                    val alpha by infiniteTransition.animateFloat(
-                        initialValue = 0.2f,
-                        targetValue = 1f,
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(800, easing = LinearEasing),
-                            repeatMode = RepeatMode.Reverse
-                        ),
-                        label = "AlphaAnimation"
-                    )
+                    // Blinking Live Indicator (respects Android reduced-motion setting)
+                    val animatorsEnabled = remember {
+                        runCatching { android.animation.ValueAnimator.areAnimatorsEnabled() }.getOrDefault(true)
+                    }
+                    val alpha = if (animatorsEnabled) {
+                        val infiniteTransition = rememberInfiniteTransition(label = "BlinkingDot")
+                        val animated by infiniteTransition.animateFloat(
+                            initialValue = 0.2f,
+                            targetValue = 1f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(800, easing = LinearEasing),
+                                repeatMode = RepeatMode.Reverse
+                            ),
+                            label = "AlphaAnimation"
+                        )
+                        animated
+                    } else {
+                        1f
+                    }
 
                     Surface(
                         color = Color(0xFFF3F2F0),

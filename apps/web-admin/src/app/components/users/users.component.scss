@@ -439,7 +439,7 @@
 /* Suspension note */
 .suspension-note-box {
   background: var(--color-danger-bg);
-  border-left: 3px solid var(--color-danger);
+  border: 1px solid var(--color-danger-border);
   padding: var(--spacing-md);
   border-radius: var(--border-radius-input);
 }

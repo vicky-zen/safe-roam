@@ -116,7 +116,7 @@ fun AboutScreen(
                     color = SafeRed,
                     letterSpacing = 1.5.sp,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp
+                    fontSize = 12.sp
                 ),
                 textAlign = TextAlign.Center
             )
@@ -265,7 +265,7 @@ fun AboutScreen(
                     text = "LEGAL",
                     style = MaterialTheme.typography.labelLarge.copy(
                         color = TextPrimary.copy(alpha = 0.5f),
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         letterSpacing = 1.sp
                     ),
                     modifier = Modifier.padding(bottom = spacing.Space8)
@@ -292,17 +292,17 @@ fun AboutScreen(
             ) {
                 Text(
                     text = "Map data © OpenStreetMap contributors.",
-                    style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 11.sp),
+                    style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 12.sp),
                     textAlign = TextAlign.Center
                 )
                 Text(
                     text = "Icons provided by Material Symbols.",
-                    style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 11.sp),
+                    style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 12.sp),
                     textAlign = TextAlign.Center
                 )
                 Text(
                     text = "Designed with care.",
-                    style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 11.sp),
+                    style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 12.sp),
                     textAlign = TextAlign.Center
                 )
             }

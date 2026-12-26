@@ -1,18 +1,18 @@
-<div class="page-container" (window:keydown.r)="canResolveAlert() && selectedAlert()?.status === 'active' && resolveAlert(selectedAlert()!.id)">
+<div class="page-container">
 
   @if (isLoading() && alerts().length === 0) {
     <div class="sr-empty-state">
       <sr-icon name="loader" class="spinning" [size]="24" />
-      <h3>Synchronizing distress feed...</h3>
-      <p>Please wait while we query live anomaly telemetry.</p>
+      <h3>Loading alerts…</h3>
+      <p>Fetching current alerts from the server.</p>
     </div>
   }
 
   @if (!isLoading() && alerts().length === 0) {
     <div class="sr-empty-state alerts-empty-pad">
       <sr-icon name="check-circle" class="cleared-icon" [size]="24" />
-      <h3>All Distress Alarms Cleared</h3>
-      <p>No active anomalies or citizen emergency requests are registered in the queue.</p>
+      <h3>No alerts in queue</h3>
+      <p>There are no active or recent alerts waiting for review.</p>
     </div>
   }
 
@@ -31,10 +31,12 @@
               <span class="skeleton-span skeleton-span-40"></span>
             </div>
           } @else {
-            <div 
-              class="triage-ticket" 
+            <button
+              type="button"
+              class="triage-ticket"
               [class.selected]="selectedAlert()?.id === a.id"
               [class.live-distress]="a.status === 'active'"
+              [attr.aria-pressed]="selectedAlert()?.id === a.id"
               (click)="selectedAlert.set(a)"
             >
               <div class="ticket-top">
@@ -48,7 +50,7 @@
                 </span>
                 <span class="ticket-date">{{ a.createdAt | date:'MMM d' }}</span>
               </div>
-            </div>
+            </button>
           }
         }
       </div>
@@ -65,10 +67,10 @@
               <span class="incident-uid">UID: <code>{{ alert.id }}</code></span>
             </div>
             <h2 class="incident-title">
-              {{ alert.triggerType | titlecase }} Anomaly Detected
+              {{ alert.triggerType | titlecase }} alert
             </h2>
             <p class="incident-subtitle">
-              Registered on {{ alert.createdAt | date:'medium' }}
+              Created on {{ alert.createdAt | date:'medium' }}
             </p>
           </div>
 
@@ -77,7 +79,7 @@
             <!-- Profile Card -->
             <div class="triage-card">
               <h3 class="triage-card-header">
-                <sr-icon name="user" class="card-header-icon" /> Citizen Identity
+                <sr-icon name="user" class="card-header-icon" /> User details
               </h3>
               <div class="dossier-grid-single">
                 <div class="triage-field">
@@ -85,17 +87,17 @@
                   <span>{{ alert.user?.name || 'Unavailable' }}</span>
                 </div>
                 <div class="triage-field">
-                  <label>Email ID</label>
+                  <label>Email</label>
                   <span>{{ alert.user?.email || 'Unavailable' }}</span>
                 </div>
                 <div class="triage-field">
-                  <label>Primary Secure Route Contact</label>
+                  <label>Phone</label>
                   <span>{{ alert.user?.phone || 'Not configured' }}</span>
                 </div>
                 <div class="triage-field">
-                  <label>Account Standing</label>
+                  <label>Account status</label>
                   <span [class.suspended-lbl]="alert.user?.isSuspended">
-                    {{ alert.user?.isSuspended ? 'SUSPENDED PROFILE' : 'ACTIVE SECURE NODE' }}
+                    {{ alert.user?.isSuspended ? 'Suspended' : 'Active' }}
                   </span>
                 </div>
               </div>
@@ -104,29 +106,29 @@
             <!-- Travel Timer Context -->
             <div class="triage-card">
               <h3 class="triage-card-header">
-                <sr-icon name="map" class="card-header-icon" /> Travel Session Context
+                <sr-icon name="map" class="card-header-icon" /> Journey details
               </h3>
               <div class="dossier-grid-single">
                 <div class="triage-field">
-                  <label>Session Reference Hash</label>
-                  <span><code>{{ alert.sessionId || 'Bypass SOS Trigger' }}</code></span>
+                  <label>Journey ID</label>
+                  <span><code>{{ alert.sessionId || 'Direct SOS (no journey)' }}</code></span>
                 </div>
                 @if (alert.session; as session) {
                   <div class="triage-field">
-                    <label>Telemetry Session Status</label>
+                    <label>Journey status</label>
                     <span>{{ session.status | uppercase }}</span>
                   </div>
                   <div class="triage-field">
-                    <label>Duration Window</label>
-                    <span>{{ session.durationMinutes }} Minutes</span>
+                    <label>Duration</label>
+                    <span>{{ session.durationMinutes }} minutes</span>
                   </div>
                   <div class="triage-field">
-                    <label>Escalation Levels Reached</label>
+                    <label>Escalation level</label>
                     <span class="escalation-value">{{ session.escalationLevel == null ? 'Unavailable' : 'Level ' + session.escalationLevel }}</span>
                   </div>
                 } @else {
                   <div class="no-session-fallback">
-                    No travel timer session associated. The citizen forced an immediate distress override.
+                    No active journey was attached to this alert.
                   </div>
                 }
               </div>
@@ -136,7 +138,7 @@
           <!-- Location Indicator -->
           <div class="triage-card location-bar">
             <h3 class="triage-card-header">
-              <sr-icon name="map-marker" class="card-header-icon" /> Anomaly Location Coordinates
+              <sr-icon name="map-marker" class="card-header-icon" /> Last known location
             </h3>
             <div class="coords-wrapper">
               @if (alert.locationRedacted) {
@@ -208,11 +210,11 @@
     </div>
   }
 
-  <!-- Resolution Dialogue -->
-  <p-dialog 
-    [(visible)]="isResolveDialogOpen" 
-    [modal]="true" 
-    header="Triage Clearance Form" 
+  <!-- Resolution Dialog -->
+  <p-dialog
+    [(visible)]="isResolveDialogOpen"
+    [modal]="true"
+    header="Resolve alert"
     [style]="{ width: '480px', 'max-width': '95vw' }"
     [draggable]="false"
     [resizable]="false"
@@ -220,25 +222,25 @@
   >
     <div class="sr-dialog-body">
       <p class="sr-dialog-info">
-        Input verification notes explaining physical safety checks and clearance verification.
+        Add a brief note explaining how the person's safety was confirmed before closing this alert.
       </p>
       <div class="sr-dialog-form-group">
-        <label for="alertResolveNoteInput" class="sr-dialog-label">Audit Clearance Description</label>
+        <label for="alertResolveNoteInput" class="sr-dialog-label">Resolution note</label>
         <textarea
           id="alertResolveNoteInput"
-          [ngModel]="resolutionNote()" 
-          (ngModelChange)="resolutionNote.set($event)" 
-          placeholder="e.g. Spoke to citizen via phone loop. Confirmed accidental trigger. Clearance verified."
-          required 
+          [ngModel]="resolutionNote()"
+          (ngModelChange)="resolutionNote.set($event)"
+          placeholder="e.g. Called the user and confirmed it was an accidental trigger."
+          required
           class="sr-input sr-dialog-textarea"
         ></textarea>
       </div>
       <div class="sr-dialog-actions">
-        <button (click)="isResolveDialogOpen.set(false)" class="sr-btn sr-btn-secondary">
+        <button type="button" (click)="isResolveDialogOpen.set(false)" class="sr-btn sr-btn-secondary">
           Cancel
         </button>
-        <button (click)="confirmResolve()" class="sr-btn sr-btn-sage">
-          Resolve Distress
+        <button type="button" (click)="confirmResolve()" class="sr-btn sr-btn-sage">
+          Resolve alert
         </button>
       </div>
     </div>

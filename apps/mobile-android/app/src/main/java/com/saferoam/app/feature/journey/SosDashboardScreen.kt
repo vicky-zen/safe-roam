@@ -32,15 +32,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.google.android.gms.location.LocationServices
+import com.saferoam.app.core.ui.EmergencyButton
 import com.saferoam.app.core.ui.LocalAppRadius
 import com.saferoam.app.core.ui.LocalAppSpacing
-import com.saferoam.app.core.ui.PrimaryButton
 import com.saferoam.app.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.tasks.await
@@ -56,8 +59,16 @@ fun SosDashboardScreen(
     var activeSessionId by remember { mutableStateOf(sessionId) }
     var isInitializingSession by remember { mutableStateOf(sessionId == null) }
     var initializationError by remember { mutableStateOf<String?>(null) }
-    var countdown by remember { mutableStateOf(5) }
+    var countdown by remember { mutableStateOf(3) }
     var isSosActive by remember { mutableStateOf(false) }
+    var sosDispatched by remember { mutableStateOf(false) }
+    val sendSosNow: (String) -> Unit = { id ->
+        if (!sosDispatched) {
+            sosDispatched = true
+            isSosActive = true
+            viewModel.triggerSos(id)
+        }
+    }
     val currentSession by viewModel.currentSessionDetails.collectAsState()
     val context = LocalContext.current
     val spacing = LocalAppSpacing.current
@@ -106,16 +117,21 @@ fun SosDashboardScreen(
         "Awaiting GPS fix"
     }
 
-    // Countdown Timer
+    // Deadline-based 3-second countdown timer (immune to throttled delays)
     LaunchedEffect(key1 = isSosActive, key2 = activeSessionId) {
         val currentId = activeSessionId
-        if (currentId != null && !isSosActive) {
-            while (countdown > 0) {
-                delay(1000)
-                countdown--
+        if (currentId != null && !isSosActive && !sosDispatched) {
+            val deadlineMs = System.currentTimeMillis() + 3_000L
+            while (!isSosActive && !sosDispatched) {
+                val remainingMs = deadlineMs - System.currentTimeMillis()
+                if (remainingMs <= 0L) {
+                    countdown = 0
+                    sendSosNow(currentId)
+                    break
+                }
+                countdown = kotlin.math.ceil(remainingMs / 1000.0).toInt().coerceAtLeast(1)
+                delay(100L)
             }
-            isSosActive = true
-            viewModel.triggerSos(currentId)
         }
     }
 
@@ -173,37 +189,45 @@ fun SosDashboardScreen(
         }
     }
 
-    // Emergency Concentric Ring Pulse (purposeful active countdown/broadcast feedback)
-    val infiniteTransition = rememberInfiniteTransition(label = "sos_pulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.22f,
-        targetValue = 0.55f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_alpha"
-    )
+    // Emergency Concentric Ring Pulse (respects Android reduced-motion setting)
+    val animatorsEnabled = remember {
+        runCatching { android.animation.ValueAnimator.areAnimatorsEnabled() }.getOrDefault(true)
+    }
+    val pulseAlpha = if (animatorsEnabled) {
+        val infiniteTransition = rememberInfiniteTransition(label = "sos_pulse")
+        val animated by infiniteTransition.animateFloat(
+            initialValue = 0.22f,
+            targetValue = 0.55f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(900, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "pulse_alpha"
+        )
+        animated
+    } else {
+        0.45f
+    }
 
-    // Intentional high-contrast obsidian-to-crimson emergency canvas
+    // Shared neutral near-black (#0A0A0B) to crimson emergency canvas
     val emergencyBg = if (isSosActive) {
         Brush.verticalGradient(
             colors = listOf(
                 Color(0xFF2E0D15),
                 Color(0xFF170B0E),
-                Color(0xFF0F1117)
+                Background
             )
         )
     } else {
         Brush.verticalGradient(
             colors = listOf(
                 Color(0xFF1B1014),
-                Color(0xFF0F1117)
+                Background
             )
         )
     }
 
-    val emergencyCardBg = Color(0xFF1A1519)
+    val emergencyCardBg = CardBg
     val emergencyBorder = Color(0xFF33242A)
 
     if (initializationError != null) {
@@ -252,18 +276,12 @@ fun SosDashboardScreen(
 
                 Spacer(modifier = Modifier.height(spacing.Space8))
 
-                Button(
+                EmergencyButton(
+                    text = "Call 112 emergency",
+                    icon = Icons.Default.Phone,
                     onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))) },
-                    colors = ButtonDefaults.buttonColors(containerColor = SafeRed, contentColor = Color.White),
-                    shape = RoundedCornerShape(radius.Medium),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                ) {
-                    Icon(Icons.Default.Phone, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(spacing.Space8))
-                    Text("Dial 112 emergency", style = MaterialTheme.typography.titleMedium)
-                }
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 TextButton(onClick = onNavigateBack) {
                     Text("Go back", color = TextSecondary)
@@ -351,7 +369,8 @@ fun SosDashboardScreen(
                                         fontWeight = FontWeight.Bold,
                                         color = Color.White,
                                         fontSize = 56.sp
-                                    )
+                                    ),
+                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                                 )
                             }
                         }
@@ -359,7 +378,7 @@ fun SosDashboardScreen(
                         Spacer(modifier = Modifier.height(spacing.Space32))
 
                         Text(
-                            text = "Cancel now if this was triggered accidentally.",
+                            text = "Tap Send SOS now to alert immediately, or cancel if triggered accidentally.",
                             style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary),
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = spacing.Space16)
@@ -370,25 +389,23 @@ fun SosDashboardScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(spacing.Space12)
                     ) {
-                        OutlinedButton(
-                            onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp),
-                            shape = RoundedCornerShape(radius.Medium),
-                            border = BorderStroke(1.dp, SafeRed.copy(alpha = 0.55f)),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = SafeRed.copy(alpha = 0.12f),
-                                contentColor = Color.White
-                            )
-                        ) {
-                            Icon(Icons.Default.Phone, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(spacing.Space8))
-                            Text("Dial 112 immediately", style = MaterialTheme.typography.titleMedium)
-                        }
+                        EmergencyButton(
+                            text = "Send SOS now",
+                            icon = Icons.Default.NotificationsActive,
+                            onClick = {
+                                activeSessionId?.let { sendSosNow(it) }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
 
-                        PrimaryButton(
-                            text = "Cancel countdown",
+                        EmergencyButton(
+                            text = "Call 112 immediately",
+                            icon = Icons.Default.Phone,
+                            onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        OutlinedButton(
                             onClick = {
                                 activeSessionId?.let { id ->
                                     viewModel.endJourney(id) {
@@ -396,8 +413,18 @@ fun SosDashboardScreen(
                                     }
                                 } ?: onNavigateBack()
                             },
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp),
+                            shape = RoundedCornerShape(radius.Medium),
+                            border = BorderStroke(1.dp, Border),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = CardBg,
+                                contentColor = TextPrimary
+                            )
+                        ) {
+                            Text("Cancel countdown", style = MaterialTheme.typography.titleMedium)
+                        }
                     }
                 } else {
                     // SOS Active Phase UI
@@ -510,9 +537,9 @@ fun SosDashboardScreen(
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 )
-                                TimelineLog(time = "Now", log = "Encrypted journey location streamed to alert pipeline")
-                                TimelineLog(time = "Now", log = "Priority contact deliveries queued durably")
-                                TimelineLog(time = "T-5s", log = "SOS escalation initiated")
+                                TimelineLog(time = "Now", log = "Journey location submitted to alert pipeline")
+                                TimelineLog(time = "Now", log = "Trusted contact alert delivery queued")
+                                TimelineLog(time = "T-3s", log = "SOS countdown started")
                             }
                         }
                     }
@@ -523,18 +550,12 @@ fun SosDashboardScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(spacing.Space12)
                     ) {
-                        Button(
+                        EmergencyButton(
+                            text = "Call 112 emergency",
+                            icon = Icons.Default.Phone,
                             onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp),
-                            shape = RoundedCornerShape(radius.Medium),
-                            colors = ButtonDefaults.buttonColors(containerColor = SafeRed, contentColor = Color.White)
-                        ) {
-                            Icon(Icons.Default.Phone, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(spacing.Space8))
-                            Text("Dial 112 emergency", style = MaterialTheme.typography.titleMedium)
-                        }
+                            modifier = Modifier.fillMaxWidth()
+                        )
 
                         OutlinedButton(
                             onClick = {

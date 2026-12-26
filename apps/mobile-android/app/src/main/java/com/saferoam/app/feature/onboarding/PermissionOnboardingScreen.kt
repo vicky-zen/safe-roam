@@ -434,7 +434,7 @@ fun PermissionSetupItem(
             Text(
                 text = description,
                 color = TextMuted,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 lineHeight = 15.sp
             )
         }
@@ -457,7 +457,7 @@ fun PermissionSetupItem(
             Text(
                 text = statusText,
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.sp
+                fontSize = 12.sp
             )
         }
     }

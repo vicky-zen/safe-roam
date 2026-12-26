@@ -107,26 +107,38 @@ fun IncomingFakeCallScreen(
         }
     }
 
-    // Pulse animations for the accept button
-    val infiniteTransition = rememberInfiniteTransition(label = "call_accept_pulse")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 1.0f,
-        targetValue = 1.35f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_scale"
-    )
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.2f,
-        targetValue = 0.6f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_alpha"
-    )
+    // Pulse animations for the accept button (respects Android reduced-motion setting)
+    val animatorsEnabled = remember {
+        runCatching { android.animation.ValueAnimator.areAnimatorsEnabled() }.getOrDefault(true)
+    }
+    val pulseScale: Float
+    val pulseAlpha: Float
+    if (animatorsEnabled) {
+        val infiniteTransition = rememberInfiniteTransition(label = "call_accept_pulse")
+        val animatedScale by infiniteTransition.animateFloat(
+            initialValue = 1.0f,
+            targetValue = 1.35f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1000, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "pulse_scale"
+        )
+        val animatedAlpha by infiniteTransition.animateFloat(
+            initialValue = 0.2f,
+            targetValue = 0.6f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1000, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "pulse_alpha"
+        )
+        pulseScale = animatedScale
+        pulseAlpha = animatedAlpha
+    } else {
+        pulseScale = 1.0f
+        pulseAlpha = 0.4f
+    }
 
     Column(
         modifier = Modifier

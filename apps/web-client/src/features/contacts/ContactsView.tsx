@@ -260,7 +260,7 @@ export function Contacts({ setNotice }: { setNotice: (value: string) => void }) 
                                 {contact.contactName}
                               </h3>
                               {isFirst ? (
-                                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sr-brand bg-sr-brand-soft px-2.5 py-0.5 text-xs font-bold text-sr-brand-soft-ink">
+                                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sr-brand-text bg-sr-brand-soft px-2.5 py-0.5 text-xs font-bold text-sr-brand-soft-ink">
                                   <BellRing className="h-3 w-3 shrink-0" aria-hidden="true" />
                                   <span>Notified first</span>
                                 </span>

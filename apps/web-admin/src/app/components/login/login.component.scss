@@ -18,7 +18,7 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  background: linear-gradient(155deg, #13192A 0%, #0D111C 55%, #1D131A 100%);
+  background: linear-gradient(155deg, #141416 0%, #0A0A0B 60%, #160E10 100%);
   color: #FFFFFF;
 }
 
@@ -39,9 +39,9 @@
   z-index: -1;
   background: linear-gradient(
     180deg,
-    rgba(10, 14, 23, 0.44) 0%,
-    rgba(10, 14, 23, 0.24) 44%,
-    rgba(10, 14, 23, 0.94) 100%
+    rgba(10, 10, 11, 0.25) 0%,
+    rgba(10, 10, 11, 0.12) 44%,
+    rgba(10, 10, 11, 0.85) 100%
   );
 }
 
@@ -172,9 +172,16 @@
   justify-content: center;
   gap: 20px;
   padding: clamp(24px, 4.5vw, 56px);
-  background: var(--surface-ground);
+  background:
+    url('/images/login-bg-admin-light.svg') center / cover no-repeat,
+    var(--surface-ground);
   box-sizing: border-box;
   min-width: 0;
+}
+
+:host-context([data-theme="dark"]) .login-panel,
+:host-context(body.dark-theme) .login-panel {
+  background: var(--surface-ground);
 }
 
 .login-topbar {
@@ -236,7 +243,7 @@
 
   .form-kicker {
     margin: 0 0 6px;
-    color: var(--primary-color);
+    color: var(--primary-color-ink);
     font-size: 12.5px;
     font-weight: 600;
   }
@@ -269,14 +276,19 @@
 
 .text-link,
 .back-link {
-  color: var(--primary-color);
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-family: var(--font-body);
+  cursor: pointer;
+  color: var(--primary-color-ink);
   font-size: 12.5px;
   font-weight: 600;
   text-decoration: none;
   border-radius: 6px;
 
   &:hover { text-decoration: underline; }
-  &:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+  &:focus-visible { outline: 2px solid var(--primary-color-ink); outline-offset: 2px; }
 }
 
 .input-shell { position: relative; }
@@ -432,7 +444,7 @@
     height: 196px;
     border-radius: 22px;
     overflow: hidden;
-    background: linear-gradient(155deg, #13192A 0%, #0D111C 100%);
+    background: linear-gradient(155deg, #141416 0%, #0A0A0B 100%);
   }
   .mobile-hero-photo {
     position: absolute;
@@ -447,7 +459,7 @@
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: linear-gradient(180deg, rgba(10, 14, 23, 0.34) 0%, rgba(10, 14, 23, 0.9) 100%);
+    background: linear-gradient(180deg, rgba(10, 10, 11, 0.22) 0%, rgba(10, 10, 11, 0.85) 100%);
   }
   .mobile-hero-inner {
     height: 100%;

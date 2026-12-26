@@ -433,11 +433,11 @@ Repeat for `journey-service`, `alerting-service`, `community-service`, `evidence
 - **Manifest & Installability**: Configured in `apps/web-client/public/manifest.webmanifest` (`display: "standalone"`, `theme_color: "#e8354a"`, `background_color: "#09090e"`).
 - **Service Worker & Push**: `apps/web-client/public/firebase-messaging-sw.js` handles background push notifications.
 - **Background Timers**: `apps/web-client/src/workers/ticker.worker.ts` runs countdown tickers off the main thread for active journeys and check-ins.
-- **Login & Onboarding Experience**: Split-screen Harbor Slate contour layout (`login-bg-pwa-light.svg` / `login-bg-pwa-dark.svg`) with segmented Sign In / Create Account / Account Recovery / MFA flows, below-field inline validation errors (`src/lib/validation.ts`), accessible password visibility toggles, and live `QuantumCipherBadge`.
+- **Login & Onboarding Experience**: Split-screen red-and-black contour layout (`login-bg-pwa-light.svg` / `login-bg-pwa-dark.svg`) with segmented Sign In / Create Account / Account Recovery / MFA flows, below-field inline validation errors (`src/lib/validation.ts`), accessible password visibility toggles, and live `QuantumCipherBadge`.
 - **Core Navigation Views**: `home`, `journeys`, `contacts`, `checkins`, `zones`, `alerts`, `tools`, and `settings`.
 
 ### Enterprise Admin Console (`apps/web-admin`)
-- **Authentication & Login UX**: Split-screen command-center login (`admin_login_command_1797170291819.jpg`) with inline Angular reactive validation, password recovery flow, accessible `aria-invalid` / `aria-pressed` semantics, and `adminGuard` route protection.
+- **Authentication & Login UX**: Split-screen operations console login (`login-bg-admin-light.svg` / `login-bg-admin-dark.svg`) with inline Angular reactive validation, password recovery flow, accessible `aria-invalid` / `aria-pressed` semantics, and `adminGuard` route protection.
 - **Operational Modules (`src/app/app.routes.ts`)**:
   - **Safety Operations**: `/dashboard`, `/operations-live` (Leaflet live map + Socket.IO), `/journeys`, `/alerts`, `/escalations`, `/incidents`
   - **Citizens & Community**: `/users`, `/users/:id/intelligence`, `/zones`

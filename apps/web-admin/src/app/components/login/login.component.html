@@ -3,10 +3,12 @@
     <section class="login-story" aria-label="SafeRoam operations console">
       @if (!heroImageError()) {
         <img
-          src="/images/admin_login_command_1797170291819.jpg"
-          alt="Glass-walled SafeRoam metropolitan safety operations center overlooking a twilight city skyline"
+          src="/images/login-bg-admin-dark.svg"
+          alt=""
+          aria-hidden="true"
+          width="1440"
+          height="900"
           class="story-photo"
-          referrerpolicy="no-referrer"
           loading="eager"
           decoding="async"
           (error)="heroImageError.set(true)"
@@ -24,7 +26,7 @@
         </div>
 
         <div class="story-content">
-          <p class="story-kicker">Operations command · Role-verified access</p>
+          <p class="story-kicker">Operations console · Role-verified access</p>
           <h1>Coordinate every safety response with calm clarity.</h1>
           <p class="story-lead">
             Monitor active journeys, triage distress signals, and keep every administrative action auditable from one unified workspace.
@@ -71,10 +73,12 @@
       <div class="mobile-hero" aria-label="SafeRoam Operations Console">
         @if (!heroImageError()) {
           <img
-            src="/images/admin_login_command_1797170291819.jpg"
-            alt="Glass-walled SafeRoam metropolitan safety operations center overlooking a twilight city skyline"
+            src="/images/login-bg-admin-dark.svg"
+            alt=""
+            aria-hidden="true"
+            width="1440"
+            height="900"
             class="mobile-hero-photo"
-            referrerpolicy="no-referrer"
             loading="eager"
             decoding="async"
             (error)="heroImageError.set(true)"
@@ -128,7 +132,7 @@
             <div class="form-group">
               <div class="label-row">
                 <label for="loginPasswordInput" class="form-label">Password</label>
-                <a href="#" (click)="toggleMode(); $event.preventDefault()" class="text-link">Forgot password?</a>
+                <button type="button" (click)="toggleMode()" class="text-link">Forgot password?</button>
               </div>
               <div class="input-shell">
                 <sr-icon name="lock" class="input-leading" [size]="17" />
@@ -159,9 +163,9 @@
                   <label [for]="useRecoveryCode() ? 'loginRecoveryCodeInput' : 'loginTotpInput'" class="form-label">
                     {{ useRecoveryCode() ? 'Recovery code' : 'Authenticator code' }}
                   </label>
-                  <a href="#" (click)="toggleMfaInputMode(); $event.preventDefault()" class="text-link">
+                  <button type="button" (click)="toggleMfaInputMode()" class="text-link">
                     {{ useRecoveryCode() ? 'Use 6-digit code' : 'Use recovery code' }}
-                  </a>
+                  </button>
                 </div>
                 <div class="input-shell">
                   <sr-icon name="lock" class="input-leading" [size]="17" />

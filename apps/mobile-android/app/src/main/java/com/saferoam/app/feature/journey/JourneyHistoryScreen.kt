@@ -204,7 +204,7 @@ fun JourneyCard(
                         Text(
                             text = journey.status.name,
                             color = statusTextColor,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.5.sp
                         )

@@ -122,7 +122,7 @@ fun PrivacySettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Active Location Tracking", color = Color.White, fontWeight = FontWeight.Bold)
-                            Text("Allow app to capture GPS coordinates when active monitoring is started.", color = TextMuted, fontSize = 11.sp)
+                            Text("Allow app to capture GPS coordinates when active monitoring is started.", color = TextMuted, fontSize = 12.sp)
                         }
                         Switch(
                             checked = locationConsent,
@@ -146,7 +146,7 @@ fun PrivacySettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Anonymized Heatmap Contributions", color = Color.White, fontWeight = FontWeight.Bold)
-                            Text("Allow anonymous zone hazard submissions to help protect other women nearby.", color = TextMuted, fontSize = 11.sp)
+                            Text("Allow anonymous zone hazard submissions to help protect other women nearby.", color = TextMuted, fontSize = 12.sp)
                         }
                         Switch(
                             checked = shareHeatmapReports,
@@ -170,7 +170,7 @@ fun PrivacySettingsScreen(
                     ) {
                         Column {
                             Text("Location Retention Period", color = Color.White, fontWeight = FontWeight.Bold)
-                            Text("All coordinates are automatically deleted from server history after this timeframe.", color = TextMuted, fontSize = 11.sp)
+                            Text("All coordinates are automatically deleted from server history after this timeframe.", color = TextMuted, fontSize = 12.sp)
                         }
                         Text(
                             text = "$locationRetentionDays Days",
@@ -206,7 +206,7 @@ fun PrivacySettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Purge Trip History Logs", color = Color.White, fontWeight = FontWeight.Bold)
-                            Text("Instantly delete all past coordinates, journeys, and journal cache locally & remotely.", color = TextMuted, fontSize = 11.sp)
+                            Text("Instantly delete all past coordinates, journeys, and journal cache locally & remotely.", color = TextMuted, fontSize = 12.sp)
                         }
                         IconButton(onClick = { showDeleteHistoryDialog = true }) {
                             Icon(imageVector = Icons.Default.Delete, contentDescription = null, tint = SafeRed)

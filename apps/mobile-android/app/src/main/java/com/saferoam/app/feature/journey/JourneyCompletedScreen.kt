@@ -176,11 +176,11 @@ fun JourneyCompletedScreen(
                         Spacer(modifier = Modifier.width(16.dp))
                         Column(modifier = Modifier.height(64.dp), verticalArrangement = Arrangement.SpaceBetween) {
                             Column {
-                                Text("START", color = Color.Gray, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                Text("START", color = Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                                 Text(uiState.origin, color = Color.Black, fontSize = 16.sp)
                             }
                             Column {
-                                Text("END", color = Color.Gray, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                Text("END", color = Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                                 Text(uiState.destination, color = Color.Black, fontSize = 16.sp)
                             }
                         }
@@ -196,12 +196,12 @@ fun JourneyCompletedScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column {
-                            Text("DURATION", color = Color.Gray, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Text("DURATION", color = Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(uiState.duration, color = Color.Black, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         }
                         Column {
-                            Text("DISTANCE", color = Color.Gray, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Text("DISTANCE", color = Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(uiState.distance, color = Color.Black, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         }

@@ -600,7 +600,7 @@ export function AccountPrivacySection({
           </div>
 
           <div className="space-y-3">
-            <p className="text-xs font-bold tracking-[0.08em] uppercase text-sr-ink-muted">
+            <p className="text-xs font-bold text-sr-ink-muted">
               Notifications
             </p>
             {(
@@ -637,7 +637,7 @@ export function AccountPrivacySection({
           </div>
 
           <div className="space-y-3 border-t border-sr-border-subtle pt-4">
-            <p className="text-xs font-bold tracking-[0.08em] uppercase text-sr-ink-muted">
+            <p className="text-xs font-bold text-sr-ink-muted">
               Privacy
             </p>
             {(

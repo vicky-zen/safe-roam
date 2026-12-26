@@ -167,13 +167,13 @@ fun ChangePasswordScreen(
                                 Text(
                                     text = "Password Strength:",
                                     color = TextMuted,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium
                                 )
                                 Text(
                                     text = strengthText,
                                     color = strengthColor,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }

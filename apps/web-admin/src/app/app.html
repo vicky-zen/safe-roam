@@ -1,9 +1,10 @@
+<a href="#main-content" class="skip-link">Skip to main content</a>
 <div class="app-container" [class.authenticated]="isAuthenticated()" [class.sidebar-collapsed]="isSidebarCollapsed()">
   @if (isAuthenticated()) {
     <app-nav></app-nav>
   }
 
-  <main class="content-area">
+  <main id="main-content" tabindex="-1" class="content-area">
     @if (isAuthenticated() && showHeader()) {
       <app-page-header
         [title]="headerService.title()"
@@ -39,7 +40,7 @@
 <!-- Global Command Bar Overlay (Ctrl+K) -->
 @if (isCommandBarOpen()) {
   <div class="command-bar-overlay" (click)="isCommandBarOpen.set(false)">
-    <div class="command-bar-modal" (click)="$event.stopPropagation()">
+    <div class="command-bar-modal" role="dialog" aria-modal="true" aria-label="Search console commands" (click)="$event.stopPropagation()">
       <div class="search-wrapper">
         <sr-icon name="search" />
         <input 
@@ -57,9 +58,9 @@
             @if (idx === 0 || filteredCommands()[idx - 1].category !== cmd.category) {
               <div class="results-group-label">{{ cmd.category }}</div>
             }
-            <a 
-              href="javascript:void(0)"
-              class="result-item" 
+            <button
+              type="button"
+              class="result-item"
               [class.focused]="idx === focusedItemIndex()"
               (click)="cmd.action(); isCommandBarOpen.set(false)"
               (mouseenter)="focusedItemIndex.set(idx)"
@@ -71,7 +72,7 @@
               @if (cmd.shortcut) {
                 <span class="badge-shortcut">{{ cmd.shortcut }}</span>
               }
-            </a>
+            </button>
           }
         } @else {
           <div class="sr-empty-state">
@@ -104,10 +105,10 @@
 <!-- Database-backed operations assistant -->
 @if (isAuthenticated() && isCopilotOpen()) {
   <div class="copilot-drawer-overlay" (click)="isCopilotOpen.set(false)">
-    <div class="copilot-drawer" (click)="$event.stopPropagation()">
+    <div class="copilot-drawer" role="dialog" aria-modal="true" aria-label="Operations data assistant" (click)="$event.stopPropagation()">
       <div class="drawer-header">
         <div class="header-title">
-          <sr-icon name="database" class="color-sparkles" />
+          <sr-icon name="database" class="drawer-header-icon" />
           <div>
             <h3>Operations data assistant</h3>
             <span class="status">Queries current database records</span>

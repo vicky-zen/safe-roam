@@ -335,13 +335,13 @@ fun NearbyServicesScreen(
                                             text = distanceText,
                                             color = SafeGreen,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 11.sp
+                                            fontSize = 12.sp
                                         )
                                     }
                                     Text(
                                         text = service.address ?: "Address unavailable",
                                         color = TextMuted,
-                                        fontSize = 11.sp
+                                        fontSize = 12.sp
                                     )
                                 }
                             }
@@ -369,7 +369,7 @@ fun NearbyServicesScreen(
                             ) {
                                 Icon(Icons.Default.Call, contentDescription = "Call", tint = Color.White, modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (service.phone.isNullOrBlank()) "No phone listed" else "Call Department", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(if (service.phone.isNullOrBlank()) "No phone listed" else "Call Department", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
 
                             // Navigate Route Button
@@ -386,7 +386,7 @@ fun NearbyServicesScreen(
                             ) {
                                 Icon(Icons.Default.Navigation, contentDescription = "Navigate", tint = TextPrimary, modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Navigate Map", color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("Navigate Map", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }

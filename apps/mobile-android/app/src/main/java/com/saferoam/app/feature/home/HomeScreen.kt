@@ -368,8 +368,8 @@ private fun QuickActionsGrid(
                 title = "Start journey",
                 subtitle = "Track route & ETA",
                 icon = Icons.Default.Navigation,
-                iconBg = SafeRed.copy(alpha = 0.10f),
-                iconColor = SafeRed,
+                iconBg = MaterialTheme.colorScheme.surfaceVariant,
+                iconColor = MaterialTheme.colorScheme.onSurface,
                 borderColor = MaterialTheme.colorScheme.outline,
                 onClick = onStartJourney,
                 modifier = Modifier
@@ -692,14 +692,16 @@ private fun TrustedContactsRow(
                     fontWeight = FontWeight.SemiBold
                 )
             )
-            Text(
-                text = "Manage",
-                color = SafeRed,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                modifier = Modifier
-                    .clickable { onNavigateToContacts() }
-                    .padding(vertical = spacing.Space4)
-            )
+            TextButton(
+                onClick = onNavigateToContacts,
+                modifier = Modifier.heightIn(min = 44.dp)
+            ) {
+                Text(
+                    text = "Manage",
+                    color = MaterialTheme.colorScheme.onBackground,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(spacing.Space12))

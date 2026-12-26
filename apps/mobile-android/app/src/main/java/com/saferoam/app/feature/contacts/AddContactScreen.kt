@@ -187,7 +187,7 @@ fun AddContactScreen(
                         Text(
                             text = "Quickly search and add from address book",
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-                            fontSize = 11.sp
+                            fontSize = 12.sp
                         )
                     }
                 }
