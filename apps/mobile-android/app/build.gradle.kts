@@ -48,6 +48,13 @@ val networkSecurityConfig = if (saferoamEnvironment == "local") {
     "@xml/network_security_config"
 }
 
+val googleServicesConfigFile = layout.projectDirectory.file(
+    if (saferoamEnvironment == "local") "google-services-dev.json" else "google-services-prod.json"
+)
+require(googleServicesConfigFile.asFile.exists()) {
+    "Missing Firebase config file for '$saferoamEnvironment' environment: ${googleServicesConfigFile.asFile.absolutePath}"
+}
+
 android {
     namespace = "com.saferoam.app"
     compileSdk = 36
@@ -118,6 +125,10 @@ kotlin {
 
 kapt {
     correctErrorTypes = true
+}
+
+tasks.withType<com.google.gms.googleservices.GoogleServicesTask>().configureEach {
+    googleServicesJsonFiles.setFrom(googleServicesConfigFile)
 }
 
 dependencies {

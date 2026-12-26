@@ -36,7 +36,7 @@ jobs:
           --health-retries 10
     env:
       TEST_DATABASE_URL: postgresql://saferoam:saferoam_ci_password@127.0.0.1:5432/saferoam_ci?sslmode=disable
-      DB_SSL_MODE: disable
+      DB_SSL: "false"
       TEST_REDIS_URL: redis://127.0.0.1:6379
       TEST_KAFKA_BROKERS: 127.0.0.1:9092
       TEST_S3_ENDPOINT: http://127.0.0.1:9000

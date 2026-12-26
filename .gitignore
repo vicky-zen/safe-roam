@@ -34,6 +34,8 @@ release.properties
 *.key
 *.crt
 **/google-services.json
+**/google-services-dev.json
+**/google-services-prod.json
 !**/google-services.json.example
 
 # ------------------------------------------------------------------------------
@@ -221,3 +223,5 @@ artifacts/
 .claude/sessions/
 .doc/**
 .agents/**
+apps/web-client/.env.local
+apps/web-client/.env.production
