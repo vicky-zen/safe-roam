@@ -279,23 +279,31 @@ export async function createPostgresExecutor(
     }
   });
 
+  const normalizeQueryResult = <TRow>(
+    result: pg.QueryResult | pg.QueryResult[]
+  ): SqlQueryResult<TRow> => {
+    if (Array.isArray(result)) {
+      const last = result[result.length - 1];
+      const rows = (last?.rows ?? []) as TRow[];
+      const rowCount = result.reduce((sum, r) => sum + (r.rowCount ?? r.rows?.length ?? 0), 0);
+      return { rows, rowCount };
+    }
+    const rows = (result.rows ?? []) as TRow[];
+    return { rows, rowCount: result.rowCount ?? rows.length };
+  };
+
   const executor: SqlExecutor = {
     async query<TRow = Record<string, unknown>>(sql: string, params: readonly unknown[] = []) {
-      const result = await pool.query(sql, [...params]);
-      return {
-        rows: result.rows as TRow[],
-        rowCount: result.rowCount ?? result.rows.length,
-      };
+      const result = params.length > 0 ? await pool.query(sql, [...params]) : await pool.query(sql);
+      return normalizeQueryResult<TRow>(result as pg.QueryResult | pg.QueryResult[]);
     },
     async withTransaction<T>(fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
       const client = await pool.connect();
       const txExecutor: SqlExecutor = {
         async query<TRow = Record<string, unknown>>(sql: string, params: readonly unknown[] = []) {
-          const result = await client.query(sql, [...params]);
-          return {
-            rows: result.rows as TRow[],
-            rowCount: result.rowCount ?? result.rows.length,
-          };
+          const result =
+            params.length > 0 ? await client.query(sql, [...params]) : await client.query(sql);
+          return normalizeQueryResult<TRow>(result as pg.QueryResult | pg.QueryResult[]);
         },
         withTransaction: (nested) => nested(txExecutor),
         ping: async () => {
