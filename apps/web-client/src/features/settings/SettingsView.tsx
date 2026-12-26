@@ -11,6 +11,7 @@ import { PasswordStrength } from '../../components/ui/PasswordStrength';
 import { MfaSettingsCard } from '../../components/MfaSettingsCard';
 import { AccountPrivacySection } from './AccountPrivacySection';
 import { ActionSheet } from '../../components/ui/ActionSheet';
+import { PermissionRecovery } from '../../components/ui/PermissionRecovery';
 
 export function Settings({
   config,
@@ -39,11 +40,21 @@ export function Settings({
   const [signOutBusy, setSignOutBusy] = useState(false);
   const [pushPromptOpen, setPushPromptOpen] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
+  const [pushDenied, setPushDenied] = useState<boolean>(
+    () => typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'denied'
+  );
 
   function requestEnablePush() {
-    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
-      setPushPromptOpen(true);
-      return;
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      if (Notification.permission === 'denied') {
+        setPushDenied(true);
+        setNotice('Notification permission is blocked in browser settings.');
+        return;
+      }
+      if (Notification.permission === 'default') {
+        setPushPromptOpen(true);
+        return;
+      }
     }
     void enablePush();
   }
@@ -53,10 +64,14 @@ export function Settings({
     try {
       const { enablePushNotifications } = await import('../../lib/push');
       const result = await enablePushNotifications(true);
+      const isDenied =
+        result === 'denied' ||
+        (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'denied');
+      setPushDenied(isDenied);
       setNotice(
         result === 'enabled'
           ? 'Safety notifications enabled on this device.'
-          : result === 'denied'
+          : isDenied
           ? 'Notification permission is blocked in browser settings.'
           : 'Web push is unavailable in this browser environment.'
       );
@@ -255,6 +270,13 @@ export function Settings({
               Turn off alerts
             </button>
           </div>
+          {pushDenied && (
+            <PermissionRecovery
+              permission="notifications"
+              onRetry={requestEnablePush}
+              busy={pushBusy}
+            />
+          )}
         </div>
 
         <button
@@ -295,6 +317,7 @@ export function Settings({
               <input
                 className={inputClass(duressErrors.current)}
                 type="password"
+                autoComplete="current-password"
                 aria-invalid={Boolean(duressErrors.current)}
                 value={duressCurrentPwd}
                 onChange={(e) => {
@@ -309,6 +332,7 @@ export function Settings({
               <input
                 className={inputClass(duressErrors.duress)}
                 type="password"
+                autoComplete="new-password"
                 aria-invalid={Boolean(duressErrors.duress)}
                 placeholder="8+ chars, uppercase & number"
                 value={duressPwd}

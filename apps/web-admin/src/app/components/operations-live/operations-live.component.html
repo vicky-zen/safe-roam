@@ -39,9 +39,16 @@
               <strong>{{ s.name }}</strong>
               <span class="feed-meta">{{ s.startedAt | date:'shortTime' }} • {{ s.sosMessage }}</span>
             </div>
-            <button class="btn-ops locate" (click)="locateSession(s.lastLat, s.lastLng)">
+            <button
+              *ngIf="parseCoords(s.lastLat, s.lastLng); else sosNoLocation"
+              class="btn-ops locate"
+              (click)="locateSession(s.lastLat, s.lastLng)"
+            >
               <sr-icon name="map-marker" [size]="16" /> Track
             </button>
+            <ng-template #sosNoLocation>
+              <span class="feed-meta">Location unknown</span>
+            </ng-template>
           </div>
         </div>
       </div>
@@ -55,9 +62,16 @@
               <strong>{{ s.name || 'Citizen' }}</strong>
               <span class="feed-meta">Started at {{ s.startedAt | date:'shortTime' }}</span>
             </div>
-            <button class="btn-ops locate" (click)="locateSession(s.lastLat, s.lastLng)">
+            <button
+              *ngIf="parseCoords(s.lastLat, s.lastLng); else sessionNoLocation"
+              class="btn-ops locate"
+              (click)="locateSession(s.lastLat, s.lastLng)"
+            >
               <sr-icon name="map-marker" [size]="16" /> Locate
             </button>
+            <ng-template #sessionNoLocation>
+              <span class="feed-meta">Location unknown</span>
+            </ng-template>
           </div>
           <div class="empty-list-info" *ngIf="activeSessions().length === 0">
             No citizens are currently in active travel mode.

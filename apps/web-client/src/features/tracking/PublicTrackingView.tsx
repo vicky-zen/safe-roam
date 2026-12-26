@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ExternalLink, Phone } from 'lucide-react';
 import { api } from '../../lib/api';
 import { BTN_PRIMARY, BTN_EMERGENCY, message, BrandMark, StatusTag } from '../../lib/ui';
+import { formatCoords, hasFiniteCoords } from '../../lib/location';
 import type { TrackingPage, ClientConfig } from '../../types/app';
 import { ThemeToggle } from '../../components/ui/ThemeToggle';
 
@@ -91,7 +92,10 @@ export function PublicTracking({ token, config }: { token: string; config: Clien
   }
   const lat = tracking.lastLat;
   const lng = tracking.lastLng;
-  const mapsUrl = lat && lng ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}` : null;
+  const formattedCoords = formatCoords(lat, lng);
+  const mapsUrl = hasFiniteCoords(lat, lng)
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}`
+    : null;
   const staleLabel = lastReceivedAt != null ? formatRelativeAge(lastReceivedAt, nowMs) : 'unknown time ago';
 
   return (
@@ -132,13 +136,13 @@ export function PublicTracking({ token, config }: { token: string; config: Clien
             <dd className="font-mono text-xs font-semibold text-sr-ink tabular">
               {tracking.lastPingAt
                 ? new Date(tracking.lastPingAt).toLocaleString()
-                : 'Waiting…'}
+                : 'No location update received'}
             </dd>
           </div>
           <div className="flex flex-wrap justify-between gap-2 py-3">
             <dt className="text-sr-ink-muted">Coordinates</dt>
             <dd className="font-mono text-xs font-semibold text-sr-ink tabular">
-              {lat && lng ? `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}` : 'Acquiring…'}
+              {formattedCoords ?? 'Location not shared'}
             </dd>
           </div>
         </dl>

@@ -510,7 +510,7 @@ export async function handleCoreRoutes(
     }
     sendJson(res, 200, {
       success: true,
-      data: [{ name: q, lat: 12.9784, lon: 77.5715, displayName: `${q}, India` }],
+      data: [],
     });
     return;
   }
@@ -537,6 +537,13 @@ export async function handleCoreRoutes(
     const startedAt = new Date().toISOString();
     const durationS = typeof body.expectedDurationS === 'number' ? body.expectedDurationS : 1800;
     const expectedEndAt = new Date(Date.now() + durationS * 1000).toISOString();
+    const hasOrigin =
+      body.originLat != null &&
+      body.originLng != null &&
+      body.originLat !== '' &&
+      body.originLng !== '' &&
+      Number.isFinite(Number(body.originLat)) &&
+      Number.isFinite(Number(body.originLng));
     const session: StoredSession = {
       id,
       sessionId: id,
@@ -546,10 +553,10 @@ export async function handleCoreRoutes(
       startedAt,
       expectedEndAt,
       destAddress: typeof body.destAddress === 'string' ? body.destAddress : null,
-      lastLat: body.originLat != null ? String(body.originLat) : null,
-      lastLng: body.originLng != null ? String(body.originLng) : null,
-      lastPingAt: startedAt,
-      pingCount: 1,
+      lastLat: hasOrigin ? String(body.originLat) : null,
+      lastLng: hasOrigin ? String(body.originLng) : null,
+      lastPingAt: hasOrigin ? startedAt : null,
+      pingCount: hasOrigin ? 1 : 0,
       shareToken,
       hasAlert: false,
     };
@@ -801,10 +808,24 @@ export async function handleCoreRoutes(
 
   if (method === 'POST' && pathname === '/zones') {
     const body = await readJsonBody(req);
+    const hasCoords =
+      body.lat != null &&
+      body.lng != null &&
+      body.lat !== '' &&
+      body.lng !== '' &&
+      Number.isFinite(Number(body.lat)) &&
+      Number.isFinite(Number(body.lng));
+    if (!hasCoords) {
+      sendJson(res, 400, {
+        success: false,
+        message: 'Location coordinates are required to report an unsafe zone.',
+      });
+      return;
+    }
     const zone: StoredZone = {
       id: crypto.randomUUID(),
-      lat: String(body.lat ?? '12.9716'),
-      lng: String(body.lng ?? '77.5946'),
+      lat: String(body.lat),
+      lng: String(body.lng),
       radiusMeters: typeof body.radiusMeters === 'number' ? body.radiusMeters : 100,
       title: typeof body.title === 'string' ? body.title : null,
       description: typeof body.description === 'string' ? body.description : null,

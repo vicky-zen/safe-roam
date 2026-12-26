@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   BellRing,
@@ -33,6 +33,13 @@ import {
 import { SosCountdown } from '../../components/SosCountdown';
 import { SegmentedControl } from '../../components/ui/SegmentedControl';
 import { ActionSheet } from '../../components/ui/ActionSheet';
+import { PermissionRecovery } from '../../components/ui/PermissionRecovery';
+import {
+  formatLocationError,
+  getLocationWithRetry,
+  hasFiniteCoords,
+  type LocationFailureReason,
+} from '../../lib/location';
 import type { View, Session, Contact, Alert, Checkin, ClientConfig } from '../../types/app';
 
 export function Home({
@@ -60,6 +67,9 @@ export function Home({
   const [transportMode, setTransportMode] = useState(config.transportModes[0]?.value ?? 'walk');
   const [busy, setBusy] = useState(false);
   const [geoPromptOpen, setGeoPromptOpen] = useState(false);
+  const [locationFailure, setLocationFailure] = useState<LocationFailureReason | null>(null);
+  const [locationAttempt, setLocationAttempt] = useState<'idle' | 'searching' | 'retrying'>('idle');
+  const locationAttemptIdRef = useRef(0);
 
   const contactsSummary = useResource<Contact[]>('/contacts', []);
   useEffect(() => {
@@ -70,33 +80,47 @@ export function Home({
   const checkinsSummary = useResource<Checkin[]>('/checkins', []);
   const alertsSummary = useResource<Alert[]>('/alerts', []);
 
-  async function launchSession(lat: number, lng: number) {
+  async function launchSession(coords: { lat: number; lng: number } | null) {
+    if (coords === null) {
+      locationAttemptIdRef.current += 1;
+      setLocationAttempt('idle');
+    }
+    setBusy(true);
     try {
       const candidates = await api<Array<{ name: string; lat: number; lon: number; displayName: string | null }>>(
         `/geocode/search?q=${encodeURIComponent(destination)}&countrycodes=in&limit=1`
       );
       const match = candidates[0];
-      const destLat = match ? match.lat : 12.9784;
-      const destLng = match ? match.lon : 77.6408;
       const destAddress = match?.displayName || match?.name || destination.trim();
+      const payload: Record<string, unknown> = {
+        destAddress,
+        transportMode,
+        expectedDurationS: duration * 60,
+        metadata: { clientPlatform: /iPad|iPhone|iPod/.test(navigator.userAgent) ? 'ios_pwa' : 'web' },
+      };
+      if (coords !== null) {
+        payload.originLat = coords.lat;
+        payload.originLng = coords.lng;
+        payload.originAddress = 'Current location';
+      }
+      if (match && hasFiniteCoords(match.lat, match.lon)) {
+        payload.destLat = match.lat;
+        payload.destLng = match.lon;
+      }
       const created = await api<{ shareToken: string }>('/sessions/start', {
         method: 'POST',
-        body: JSON.stringify({
-          originLat: lat,
-          originLng: lng,
-          originAddress: 'Current location',
-          destLat,
-          destLng,
-          destAddress,
-          transportMode,
-          expectedDurationS: duration * 60,
-          metadata: { clientPlatform: /iPad|iPhone|iPod/.test(navigator.userAgent) ? 'ios_pwa' : 'web' },
-        }),
+        body: JSON.stringify(payload),
       });
       onShareToken(created.shareToken);
       setDestination('');
       setDestinationError(undefined);
-      setNotice('Journey monitoring is now active.');
+      setLocationFailure(null);
+      setLocationAttempt('idle');
+      setNotice(
+        coords === null
+          ? 'Journey started without live location. Trusted contacts will not see where you are until live location turns on.'
+          : 'Journey monitoring is now active.'
+      );
       await onChanged();
     } catch (reason) {
       setNotice(message(reason));
@@ -105,19 +129,29 @@ export function Home({
     }
   }
 
-  function beginLocationStart() {
+  async function beginLocationStart() {
+    const attemptId = ++locationAttemptIdRef.current;
     setBusy(true);
-    if (!navigator.geolocation) {
-      void launchSession(12.9716, 77.5946);
+    setLocationFailure(null);
+    setLocationAttempt('searching');
+    const result = await getLocationWithRetry({
+      onRetry: () => {
+        if (locationAttemptIdRef.current === attemptId) {
+          setLocationAttempt('retrying');
+        }
+      },
+    });
+    if (locationAttemptIdRef.current !== attemptId) {
       return;
     }
-    navigator.geolocation.getCurrentPosition(
-      (position) => void launchSession(position.coords.latitude, position.coords.longitude),
-      () => {
-        void launchSession(12.9716, 77.5946);
-      },
-      { enableHighAccuracy: true, timeout: 6_000 }
-    );
+    setLocationAttempt('idle');
+    if (result.ok) {
+      await launchSession({ lat: result.lat, lng: result.lng });
+      return;
+    }
+    setBusy(false);
+    setLocationFailure(result.reason);
+    setNotice(formatLocationError(result.reason));
   }
 
   function start(event: React.FormEvent) {
@@ -128,17 +162,18 @@ export function Home({
       return;
     }
     setDestinationError(undefined);
+    setLocationFailure(null);
     let seen = false;
     try {
       seen = sessionStorage.getItem('sr_geo_preprompt_seen') === '1';
     } catch {
       seen = false;
     }
-    if (navigator.geolocation && !seen) {
+    if (typeof navigator !== 'undefined' && navigator.geolocation && !seen) {
       setGeoPromptOpen(true);
       return;
     }
-    beginLocationStart();
+    void beginLocationStart();
   }
 
   async function end() {
@@ -169,9 +204,10 @@ export function Home({
     }
   }
 
+  const hasActiveCoords = Boolean(active && hasFiniteCoords(active.lastLat, active.lastLng));
   const lastPingLabel = active?.lastPingAt
     ? new Date(active.lastPingAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    : 'Acquiring…';
+    : 'No ping yet';
 
   return (
     <div className="space-y-6">
@@ -232,8 +268,11 @@ export function Home({
             <div>
               <p className="text-xs text-sr-ink-muted">Location</p>
               <p className="mt-0.5 inline-flex items-center gap-1.5 text-sm font-bold text-sr-ink">
-                <ShieldCheck className="h-4 w-4 shrink-0 text-sr-brand-text" aria-hidden="true" />
-                <span>Sharing on</span>
+                <ShieldCheck
+                  className={`h-4 w-4 shrink-0 ${hasActiveCoords ? 'text-sr-brand-text' : 'text-sr-ink-muted'}`}
+                  aria-hidden="true"
+                />
+                <span>{hasActiveCoords ? 'Sharing on' : 'Location not shared'}</span>
               </p>
             </div>
             <div>
@@ -334,8 +373,76 @@ export function Home({
               </div>
             </div>
 
+            {locationAttempt !== 'idle' && (
+              <div className="space-y-3 rounded-xl border border-sr-border-card bg-sr-inset p-4 text-sm text-sr-ink" role="status" aria-live="polite">
+                <p className="font-bold">
+                  {locationAttempt === 'retrying' ? 'Still trying…' : 'Finding your location…'}
+                </p>
+                <p className="text-xs leading-relaxed text-sr-ink-secondary">
+                  {locationAttempt === 'retrying'
+                    ? 'High-accuracy GPS took too long. Trying a faster location search now — or you can start right away without live location.'
+                    : 'Waiting for your device location. You can also start right away without live location.'}
+                </p>
+                <p className="text-xs leading-relaxed text-sr-ink-secondary">
+                  Trusted contacts will not see where I am until live location turns on.
+                </p>
+                <button
+                  type="button"
+                  className={`${BTN_SECONDARY} w-full`}
+                  onClick={() => void launchSession(null)}
+                >
+                  Start without live location
+                </button>
+              </div>
+            )}
+
+            {locationFailure && locationAttempt === 'idle' && (
+              <div className="space-y-3" role="alert">
+                {locationFailure === 'denied' ? (
+                  <PermissionRecovery
+                    permission="location"
+                    onRetry={() => void beginLocationStart()}
+                    busy={busy}
+                    reason={formatLocationError(locationFailure)}
+                  />
+                ) : (
+                  <div className="space-y-3 rounded-xl border border-sr-warning bg-sr-warning-soft p-4 text-sm text-sr-warning-soft-ink">
+                    <p className="font-bold">Live location is unavailable</p>
+                    <p className="text-xs leading-relaxed">{formatLocationError(locationFailure)}</p>
+                    <button
+                      type="button"
+                      className={BTN_SECONDARY}
+                      disabled={busy}
+                      onClick={() => void beginLocationStart()}
+                    >
+                      Try again
+                    </button>
+                  </div>
+                )}
+
+                <div className="space-y-2.5 rounded-xl border border-sr-border-card bg-sr-inset p-4 text-sm text-sr-ink">
+                  <p className="font-bold">Start without live location?</p>
+                  <p className="text-xs leading-relaxed text-sr-ink-secondary">
+                    Trusted contacts will not see where I am until live location turns on. Journey timers and SOS stay available.
+                  </p>
+                  <button
+                    type="button"
+                    className={`${BTN_SECONDARY} w-full`}
+                    disabled={busy}
+                    onClick={() => void launchSession(null)}
+                  >
+                    Start without live location
+                  </button>
+                </div>
+              </div>
+            )}
+
             <button className={`${BTN_PRIMARY} min-h-[48px] w-full text-base`} disabled={busy}>
-              {busy ? (
+              {locationAttempt === 'retrying' ? (
+                <>
+                  <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden="true" /> Still trying…
+                </>
+              ) : busy ? (
                 <>
                   <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden="true" /> Starting journey…
                 </>
@@ -491,7 +598,7 @@ export function Home({
             // Ignore storage restrictions
           }
           setGeoPromptOpen(false);
-          beginLocationStart();
+          void beginLocationStart();
         }}
         onCancel={() => setGeoPromptOpen(false)}
       />

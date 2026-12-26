@@ -2,9 +2,9 @@
 @custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
 
 @theme {
-  /* System font stack with Noto fallbacks for Tamil & Devanagari, plus ui-monospace */
-  --font-sans: -apple-system, BlinkMacSystemFont, system-ui, "Noto Sans Tamil", "Noto Sans Devanagari", "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  /* Apple system stack first, Atkinson Hyperlegible fallback, Noto Tamil & Devanagari, IBM Plex Mono for coordinates/codes */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Atkinson Hyperlegible", "Noto Sans Tamil", "Noto Sans Devanagari", system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --color-canvas: var(--sr-canvas);
   --color-surface: var(--sr-surface);
@@ -65,8 +65,8 @@
   --sr-canvas: #FAF9F7;
   --sr-surface: #FFFFFF;
   --sr-surface-elevated: #FFFFFF;
-  --sr-nav-glass: rgba(255, 255, 255, 0.88);
-  --sr-sheet-glass: rgba(255, 255, 255, 0.92);
+  --sr-nav-glass: rgba(255, 255, 255, 0.92);
+  --sr-sheet-glass: rgba(255, 255, 255, 0.94);
   --sr-inset: #F4F1EC;
   --sr-subtle: #F4F1EC;
   --sr-hairline: #E8E3DC;
@@ -125,8 +125,8 @@
   --sr-canvas: #0A0A0B;
   --sr-surface: #141416;
   --sr-surface-elevated: #1D1D21;
-  --sr-nav-glass: rgba(20, 20, 22, 0.88);
-  --sr-sheet-glass: rgba(29, 29, 33, 0.92);
+  --sr-nav-glass: rgba(20, 20, 22, 0.92);
+  --sr-sheet-glass: rgba(29, 29, 33, 0.94);
   --sr-inset: #1C1C20;
   --sr-subtle: #1C1C20;
   --sr-hairline: #27272C;
@@ -142,10 +142,10 @@
   --sr-brand: #F5F3EF;
   --sr-brand-hover: #E4E4E7;
   --sr-brand-ink: #0A0A0B;
-  --sr-brand-text: #F04462;
+  --sr-brand-text: #FF6B85;
   --sr-brand-soft: #2A0E14;
   --sr-brand-soft-ink: #FF8FA3;
-  --sr-focus: #F04462;
+  --sr-focus: #FF6B85;
 
   /* Emergency red — SOLID #D92D4B (never #F04462 behind white text) with white ring */
   --sr-emergency: #D92D4B;
@@ -181,6 +181,8 @@
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     overflow-x: clip;
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
   }
 
   :lang(ta),
@@ -393,6 +395,16 @@ html.sr-theme-vt *::after {
 
 .sr-material-sheet {
   background-color: var(--sr-surface-elevated);
+}
+
+@supports not ((backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px))) {
+  .sr-material-bar {
+    background-color: var(--sr-surface);
+  }
+
+  .sr-material-sheet {
+    background-color: var(--sr-surface-elevated);
+  }
 }
 
 @supports ((backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px))) {

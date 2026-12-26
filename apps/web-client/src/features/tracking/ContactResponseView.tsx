@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ExternalLink, Phone } from 'lucide-react';
 import { api } from '../../lib/api';
 import { BTN_PRIMARY, BTN_EMERGENCY, BTN_SECONDARY, message, BrandMark, StatusTag } from '../../lib/ui';
+import { formatCoords, hasFiniteCoords } from '../../lib/location';
 import type { EmergencyPage, ClientConfig } from '../../types/app';
 import { ThemeToggle } from '../../components/ui/ThemeToggle';
 
@@ -56,10 +57,10 @@ export function ContactResponse({ token, config }: { token: string; config: Clie
       </div>
     );
   }
-  const mapsUrl =
-    alert.lastLat && alert.lastLng
-      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${alert.lastLat},${alert.lastLng}`)}`
-      : null;
+  const formattedCoords = formatCoords(alert.lastLat, alert.lastLng);
+  const mapsUrl = hasFiniteCoords(alert.lastLat, alert.lastLng)
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${alert.lastLat},${alert.lastLng}`)}`
+    : null;
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-sr-canvas pt-[max(1rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] sm:pt-[max(1.5rem,env(safe-area-inset-top))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pl-[max(1.5rem,env(safe-area-inset-left))]">
@@ -83,10 +84,14 @@ export function ContactResponse({ token, config }: { token: string; config: Clie
             <span className="font-mono tabular">{new Date(alert.triggeredAt).toLocaleString()}</span>
           </p>
         </div>
-        {mapsUrl && (
+        {mapsUrl ? (
           <a href={mapsUrl} target="_blank" rel="noreferrer" className={`${BTN_SECONDARY} w-full`}>
-            <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" /> Open last known coordinates
+            <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" /> Open last known coordinates ({formattedCoords})
           </a>
+        ) : (
+          <p className="rounded-xl border border-sr-border-card bg-sr-inset px-4 py-3 text-sm text-sr-ink-secondary">
+            Location unknown — no coordinates were attached to this alert.
+          </p>
         )}
         {done ? (
           <div className="rounded-xl border border-sr-success bg-sr-success-soft p-4 text-sm font-bold text-sr-success-soft-ink">

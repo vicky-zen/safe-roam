@@ -16,6 +16,13 @@ import {
 import { useOnlineStatus } from '../../components/pwa/usePWA';
 import { PullToRefresh } from '../../components/ui/PullToRefresh';
 import { ActionSheet } from '../../components/ui/ActionSheet';
+import { PermissionRecovery } from '../../components/ui/PermissionRecovery';
+import {
+  formatLocationError,
+  getLocationWithRetry,
+  hasFiniteCoords,
+  type LocationFailureReason,
+} from '../../lib/location';
 import type { Zone, ClientConfig } from '../../types/app';
 import illEmptyJourneys from '../../assets/ill-empty-journeys.svg';
 
@@ -28,6 +35,7 @@ export function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNo
   const [fieldErrors, setFieldErrors] = useState<FieldErrors<'title' | 'description' | 'category'>>({});
   const [busy, setBusy] = useState(false);
   const [geoPromptOpen, setGeoPromptOpen] = useState(false);
+  const [locationFailure, setLocationFailure] = useState<LocationFailureReason | null>(null);
 
   async function submitAt(lat: number, lng: number) {
     try {
@@ -47,6 +55,7 @@ export function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNo
       setTitle('');
       setDescription('');
       setFieldErrors({});
+      setLocationFailure(null);
       setNotice('Anonymous safety report submitted. Your identity is never shown publicly.');
       await zones.reload();
     } catch (reason) {
@@ -56,17 +65,17 @@ export function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNo
     }
   }
 
-  function beginLocationReport() {
+  async function beginLocationReport() {
     setBusy(true);
-    if (!navigator.geolocation) {
-      void submitAt(12.9716, 77.5946);
+    setLocationFailure(null);
+    const result = await getLocationWithRetry();
+    if (result.ok) {
+      await submitAt(result.lat, result.lng);
       return;
     }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => void submitAt(pos.coords.latitude, pos.coords.longitude),
-      () => void submitAt(12.9716, 77.5946),
-      { enableHighAccuracy: true, timeout: 6_000 }
-    );
+    setBusy(false);
+    setLocationFailure(result.reason);
+    setNotice('Your safety notice was not submitted because location is unavailable.');
   }
 
   function report(event: React.FormEvent) {
@@ -77,17 +86,18 @@ export function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNo
       return;
     }
     setFieldErrors({});
+    setLocationFailure(null);
     let seen = false;
     try {
       seen = sessionStorage.getItem('sr_geo_preprompt_seen') === '1';
     } catch {
       seen = false;
     }
-    if (navigator.geolocation && !seen) {
+    if (typeof navigator !== 'undefined' && navigator.geolocation && !seen) {
       setGeoPromptOpen(true);
       return;
     }
-    beginLocationReport();
+    void beginLocationReport();
   }
 
   async function vote(id: string) {
@@ -116,7 +126,10 @@ export function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNo
         ) : zones.data.length ? (
           <>
             {zones.data.map((zone) => {
-              const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${zone.lat},${zone.lng}`)}`;
+              const hasZoneCoords = hasFiniteCoords(zone.lat, zone.lng);
+              const mapUrl = hasZoneCoords
+                ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${zone.lat},${zone.lng}`)}`
+                : null;
               const plainStatus = zone.verificationStatus.replace(/_/g, ' ');
               return (
                 <article
@@ -141,10 +154,14 @@ export function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNo
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <a href={mapUrl} target="_blank" rel="noreferrer" className={BTN_SECONDARY}>
-                      <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                      <span>View on map</span>
-                    </a>
+                    {mapUrl ? (
+                      <a href={mapUrl} target="_blank" rel="noreferrer" className={BTN_SECONDARY}>
+                        <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                        <span>View on map</span>
+                      </a>
+                    ) : (
+                      <span className="text-xs font-semibold text-sr-ink-muted">Location unknown</span>
+                    )}
                     <button type="button" className={BTN_SECONDARY} onClick={() => void vote(zone.id)}>
                       <ThumbsUp className="h-4 w-4" aria-hidden="true" />
                       <span>Helpful ({zone.voteCount})</span>
@@ -244,6 +261,32 @@ export function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNo
           </select>
           <FieldError message={fieldErrors.category} />
         </label>
+        {locationFailure && (
+          <div role="alert">
+            {locationFailure === 'denied' ? (
+              <PermissionRecovery
+                permission="location"
+                onRetry={() => void beginLocationReport()}
+                busy={busy}
+                title="Location is needed to post a safety notice"
+                reason={`${formatLocationError(locationFailure)} Your notice was not submitted.`}
+              />
+            ) : (
+              <div className="space-y-3 rounded-xl border border-sr-warning bg-sr-warning-soft p-4 text-sm text-sr-warning-soft-ink">
+                <p className="font-bold">Notice not submitted — location unavailable</p>
+                <p className="text-xs leading-relaxed">{formatLocationError(locationFailure)}</p>
+                <button
+                  type="button"
+                  className={BTN_SECONDARY}
+                  disabled={busy}
+                  onClick={() => void beginLocationReport()}
+                >
+                  Try again
+                </button>
+              </div>
+            )}
+          </div>
+        )}
         <button type="submit" className={`${BTN_PRIMARY} w-full`} disabled={busy}>
           {busy ? 'Submitting…' : 'Submit anonymous report'}
         </button>
@@ -262,7 +305,7 @@ export function UnsafeZones({ config, setNotice }: { config: ClientConfig; setNo
             // Ignore storage restrictions
           }
           setGeoPromptOpen(false);
-          beginLocationReport();
+          void beginLocationReport();
         }}
         onCancel={() => setGeoPromptOpen(false)}
       />

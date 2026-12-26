@@ -9,6 +9,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { api } from '../../lib/api';
+import { formatCoords, hasFiniteCoords } from '../../lib/location';
 import { useCursorList } from '../../hooks/useResources';
 import { BTN_PRIMARY, BTN_SECONDARY, ResourceState, StatusTag, message } from '../../lib/ui';
 import { useOnlineStatus } from '../../components/pwa/usePWA';
@@ -202,10 +203,10 @@ export function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
 
         const delivery = describeDelivery(alert);
         const deliveries = alert.deliveries ?? [];
-        const mapsUrl =
-          alert.lastLat && alert.lastLng
-            ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${alert.lastLat},${alert.lastLng}`)}`
-            : null;
+        const formattedCoords = formatCoords(alert.lastLat, alert.lastLng);
+        const mapsUrl = hasFiniteCoords(alert.lastLat, alert.lastLng)
+          ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${alert.lastLat},${alert.lastLng}`)}`
+          : null;
 
         return (
           <article
@@ -348,9 +349,7 @@ export function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
                   <p className="break-all">Alert ID: {alert.id}</p>
                   <p>
                     Coordinates:{' '}
-                    {alert.lastLat && alert.lastLng
-                      ? `${Number(alert.lastLat).toFixed(5)}, ${Number(alert.lastLng).toFixed(5)}`
-                      : 'Not captured'}
+                    {formattedCoords ?? 'Location unknown (not shared)'}
                   </p>
                 </div>
 

@@ -432,7 +432,7 @@ describe('PWAInstallButton', () => {
     expect(container.textContent).toContain('Installable Web App');
   });
 
-  it('opens and closes iOS setup guide dialog on click/backdrop (no Escape key handler)', async () => {
+  it('opens and closes iOS setup guide sheet on Escape and close button', async () => {
     setUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)');
     await act(async () => {
       root.render(<PWAInstallButton variant="sidebar" />);
@@ -445,13 +445,20 @@ describe('PWAInstallButton', () => {
     });
     expect(container.querySelector('[role="dialog"]')).not.toBeNull();
 
-    // Pressing Escape currently does NOT close the modal (a11y gap)
+    // Pressing Escape closes the accessible Sheet
     await act(async () => {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+
+    // Re-open and close via the visible Close button
+    await act(async () => {
+      btn.click();
     });
     expect(container.querySelector('[role="dialog"]')).not.toBeNull();
 
-    const closeBtn = container.querySelector('button[aria-label="Close installation guide"]') as HTMLButtonElement;
+    const closeBtn = container.querySelector('button[aria-label="Close"]') as HTMLButtonElement;
+    expect(closeBtn).not.toBeNull();
     await act(async () => {
       closeBtn.click();
     });

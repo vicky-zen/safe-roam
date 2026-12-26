@@ -67,4 +67,69 @@ describe('ThemeService', () => {
     expect(document.body.getAttribute('data-theme')).toBeNull();
     expect(sessionStorage.getItem('sr_theme')).toBe('light');
   });
+
+  it('uses startViewTransition circular reveal when supported and motion is allowed', async () => {
+    let resolveFinished!: () => void;
+    const finished = new Promise<void>((resolve) => {
+      resolveFinished = resolve;
+    });
+    const animateMock = vi.fn();
+    Object.defineProperty(document.documentElement, 'animate', {
+      configurable: true,
+      value: animateMock,
+    });
+    const startVTMock = vi.fn((cb: () => void) => {
+      cb();
+      return { ready: Promise.resolve(), finished };
+    });
+    Object.defineProperty(document, 'startViewTransition', {
+      configurable: true,
+      value: startVTMock,
+    });
+
+    TestBed.configureTestingModule({});
+    const service = TestBed.inject(ThemeService);
+    service.toggleTheme({ clientX: 80, clientY: 40, detail: 1 } as MouseEvent);
+    TestBed.flushEffects();
+
+    expect(startVTMock).toHaveBeenCalledTimes(1);
+    expect(service.isDark()).toBe(true);
+    expect(sessionStorage.getItem('sr_theme')).toBe('dark');
+    expect(document.documentElement.classList.contains('sr-theme-vt')).toBe(true);
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(animateMock).toHaveBeenCalledTimes(1);
+
+    resolveFinished();
+    await finished;
+    await Promise.resolve();
+    expect(document.documentElement.classList.contains('sr-theme-vt')).toBe(false);
+  });
+
+  it('skips startViewTransition when prefers-reduced-motion: reduce is active', () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: vi.fn((query: string) => ({
+        matches: query.includes('prefers-reduced-motion'),
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    });
+    const startVTMock = vi.fn();
+    Object.defineProperty(document, 'startViewTransition', {
+      configurable: true,
+      value: startVTMock,
+    });
+
+    TestBed.configureTestingModule({});
+    const service = TestBed.inject(ThemeService);
+    service.toggleTheme();
+    TestBed.flushEffects();
+
+    expect(startVTMock).not.toHaveBeenCalled();
+    expect(service.isDark()).toBe(true);
+    expect(sessionStorage.getItem('sr_theme')).toBe('dark');
+  });
 });

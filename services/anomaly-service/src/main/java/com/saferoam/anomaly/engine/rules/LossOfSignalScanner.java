@@ -163,8 +163,8 @@ public class LossOfSignalScanner implements SessionRule {
                 .alertType(result.getAlertType())
                 .severity(result.getSeverity())
                 .severityScore(result.getSeverityScore())
-                .lastLat(context.getLastPing() != null ? context.getLastPing().getLat() : 0.0)
-                .lastLng(context.getLastPing() != null ? context.getLastPing().getLng() : 0.0)
+                .lastLat(context.getLastPing() != null ? context.getLastPing().getLat() : null)
+                .lastLng(context.getLastPing() != null ? context.getLastPing().getLng() : null)
                 .idempotencyKey(sessionId + ":" + result.getAlertType() + ":" + minuteBucket)
                 .build();
 

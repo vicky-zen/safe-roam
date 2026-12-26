@@ -31,6 +31,7 @@ import { useOnlineStatus } from '../../components/pwa/usePWA';
 import type { Session, Evidence, ClientConfig } from '../../types/app';
 import { usePqcSession } from '../../components/QuantumCipherBadge';
 import { ActionSheet } from '../../components/ui/ActionSheet';
+import { PermissionRecovery } from '../../components/ui/PermissionRecovery';
 import illEmptyJourneys from '../../assets/ill-empty-journeys.svg';
 
 interface PendingUpload {
@@ -80,6 +81,7 @@ export function Tools({
   const [sharingLink, setSharingLink] = useState(false);
   const [shakePromptOpen, setShakePromptOpen] = useState(false);
   const [micPromptOpen, setMicPromptOpen] = useState(false);
+  const [micDenied, setMicDenied] = useState(false);
   const [pendingUploads, setPendingUploads] = useState<PendingUpload[]>([]);
   const [recording, setRecording] = useState(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -251,6 +253,7 @@ export function Tools({
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      setMicDenied(false);
       recordingStreamRef.current = stream;
       const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
       const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
@@ -274,7 +277,13 @@ export function Tools({
       recordingLimitRef.current = window.setTimeout(() => recorder.state === 'recording' && recorder.stop(), 120_000);
       setNotice('Foreground audio recording started (max 2 minutes).');
     } catch (reason) {
-      setNotice(message(reason));
+      const errName = (reason as DOMException | undefined)?.name;
+      if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+        setMicDenied(true);
+        setNotice('Microphone access is blocked on this device. Follow the steps below to turn it back on.');
+      } else {
+        setNotice(message(reason));
+      }
     }
   }
 
@@ -528,6 +537,12 @@ export function Tools({
           <p role="status" className="text-xs text-sr-ink-muted">
             Generating your evidence PDF on this device. Your download will start shortly.
           </p>
+        )}
+        {micDenied && (
+          <PermissionRecovery
+            permission="microphone"
+            onRetry={requestStartAudio}
+          />
         )}
 
         {/* Pending & failed uploads — never show "stored" until server confirms */}

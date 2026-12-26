@@ -111,8 +111,17 @@
               <span *ngIf="item.locationRedacted" class="link-badge restricted">
                 Location restricted by role
               </span>
-              <span *ngIf="!item.locationRedacted && item.lastLat && item.lastLng" class="link-badge">
+              <span
+                *ngIf="!item.locationRedacted && item.lastLat != null && item.lastLng != null && item.lastLat !== '' && item.lastLng !== ''"
+                class="link-badge"
+              >
                 {{ item.lastLat }}, {{ item.lastLng }}
+              </span>
+              <span
+                *ngIf="!item.locationRedacted && (item.lastLat == null || item.lastLng == null || item.lastLat === '' || item.lastLng === '')"
+                class="link-badge unavailable"
+              >
+                Location unknown
               </span>
             </div>
 

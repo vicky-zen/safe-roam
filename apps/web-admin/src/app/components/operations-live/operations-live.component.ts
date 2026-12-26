@@ -150,8 +150,9 @@ export class OperationsLiveComponent implements OnInit, OnDestroy {
 
     // 1. Plot Active Trips
     this.activeSessions().forEach(s => {
-      if (s.lastLat && s.lastLng) {
-        const marker = L.marker([parseFloat(s.lastLat), parseFloat(s.lastLng)], { icon: defaultIcon });
+      const coords = this.parseCoords(s.lastLat, s.lastLng);
+      if (coords) {
+        const marker = L.marker([coords.lat, coords.lng], { icon: defaultIcon });
         marker.bindPopup(`<b>${s.name || 'Citizen'}</b><br>Mode: ${s.startedAt}`);
         this.markersGroup.addLayer(marker);
       }
@@ -159,14 +160,13 @@ export class OperationsLiveComponent implements OnInit, OnDestroy {
 
     // 2. Plot Active SOS signals (red marker + circle pulse)
     this.activeSosSessions().forEach(s => {
-      if (s.lastLat && s.lastLng) {
-        const lat = parseFloat(s.lastLat);
-        const lng = parseFloat(s.lastLng);
-        const marker = L.marker([lat, lng], { icon: sosIcon });
+      const coords = this.parseCoords(s.lastLat, s.lastLng);
+      if (coords) {
+        const marker = L.marker([coords.lat, coords.lng], { icon: sosIcon });
         marker.bindPopup(`<b>Distress Alarm: ${s.name}</b><br>Reason: ${s.sosMessage || 'SOS Alert'}`);
         this.markersGroup.addLayer(marker);
 
-        const circle = L.circle([lat, lng], {
+        const circle = L.circle([coords.lat, coords.lng], {
           color: '#df1b41',
           fillColor: '#f8d7da',
           fillOpacity: 0.35,
@@ -177,9 +177,22 @@ export class OperationsLiveComponent implements OnInit, OnDestroy {
     });
   }
 
+  parseCoords(lat: string | null | undefined, lng: string | null | undefined): { lat: number; lng: number } | null {
+    if (lat == null || lng == null || String(lat).trim() === '' || String(lng).trim() === '') {
+      return null;
+    }
+    const parsedLat = Number(lat);
+    const parsedLng = Number(lng);
+    if (!Number.isFinite(parsedLat) || !Number.isFinite(parsedLng)) {
+      return null;
+    }
+    return { lat: parsedLat, lng: parsedLng };
+  }
+
   locateSession(lat: string | null, lng: string | null): void {
-    if (this.map && lat && lng) {
-      this.map.setView([parseFloat(lat), parseFloat(lng)], 16);
+    const coords = this.parseCoords(lat, lng);
+    if (this.map && coords) {
+      this.map.setView([coords.lat, coords.lng], 16);
     }
   }
 }

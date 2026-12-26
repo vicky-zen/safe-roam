@@ -283,10 +283,16 @@ export class AlertDeliveryOrchestrator {
   } {
     const responseUrl = this.buildResponseUrl(alert.id);
     const label = alert.alertType.replace(/_/g, ' ').toUpperCase();
-    const locationPart =
-      alert.lastLat && alert.lastLng
-        ? ` Last known location: https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${alert.lastLat},${alert.lastLng}`)}`
-        : '';
+    const hasCoords =
+      alert.lastLat != null &&
+      alert.lastLng != null &&
+      String(alert.lastLat).trim() !== '' &&
+      String(alert.lastLng).trim() !== '' &&
+      Number.isFinite(Number(alert.lastLat)) &&
+      Number.isFinite(Number(alert.lastLng));
+    const locationPart = hasCoords
+      ? ` Last known location: https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${alert.lastLat},${alert.lastLng}`)}`
+      : ' Location unknown (not shared).';
     const escPrefix = escalationLevel > 1 ? `ESCALATION L${escalationLevel} ` : '';
     if (alert.isCovert || alert.alertType === 'duress_login') {
       const subject = `[SafeRoam ${escPrefix}COVERT DURESS] Silent emergency alert for ${alert.userName}`;

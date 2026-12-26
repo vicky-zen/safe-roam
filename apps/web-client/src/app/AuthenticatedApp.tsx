@@ -160,17 +160,20 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
   }, [flushQueue, loadSession]);
 
   const capturePing = useCallback(async () => {
-    if (!active) return;
+    if (!active || !navigator.geolocation) return;
     navigator.geolocation.getCurrentPosition(
       async (position) => {
+        const { latitude, longitude } = position.coords;
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
         const id = crypto.randomUUID();
+        const capturedAtIso = new Date(position.timestamp).toISOString();
         const payload = {
-          lat: position.coords.latitude,
-          lng: position.coords.longitude,
+          lat: latitude,
+          lng: longitude,
           accuracy: position.coords.accuracy,
           speed: position.coords.speed,
           heading: position.coords.heading,
-          metadata: { capturedAt: new Date(position.timestamp).toISOString(), online: navigator.onLine },
+          metadata: { capturedAt: capturedAtIso, online: navigator.onLine },
         };
         if (!navigator.onLine) {
           await queuePing({ id, sessionId: active.sessionId, capturedAt: position.timestamp, payload });
@@ -182,6 +185,16 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
             method: 'POST',
             headers: { 'x-idempotency-key': id },
             body: JSON.stringify(payload),
+          });
+          setActive((current) => {
+            if (!current || current.sessionId !== active.sessionId) return current;
+            return {
+              ...current,
+              lastLat: String(latitude),
+              lastLng: String(longitude),
+              lastPingAt: capturedAtIso,
+              pingCount: (current.pingCount ?? 0) + 1,
+            };
           });
         } catch {
           await queuePing({ id, sessionId: active.sessionId, capturedAt: position.timestamp, payload });
@@ -204,6 +217,30 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
     return () => worker.current?.postMessage({ command: 'stop' });
   }, [active, capturePing]);
 
+  useEffect(() => {
+    if (!active) return;
+    const hasCoords =
+      active.lastLat != null &&
+      active.lastLng != null &&
+      String(active.lastLat).trim() !== '' &&
+      String(active.lastLng).trim() !== '' &&
+      Number.isFinite(Number(active.lastLat)) &&
+      Number.isFinite(Number(active.lastLng));
+    if (hasCoords) return;
+
+    const retryCaptureOnReturn = () => {
+      if (document.visibilityState === 'visible') {
+        void capturePing();
+      }
+    };
+    window.addEventListener('focus', retryCaptureOnReturn);
+    document.addEventListener('visibilitychange', retryCaptureOnReturn);
+    return () => {
+      window.removeEventListener('focus', retryCaptureOnReturn);
+      document.removeEventListener('visibilitychange', retryCaptureOnReturn);
+    };
+  }, [active, capturePing]);
+
   async function triggerSos(source = 'manual') {
     const sosSource: 'manual' | 'shake' = source === 'shake' ? 'shake' : 'manual';
     if (!active) {
@@ -218,11 +255,15 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
     }
 
     const idempotencyKey = crypto.randomUUID();
-    const sosMessage = `${sosSource === 'shake' ? 'Shake' : 'Manual'} SOS from SafeRoam PWA.`;
     const parsedLat = active.lastLat != null ? Number(active.lastLat) : null;
     const parsedLng = active.lastLng != null ? Number(active.lastLng) : null;
     const lastLat = parsedLat !== null && Number.isFinite(parsedLat) ? parsedLat : null;
     const lastLng = parsedLng !== null && Number.isFinite(parsedLng) ? parsedLng : null;
+    const locationUnknown = lastLat === null || lastLng === null;
+    const sosMessage = `${sosSource === 'shake' ? 'Shake' : 'Manual'} SOS from SafeRoam PWA.${
+      locationUnknown ? ' Location unknown.' : ''
+    }`;
+    const unknownHint = locationUnknown ? ' Location unknown — share where you are if you can.' : '';
 
     if (!navigator.onLine) {
       await queueSos({
@@ -237,7 +278,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
       await requestBackgroundSync();
       setNotice('');
       setError(
-        `SOS has NOT been sent. You are offline — it is saved on this device and trusted contacts have NOT been notified. Call or text ${config.market.emergencyNumber} directly.`
+        `SOS has NOT been sent. You are offline — it is saved on this device and trusted contacts have NOT been notified.${unknownHint} Call or text ${config.market.emergencyNumber} directly.`
       );
       return;
     }
@@ -254,10 +295,12 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
       });
       if (result?.deliveryStatus === 'queued_for_retry') {
         setNotice(
-          'SOS recorded and queued for retry. Trusted contacts have not been notified yet — open Alerts to check delivery.'
+          `SOS recorded and queued for retry.${unknownHint} Trusted contacts have not been notified yet — open Alerts to check delivery.`
         );
       } else {
-        setNotice('SOS alert recorded. Open Alerts to confirm whether trusted contacts were notified.');
+        setNotice(
+          `SOS alert recorded.${unknownHint} Open Alerts to confirm whether trusted contacts were notified.`
+        );
       }
       await loadSession();
     } catch (reason) {
@@ -275,7 +318,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
         await requestBackgroundSync();
         setNotice('');
         setError(
-          `SOS has NOT been sent due to a connection failure. It is saved on this device — call or text ${config.market.emergencyNumber} directly.`
+          `SOS has NOT been sent due to a connection failure. It is saved on this device.${unknownHint} Call or text ${config.market.emergencyNumber} directly.`
         );
         return;
       }
@@ -689,10 +732,10 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation Bar — minimum 12px labels, red accent active state */}
+      {/* Mobile Bottom Navigation Bar — solid surface (no blur), minimum 12px labels, red accent active state */}
       <nav
         aria-label="Primary navigation"
-        className="sr-material-bar fixed right-0 bottom-0 left-0 z-40 grid min-h-16 grid-cols-5 items-center border-t border-sr-border-card pt-1 pr-[max(0.25rem,env(safe-area-inset-right))] pb-[max(0.25rem,env(safe-area-inset-bottom))] pl-[max(0.25rem,env(safe-area-inset-left))] lg:hidden"
+        className="fixed right-0 bottom-0 left-0 z-40 grid min-h-16 grid-cols-5 items-center border-t border-sr-border-card bg-sr-surface pt-1 pr-[max(0.25rem,env(safe-area-inset-right))] pb-[max(0.25rem,env(safe-area-inset-bottom))] pl-[max(0.25rem,env(safe-area-inset-left))] lg:hidden"
       >
         {mobileNav.map((item) => {
           const Icon = item.icon;
