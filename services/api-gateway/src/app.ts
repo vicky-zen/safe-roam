@@ -6,6 +6,7 @@ import {
   CircuitBreaker,
   CircuitOpenError,
   closeRedisClient,
+  computeOfflineSosTtlSeconds,
   createMicroserviceServer,
   createRedisClient,
   ForbiddenError,
@@ -13,6 +14,7 @@ import {
   isAdminRole,
   MAX_EVIDENCE_UPLOAD_BYTES,
   MfaRequiredError,
+  OFFLINE_SOS_TOKEN_HEADER,
   parseCookies,
   PayloadTooLargeError,
   RateLimitError,
@@ -21,10 +23,13 @@ import {
   resolveRedisOutageMode,
   resolveRequiredSecret,
   ServiceUnavailableError,
+  shouldUseSecureCookies,
   signGatewayIdentityHeaders,
+  signOfflineSosToken,
   SlidingWindowRateLimiter,
   timingSafeEqualString,
   UpstreamTimeoutError,
+  verifyOfflineSosToken,
   verifySignedSessionToken,
   withRetry,
   type RateLimiter,
@@ -55,6 +60,12 @@ export interface ApiGatewayOptions {
   readonly circuitFailureThreshold?: number;
   readonly circuitResetTimeoutMs?: number;
   readonly maxBodyBytes?: number;
+  readonly verifySosSessionActive?: (input: {
+    userId: string;
+    jti: string;
+    iatMs: number;
+  }) => Promise<boolean>;
+  readonly sosTokenRateLimiter?: RateLimiter;
 }
 
 interface BufferedResponse {
@@ -313,6 +324,35 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
   const rateLimitWindowMs = parseInt(process.env.RATE_LIMIT_WINDOW_MS ?? '60000', 10);
   const redisOutageMode = options.redisOutageMode ?? resolveRedisOutageMode();
   const clockNow = options.now ?? (() => Date.now());
+  const secureCookies = shouldUseSecureCookies();
+  const sosTokenRateLimiter: RateLimiter =
+    options.sosTokenRateLimiter ?? new SlidingWindowRateLimiter(30, 60_000, clockNow);
+
+  const checkSosSessionActive = async (input: {
+    userId: string;
+    jti: string;
+    iatMs: number;
+  }): Promise<boolean> => {
+    if (options.verifySosSessionActive) {
+      return options.verifySosSessionActive(input);
+    }
+    try {
+      const targetUrl = new URL(
+        `/internal/v1/sessions/${encodeURIComponent(input.jti)}/sos-status?userId=${encodeURIComponent(input.userId)}&iatMs=${encodeURIComponent(String(input.iatMs))}`,
+        upstreams.identity
+      );
+      const res = await fetch(targetUrl, {
+        method: 'GET',
+        headers: { 'x-saferoam-internal-token': internalAuthSecret },
+        signal: AbortSignal.timeout(3_000),
+      });
+      if (!res.ok) return false;
+      const body = (await res.json().catch(() => null)) as { data?: { active?: boolean } } | null;
+      return Boolean(body?.data?.active);
+    } catch {
+      return false;
+    }
+  };
   const configuredRedisUrl =
     options.redisUrl !== undefined ? (options.redisUrl ?? '').trim() : (process.env.REDIS_URL ?? '').trim();
 
@@ -433,11 +473,11 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
         ctx.res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
         ctx.res.setHeader(
           'Access-Control-Allow-Headers',
-          'Content-Type,X-CSRF-Token,X-Request-ID,X-Idempotency-Key,Authorization,X-SafeRoam-Client,X-SafeRoam-PQC-Key-Id,X-SafeRoam-Cipher,X-File-Name'
+          'Content-Type,X-CSRF-Token,X-Request-ID,X-Idempotency-Key,Authorization,X-SafeRoam-Client,X-SafeRoam-PQC-Key-Id,X-SafeRoam-Cipher,X-SafeRoam-SOS-Token,X-File-Name'
         );
         ctx.res.setHeader(
           'Access-Control-Expose-Headers',
-          'Content-Disposition,X-Evidence-SHA256,X-SafeRoam-Cipher,X-SafeRoam-PQC-Key-Id,X-RateLimit-Remaining,X-RateLimit-Reset,X-RateLimit-Degraded,Retry-After'
+          'Content-Disposition,X-Evidence-SHA256,X-SafeRoam-Cipher,X-SafeRoam-PQC-Key-Id,X-SafeRoam-SOS-Token,X-RateLimit-Remaining,X-RateLimit-Reset,X-RateLimit-Degraded,Retry-After'
         );
       }
 
@@ -507,7 +547,10 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
 
       if (ctx.method === 'GET' && apiPath === '/auth/csrf') {
         const csrfToken = crypto.randomBytes(24).toString('hex');
-        ctx.res.setHeader('Set-Cookie', `sr_csrf=${csrfToken}; Path=/; SameSite=Strict; Secure`);
+        ctx.res.setHeader(
+          'Set-Cookie',
+          `sr_csrf=${csrfToken}; Path=/; SameSite=Strict${secureCookies ? '; Secure' : ''}`
+        );
         ctx.sendJson(200, { success: true, status: 200, data: { csrfToken } });
         return true;
       }
@@ -571,7 +614,14 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
 
       // Cryptographically verify client session token and mint HMAC-signed gateway identity headers
       const clientToken = extractClientToken(ctx.req.headers, cookies);
-      const verifiedClaims = clientToken ? verifySignedSessionToken(clientToken, signingSecret) : null;
+      const verifiedClaims = clientToken ? verifySignedSessionToken(clientToken, signingSecret, clockNow()) : null;
+      const sosMatch = ctx.method === 'POST' ? apiPath.match(/^\/sessions\/([^/]+)\/sos$/) : null;
+      const batchPingMatch =
+        ctx.method === 'POST' ? apiPath.match(/^\/sessions\/([^/]+)\/pings\/batch$/) : null;
+      const sosCapableSessionId = sosMatch?.[1] ?? batchPingMatch?.[1] ?? null;
+      const rawSosTokenHeader = ctx.req.headers[OFFLINE_SOS_TOKEN_HEADER];
+      const providedSosToken = typeof rawSosTokenHeader === 'string' ? rawSosTokenHeader.trim() : '';
+
       const isPublicAdminAuthRoute =
         apiPath === '/admin/login' ||
         apiPath === '/admin/logout' ||
@@ -595,6 +645,63 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
             isDuress: Boolean(verifiedClaims.isDuress),
             mfaVerified,
             role,
+          },
+          internalAuthSecret
+        );
+        Object.assign(upstreamHeaders, signedIdentity);
+      } else if (providedSosToken) {
+        // Offline SOS capability token is ONLY valid on POST /sessions/:id/sos and POST /sessions/:id/pings/batch.
+        if (!sosCapableSessionId) {
+          ctx.sendJson(403, {
+            success: false,
+            code: 'SOS_TOKEN_SCOPE_DENIED',
+            message: 'Offline SOS token is only valid for emergency SOS and location pings.',
+          });
+          return true;
+        }
+        const sosClaims = verifyOfflineSosToken(providedSosToken, signingSecret, clockNow());
+        if (!sosClaims) {
+          ctx.sendJson(401, {
+            success: false,
+            code: 'SOS_TOKEN_INVALID',
+            message: 'Your offline SOS token has expired or is invalid. Call 112 or sign in again.',
+          });
+          return true;
+        }
+        if (sosClaims.sessionId !== decodeURIComponent(sosCapableSessionId)) {
+          ctx.sendJson(403, {
+            success: false,
+            code: 'SOS_TOKEN_SESSION_MISMATCH',
+            message: 'Offline SOS token does not match this journey session.',
+          });
+          return true;
+        }
+        const sosLimit = await sosTokenRateLimiter.consume(`sos-token:${sosClaims.sessionId}`);
+        if (!sosLimit.allowed) {
+          const retryAfter = Math.max(1, Math.ceil((sosLimit.resetAtMs - clockNow()) / 1000));
+          ctx.res.setHeader('Retry-After', String(retryAfter));
+          throw new RateLimitError('Too many SOS token requests for this session.', retryAfter);
+        }
+        const isStillActive = await checkSosSessionActive({
+          userId: sosClaims.sub,
+          jti: sosClaims.jti,
+          iatMs: sosClaims.iatMs,
+        });
+        if (!isStillActive) {
+          ctx.sendJson(401, {
+            success: false,
+            code: 'SOS_TOKEN_REVOKED',
+            message: 'Your offline SOS token has been revoked. Call 112 or sign in again.',
+          });
+          return true;
+        }
+        const signedIdentity = signGatewayIdentityHeaders(
+          {
+            userId: sosClaims.sub,
+            isAdmin: false,
+            isDuress: Boolean(sosClaims.isDuress),
+            mfaVerified: false,
+            role: 'user',
           },
           internalAuthSecret
         );
@@ -661,11 +768,87 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
           ctx.res.setHeader(k, v);
         }
       }
+      // Re-issue a domain-separated offline SOS capability token on journey start, active check, and ping while online.
+      let responseBody = upstreamRes.body;
+      const isSessionStart = ctx.method === 'POST' && apiPath === '/sessions/start';
+      const isActiveSession = ctx.method === 'GET' && apiPath === '/sessions/active';
+      const pingRouteMatch = ctx.method === 'POST' ? apiPath.match(/^\/sessions\/([^/]+)\/ping$/) : null;
+      if (
+        verifiedClaims &&
+        upstreamRes.statusCode >= 200 &&
+        upstreamRes.statusCode < 300 &&
+        (isSessionStart || isActiveSession || pingRouteMatch)
+      ) {
+        try {
+          const parsed = JSON.parse(upstreamRes.body.toString('utf8')) as {
+            data?: {
+              sessionId?: string;
+              id?: string;
+              expectedDurationS?: number | null;
+              expectedEndAt?: string | null;
+              startedAt?: string | null;
+            } | null;
+          };
+          const sessionData = parsed?.data;
+          const sessionId =
+            (pingRouteMatch ? decodeURIComponent(pingRouteMatch[1]!) : null) ||
+            sessionData?.sessionId ||
+            sessionData?.id ||
+            null;
+          if (sessionId && sessionData && typeof sessionData === 'object') {
+            let expectedMinutes = 60;
+            if (typeof sessionData.expectedDurationS === 'number' && sessionData.expectedDurationS > 0) {
+              expectedMinutes = sessionData.expectedDurationS / 60;
+            } else if (sessionData.expectedEndAt) {
+              const endMs = Date.parse(sessionData.expectedEndAt);
+              const startMs = sessionData.startedAt ? Date.parse(sessionData.startedAt) : clockNow();
+              if (Number.isFinite(endMs) && Number.isFinite(startMs) && endMs > startMs) {
+                expectedMinutes = (endMs - startMs) / 60_000;
+              }
+            } else if (isSessionStart && body.length > 0) {
+              try {
+                const reqBody = JSON.parse(body.toString('utf8')) as { expectedDurationS?: number };
+                if (typeof reqBody.expectedDurationS === 'number' && reqBody.expectedDurationS > 0) {
+                  expectedMinutes = reqBody.expectedDurationS / 60;
+                }
+              } catch {
+                // Ignore unparseable request body
+              }
+            }
+            const ttlSeconds = computeOfflineSosTtlSeconds(expectedMinutes);
+            const minted = signOfflineSosToken(
+              {
+                sub: verifiedClaims.sub,
+                sessionId,
+                jti: verifiedClaims.jti,
+                isDuress: Boolean(verifiedClaims.isDuress),
+              },
+              signingSecret,
+              ttlSeconds,
+              clockNow()
+            );
+            ctx.res.setHeader('X-SafeRoam-SOS-Token', minted.token);
+            const enriched = {
+              ...parsed,
+              data: {
+                ...sessionData,
+                offlineSosToken: minted.token,
+                offlineSosTokenExpiresAt: minted.expiresAt,
+              },
+            };
+            responseBody = Buffer.from(JSON.stringify(enriched), 'utf8');
+            ctx.res.setHeader('content-length', String(responseBody.length));
+          }
+        } catch {
+          // Non-JSON upstream response; leave body untouched.
+        }
+      }
+
       applyApiSecurityHeaders(ctx.res);
       ctx.res.setHeader('X-Request-ID', ctx.requestId);
       ctx.res.setHeader('traceparent', ctx.traceparent);
       ctx.res.statusCode = upstreamRes.statusCode;
-      ctx.res.end(upstreamRes.body);
+      ctx.res.end(responseBody);
       return true;
     }
   );

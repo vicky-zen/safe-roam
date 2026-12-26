@@ -33,6 +33,7 @@ class SessionManagerImpl @Inject constructor(
         private const val KEY_ACTIVE_TRIP_ID = "active_trip_id"
         private const val KEY_BATTERY_OPTIMIZATION = "battery_optimization"
         private const val KEY_SMS_FALLBACK_ENABLED = "sms_fallback_enabled"
+        private const val KEY_OFFLINE_SOS_TOKEN = "offline_sos_token"
     }
 
     override var batteryOptimization: Boolean
@@ -67,12 +68,17 @@ class SessionManagerImpl @Inject constructor(
         get() = sharedPreferences.getString(KEY_ACTIVE_TRIP_ID, null)
         set(value) = sharedPreferences.edit().putString(KEY_ACTIVE_TRIP_ID, value).apply()
 
+    override var offlineSosToken: String?
+        get() = sharedPreferences.getString(KEY_OFFLINE_SOS_TOKEN, null)
+        set(value) = sharedPreferences.edit().putString(KEY_OFFLINE_SOS_TOKEN, value).apply()
+
     override fun clearSession() {
         sharedPreferences.edit()
             .remove(KEY_USER_ID)
             .remove(KEY_USER_NAME)
             .remove(KEY_USER_EMAIL)
             .remove(KEY_ACTIVE_TRIP_ID)
+            .remove(KEY_OFFLINE_SOS_TOKEN)
             .apply()
     }
 }

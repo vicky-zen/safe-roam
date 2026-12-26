@@ -49,6 +49,7 @@ async function createTestHarness(t, initialClockMs = Date.now()) {
     mfaEncryptionKey: crypto.randomBytes(32),
     repository: identityRepo,
     now: () => clockMs,
+    smsVerificationEnabled: true,
     onSendVerificationCode: async (msg) => {
       deliveredCodes.push(msg);
     },
@@ -132,6 +133,13 @@ async function createTestHarness(t, initialClockMs = Date.now()) {
 test('email and phone verification enforces OTP hashing, cooldown, invalid attempt cap, expiry, and timing-safe confirm', async (t) => {
   const h = await createTestHarness(t);
   const { userId, token } = await h.registerAndLogin('verify@saferoam.app', 'StrongPass1!');
+
+  // Registration automatically sends email and phone verification codes when SMS is enabled; clear them and advance past cooldown.
+  assert.equal(h.deliveredCodes.length, 2);
+  assert.ok(h.deliveredCodes.some((c) => c.channel === 'email'));
+  assert.ok(h.deliveredCodes.some((c) => c.channel === 'phone'));
+  h.deliveredCodes.length = 0;
+  h.advanceMs(61_000);
 
   // Request email verification code
   const req1 = await jsonFetch(`${h.gwBase}/users/verification/request`, {

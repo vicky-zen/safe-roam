@@ -947,3 +947,24 @@ export const internalAdminAlertEmailBodySchema = z
     eventKey: boundedString(160, 1),
   })
   .strict();
+
+export const internalSendVerificationBodySchema = z
+  .object({
+    channel: z.enum(['email', 'phone']),
+    target: boundedString(255, 3),
+    recipientName: boundedString(160, 1).optional(),
+    code: z.string().trim().regex(/^\d{6}$/, 'Verification code must be 6 digits.'),
+    expiresAt: z.string().trim().min(10).max(64),
+    eventKey: boundedString(160, 1),
+  })
+  .strict();
+
+export const internalSendTransactionalEmailBodySchema = z
+  .object({
+    to: z.string().trim().email().max(255),
+    recipientName: boundedString(160, 1).optional(),
+    subject: boundedString(180, 1),
+    textBody: boundedString(4000, 1),
+    eventKey: boundedString(160, 1),
+  })
+  .strict();

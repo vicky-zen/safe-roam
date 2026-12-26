@@ -1,9 +1,18 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { CircleAlert, Ellipsis, Phone, PhoneCall, ShieldAlert, ShieldCheck, X, Settings as SettingsIcon } from 'lucide-react';
-import { api, ApiError, logout } from '../lib/api';
+import { CircleAlert, Ellipsis, LogOut, Phone, PhoneCall, ShieldAlert, ShieldCheck, X, Settings as SettingsIcon } from 'lucide-react';
+import { api, ApiError, logout, retryPendingLogoutRevoke } from '../lib/api';
 import { rotatePqcSession } from '../lib/quantumCrypto';
-import { flushOfflineQueue, queuePing, queueSos, requestBackgroundSync } from '../lib/pingQueue';
-import { BTN_EMERGENCY, NAV_ITEMS, VIEW_META, BrandMark, message } from '../lib/ui';
+import {
+  flushOfflineQueue,
+  getOfflineQueueSummary,
+  getSessionSosToken,
+  queuePing,
+  queueSos,
+  requestBackgroundSync,
+  saveSessionSosToken,
+  type OfflineQueueSummary,
+} from '../lib/pingQueue';
+import { BTN_EMERGENCY, BTN_SECONDARY, NAV_ITEMS, VIEW_META, BrandMark, message } from '../lib/ui';
 import type { ClientConfig, Session, User, View } from '../types/app';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { FeatureLoader } from '../components/ui/FeatureLoader';
@@ -12,6 +21,7 @@ import { PWAInstallButton } from '../components/pwa/PWAInstallButton';
 import { PWABanners } from '../components/pwa/PWABanners';
 import { ThemeToggle } from '../components/ui/ThemeToggle';
 import { Sheet } from '../components/ui/Sheet';
+import { ActionSheet } from '../components/ui/ActionSheet';
 import {
   commitViewHistory,
   registerBackGuard,
@@ -41,6 +51,11 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [sosTimedOut, setSosTimedOut] = useState(false);
+  const [sosAuthWarning, setSosAuthWarning] = useState(false);
+  const [logoutQueueSummary, setLogoutQueueSummary] = useState<OfflineQueueSummary | null>(null);
+  const [logoutWarningOpen, setLogoutWarningOpen] = useState(false);
+  const [logoutDiscardConfirmOpen, setLogoutDiscardConfirmOpen] = useState(false);
+  const [logoutBusy, setLogoutBusy] = useState(false);
   const [shakeDeadlineMs, setShakeDeadlineMs] = useState<number | null>(null);
   const [shakeRemainingSec, setShakeRemainingSec] = useState<number | null>(null);
   const [fakeCall, setFakeCall] = useState(false);
@@ -80,7 +95,11 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
 
   const loadSession = useCallback(async () => {
     try {
-      setActive(await api<Session | null>('/sessions/active'));
+      const next = await api<Session | null>('/sessions/active');
+      if (next?.sessionId && next.offlineSosToken) {
+        saveSessionSosToken(next.sessionId, next.offlineSosToken, next.offlineSosTokenExpiresAt);
+      }
+      setActive(next);
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 401) {
         if (hadSessionRef.current) setSessionExpired(true);
@@ -128,9 +147,41 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
     return () => unsubscribe();
   }, [user]);
 
+  const performLogout = useCallback(async (discardQueue = false) => {
+    setLogoutBusy(true);
+    try {
+      const { disablePushNotifications } = await import('../lib/push');
+      await disablePushNotifications().catch(() => undefined);
+      await logout({ discardQueue });
+      setLogoutWarningOpen(false);
+      setLogoutDiscardConfirmOpen(false);
+      setLogoutQueueSummary(null);
+      setMobileMenuOpen(false);
+      hadSessionRef.current = false;
+      setSessionExpired(false);
+      setSosAuthWarning(false);
+      setUser(null);
+    } finally {
+      setLogoutBusy(false);
+    }
+  }, []);
+
+  const requestLogout = useCallback(async () => {
+    const summary = await getOfflineQueueSummary();
+    if (summary.sosCount > 0 || summary.pingCount > 0) {
+      setMobileMenuOpen(false);
+      setLogoutQueueSummary(summary);
+      setLogoutWarningOpen(true);
+      return;
+    }
+    await performLogout(false);
+  }, [performLogout]);
+
   const flushQueue = useCallback(async () => {
+    await retryPendingLogoutRevoke();
     const result = await flushOfflineQueue();
     if (result.sosSent > 0) {
+      setSosAuthWarning(false);
       setError('');
       setNotice(
         result.sosDeduplicated > 0
@@ -138,6 +189,9 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
           : 'Connection restored — queued SOS has been sent. Open Alerts to confirm contact delivery.'
       );
       await loadSession();
+    } else if (result.authRequired) {
+      setSosAuthWarning(true);
+      setError('Your SOS has not been sent. Call 112.');
     } else if (result.sosFailed > 0) {
       setError('Queued SOS could NOT be delivered. Call or text emergency services directly.');
     }
@@ -214,11 +268,21 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
           return;
         }
         try {
-          await api(`/sessions/${active.sessionId}/ping`, {
-            method: 'POST',
-            headers: { 'x-idempotency-key': id },
-            body: JSON.stringify(payload),
-          });
+          const pingRes = await api<{ offlineSosToken?: string; offlineSosTokenExpiresAt?: string }>(
+            `/sessions/${active.sessionId}/ping`,
+            {
+              method: 'POST',
+              headers: { 'x-idempotency-key': id },
+              body: JSON.stringify(payload),
+            }
+          );
+          if (pingRes?.offlineSosToken) {
+            saveSessionSosToken(
+              active.sessionId,
+              pingRes.offlineSosToken,
+              pingRes.offlineSosTokenExpiresAt
+            );
+          }
           setActive((current) => {
             if (!current || current.sessionId !== active.sessionId) return current;
             return {
@@ -227,6 +291,12 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
               lastLng: String(longitude),
               lastPingAt: capturedAtIso,
               pingCount: (current.pingCount ?? 0) + 1,
+              ...(pingRes?.offlineSosToken
+                ? {
+                    offlineSosToken: pingRes.offlineSosToken,
+                    offlineSosTokenExpiresAt: pingRes.offlineSosTokenExpiresAt ?? null,
+                  }
+                : {}),
             };
           });
         } catch {
@@ -307,6 +377,8 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
         capturedAt: Date.now(),
         lastLat,
         lastLng,
+        offlineSosToken: active.offlineSosToken ?? getSessionSosToken(active.sessionId),
+        offlineSosTokenExpiresAt: active.offlineSosTokenExpiresAt ?? null,
       });
       await requestBackgroundSync();
       setNotice('');
@@ -728,6 +800,51 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
             </div>
           )}
 
+          {sosAuthWarning && (
+            <div
+              role="alert"
+              aria-live="assertive"
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-sr-emergency-ring bg-sr-emergency-soft p-4 text-sr-emergency-soft-ink"
+            >
+              <span className="flex min-w-0 items-center gap-2.5 text-sm font-bold">
+                <ShieldAlert className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 break-words">Your SOS has not been sent. Call {config.market.emergencyNumber}.</span>
+              </span>
+              <a
+                href={`tel:${config.market.emergencyNumber}`}
+                className={`${BTN_EMERGENCY} min-h-[44px] px-4 text-sm`}
+              >
+                <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Call {config.market.emergencyNumber}</span>
+              </a>
+            </div>
+          )}
+
+          {(!user.emailVerified || (user.phone && !user.phoneVerified)) && (
+            <div
+              role="status"
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sr-warning bg-sr-warning-soft px-4 py-3 text-sm text-sr-warning-soft-ink"
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <CircleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 break-words font-semibold">
+                  {!user.emailVerified && user.phone && !user.phoneVerified
+                    ? 'Verify your email and phone to secure account recovery and alerts.'
+                    : !user.emailVerified
+                      ? 'Verify your email'
+                      : 'Verify your phone'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('settings')}
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-[10px] border border-sr-warning bg-sr-surface px-3.5 text-xs font-bold text-sr-ink hover:bg-sr-inset"
+              >
+                Verify now
+              </button>
+            </div>
+          )}
+
           {shakeDeadlineMs !== null && (
             <div
               role="alert"
@@ -816,14 +933,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
                 user={user}
                 onUserRefresh={bootstrap}
                 setNotice={setNotice}
-                onLogout={async () => {
-                  const { disablePushNotifications } = await import('../lib/push');
-                  await disablePushNotifications().catch(() => undefined);
-                  await logout();
-                  hadSessionRef.current = false;
-                  setSessionExpired(false);
-                  setUser(null);
-                }}
+                onLogout={requestLogout}
               />
             )}
               </div>
@@ -906,8 +1016,75 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
         <div className="mt-4 space-y-2 border-t border-sr-border-subtle pt-4">
           <PWAInstallButton variant="sidebar" />
           <ThemeToggle />
+          <button
+            type="button"
+            disabled={logoutBusy}
+            onClick={() => void requestLogout()}
+            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-surface px-4 py-2 text-center text-sm font-bold leading-snug text-sr-ink transition-colors hover:bg-sr-inset [overflow-wrap:anywhere]"
+          >
+            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Log out</span>
+          </button>
         </div>
       </Sheet>
+
+      <Sheet
+        open={logoutWarningOpen}
+        onClose={() => setLogoutWarningOpen(false)}
+        title="Unsent safety alert"
+        initialDetent="medium"
+      >
+        <div className="space-y-4">
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-xl border-2 border-sr-emergency-ring bg-sr-emergency-soft p-3.5 text-sm font-semibold text-sr-emergency-soft-ink"
+          >
+            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <p className="min-w-0 break-words">
+              {logoutQueueSummary && logoutQueueSummary.sosCount > 0
+                ? `An SOS has not been sent yet. Call ${config.market.emergencyNumber}, or stay signed in until it sends.`
+                : `You have ${logoutQueueSummary?.pingCount ?? 0} unsent location update(s). Stay signed in until they send.`}
+            </p>
+          </div>
+          <div className="flex flex-col gap-2.5">
+            <a
+              href={`tel:${config.market.emergencyNumber}`}
+              className={`${BTN_EMERGENCY} min-h-[44px] w-full`}
+            >
+              <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Call {config.market.emergencyNumber}</span>
+            </a>
+            <button
+              type="button"
+              className={`${BTN_SECONDARY} min-h-[44px] w-full`}
+              onClick={() => setLogoutWarningOpen(false)}
+            >
+              Stay signed in
+            </button>
+            <button
+              type="button"
+              className="min-h-[44px] w-full rounded-[10px] border border-sr-emergency-ring/50 px-4 py-2 text-sm font-bold text-sr-emergency-soft-ink hover:bg-sr-emergency-soft"
+              onClick={() => {
+                setLogoutWarningOpen(false);
+                setLogoutDiscardConfirmOpen(true);
+              }}
+            >
+              Discard and log out
+            </button>
+          </div>
+        </div>
+      </Sheet>
+
+      <ActionSheet
+        open={logoutDiscardConfirmOpen}
+        title="Discard unsent alert and log out?"
+        message="This will permanently delete the unsent SOS or location updates stored on this device. Trusted contacts will NOT be notified."
+        confirmLabel="Discard and log out"
+        cancelLabel="Stay signed in"
+        busy={logoutBusy}
+        onConfirm={() => void performLogout(true)}
+        onCancel={() => setLogoutDiscardConfirmOpen(false)}
+      />
 
       {/* Discreet Incoming Call Overlay */}
       {fakeCall && (

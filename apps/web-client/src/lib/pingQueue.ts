@@ -17,9 +17,57 @@ export interface QueuedSos {
   capturedAt: number;
   lastLat?: number | null;
   lastLng?: number | null;
+  offlineSosToken?: string | null;
+  offlineSosTokenExpiresAt?: string | null;
   status: QueuedSosStatus;
   attempts: number;
   lastError?: string | null;
+}
+
+const OFFLINE_SOS_TOKENS_KEY = 'sr_offline_sos_tokens';
+export const OFFLINE_SOS_HEADER = 'x-saferoam-sos-token';
+
+function readSosTokenMap(): Record<string, { token: string; expiresAt: string | null }> {
+  if (typeof localStorage === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(OFFLINE_SOS_TOKENS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveSessionSosToken(
+  sessionId: string,
+  token: string,
+  expiresAt?: string | null
+): void {
+  if (typeof localStorage === 'undefined' || !sessionId || !token) return;
+  try {
+    const map = readSosTokenMap();
+    map[sessionId] = { token, expiresAt: expiresAt ?? null };
+    localStorage.setItem(OFFLINE_SOS_TOKENS_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function getSessionSosToken(sessionId: string): string | null {
+  if (!sessionId) return null;
+  const entry = readSosTokenMap()[sessionId];
+  if (!entry || typeof entry.token !== 'string' || !entry.token) return null;
+  return entry.token;
+}
+
+export function clearSessionSosTokens(): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.removeItem(OFFLINE_SOS_TOKENS_KEY);
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 export interface EmergencyContactShortcut {
@@ -199,10 +247,15 @@ export async function queueSos(
     capturedAt: sos.capturedAt,
     lastLat: sos.lastLat ?? null,
     lastLng: sos.lastLng ?? null,
+    offlineSosToken: sos.offlineSosToken ?? getSessionSosToken(sos.sessionId),
+    offlineSosTokenExpiresAt: sos.offlineSosTokenExpiresAt ?? null,
     status: sos.status ?? 'pending',
     attempts: typeof sos.attempts === 'number' ? sos.attempts : 0,
     lastError: sos.lastError ?? null,
   };
+  if (record.offlineSosToken) {
+    saveSessionSosToken(record.sessionId, record.offlineSosToken, record.offlineSosTokenExpiresAt);
+  }
   await withDb(deps, (db) => new Promise<void>((resolve, reject) => {
     const tx = db.transaction(SOS_STORE, 'readwrite');
     tx.objectStore(SOS_STORE).put(record);
@@ -271,6 +324,7 @@ export async function getOfflineQueueSummary(deps?: OfflineQueueDeps): Promise<O
 
 export async function clearOfflineQueue(deps?: OfflineQueueDeps): Promise<void> {
   clearCachedEmergencyContacts();
+  clearSessionSosTokens();
   if (!resolveIndexedDb(deps)) return;
   try {
     await withDb(deps, (db) => new Promise<void>((resolve, reject) => {
@@ -393,15 +447,32 @@ async function executeFlush(deps?: OfflineQueueDeps): Promise<FlushResult> {
   // Priority 1: Replay queued SOS alerts FIRST using each item's stable idempotency key.
   for (const item of pendingSosList) {
     try {
-      const response = await fetchFn(`${apiBase}/sessions/${encodeURIComponent(item.sessionId)}/sos`, {
+      const sosHeaders: Record<string, string> = {
+        ...baseHeaders,
+        'x-idempotency-key': item.id,
+      };
+      let response = await fetchFn(`${apiBase}/sessions/${encodeURIComponent(item.sessionId)}/sos`, {
         method: 'POST',
         credentials: 'include',
-        headers: {
-          ...baseHeaders,
-          'x-idempotency-key': item.id,
-        },
+        headers: sosHeaders,
         body: JSON.stringify({ message: item.message }),
       });
+
+      // Fallback to scoped offline SOS capability token ONLY for this SOS route on 401.
+      if (response.status === 401) {
+        const capabilityToken = item.offlineSosToken || getSessionSosToken(item.sessionId);
+        if (capabilityToken) {
+          response = await fetchFn(`${apiBase}/sessions/${encodeURIComponent(item.sessionId)}/sos`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+              ...sosHeaders,
+              [OFFLINE_SOS_HEADER]: capabilityToken,
+            },
+            body: JSON.stringify({ message: item.message }),
+          });
+        }
+      }
 
       if (response.ok) {
         const body = (await response.json().catch(() => null)) as { data?: { deduplicated?: boolean } } | null;
@@ -411,7 +482,7 @@ async function executeFlush(deps?: OfflineQueueDeps): Promise<FlushResult> {
         continue;
       }
 
-      if (response.status === 401) {
+      if (response.status === 401 || response.status === 403) {
         result.authRequired = true;
         break;
       }
@@ -468,12 +539,27 @@ async function executeFlush(deps?: OfflineQueueDeps): Promise<FlushResult> {
         if (validPairs.length === 0) continue;
 
         try {
-          const response = await fetchFn(`${apiBase}/sessions/${encodeURIComponent(sessionId)}/pings/batch`, {
+          let response = await fetchFn(`${apiBase}/sessions/${encodeURIComponent(sessionId)}/pings/batch`, {
             method: 'POST',
             credentials: 'include',
             headers: baseHeaders,
             body: JSON.stringify({ pings: validPairs.map((pair) => pair.body) }),
           });
+
+          if (response.status === 401) {
+            const capabilityToken = getSessionSosToken(sessionId);
+            if (capabilityToken) {
+              response = await fetchFn(`${apiBase}/sessions/${encodeURIComponent(sessionId)}/pings/batch`, {
+                method: 'POST',
+                credentials: 'include',
+                headers: {
+                  ...baseHeaders,
+                  [OFFLINE_SOS_HEADER]: capabilityToken,
+                },
+                body: JSON.stringify({ pings: validPairs.map((pair) => pair.body) }),
+              });
+            }
+          }
 
           if (response.ok) {
             await Promise.all(validPairs.map((pair) => removePing(pair.item.id, deps)));
@@ -481,7 +567,7 @@ async function executeFlush(deps?: OfflineQueueDeps): Promise<FlushResult> {
             continue;
           }
 
-          if (response.status === 401) {
+          if (response.status === 401 || response.status === 403) {
             result.authRequired = true;
             break;
           }

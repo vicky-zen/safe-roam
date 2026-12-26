@@ -62,9 +62,9 @@ export function AccountPrivacySection({
   // Email / Phone verification state
   const [activeChannel, setActiveChannel] = useState<'email' | 'phone' | null>(null);
   const [verificationCode, setVerificationCode] = useState('');
-  const [devPreviewCode, setDevPreviewCode] = useState<string | null>(null);
   const [verifyBusy, setVerifyBusy] = useState(false);
   const [verifyError, setVerifyError] = useState('');
+  const [phoneUnavailableMsg, setPhoneUnavailableMsg] = useState('');
 
   // Active sessions state
   const [sessions, setSessions] = useState<UserSessionItem[]>([]);
@@ -122,27 +122,34 @@ export function AccountPrivacySection({
   async function requestCode(channel: 'email' | 'phone') {
     setVerifyBusy(true);
     setVerifyError('');
-    setDevPreviewCode(null);
+    if (channel === 'phone') setPhoneUnavailableMsg('');
     try {
       const result = await api<{
         channel: 'email' | 'phone';
         alreadyVerified?: boolean;
         sent?: boolean;
-        devCodePreview?: string;
+        status?: 'sent' | 'already_verified' | 'not_configured' | 'failed' | 'unavailable';
+        message?: string;
       }>('/users/verification/request', {
         method: 'POST',
         body: JSON.stringify({ channel }),
       });
-      if (result.alreadyVerified) {
+      if (result.alreadyVerified || result.status === 'already_verified') {
         setNotice(`Your ${channel} is already verified.`);
         await onUserRefresh();
         return;
       }
+      if (result.status === 'unavailable') {
+        setPhoneUnavailableMsg(result.message || "Phone verification isn't available yet.");
+        setActiveChannel(null);
+        return;
+      }
+      if (!result.sent || result.status === 'failed' || result.status === 'not_configured') {
+        setVerifyError(result.message || "We couldn't send the code. Try again.");
+        return;
+      }
       setActiveChannel(channel);
       setVerificationCode('');
-      if (result.devCodePreview) {
-        setDevPreviewCode(result.devCodePreview);
-      }
       setNotice(`Verification code sent to your ${channel}.`);
     } catch (reason) {
       setVerifyError(message(reason));
@@ -168,7 +175,6 @@ export function AccountPrivacySection({
       });
       setActiveChannel(null);
       setVerificationCode('');
-      setDevPreviewCode(null);
       await onUserRefresh();
       setNotice(`Your ${activeChannel} address has been verified.`);
     } catch (reason) {
@@ -351,6 +357,11 @@ export function AccountPrivacySection({
                   Verify
                 </button>
               )}
+              {phoneUnavailableMsg && (
+                <p className="w-full text-xs font-medium text-sr-ink-muted" role="status">
+                  {phoneUnavailableMsg}
+                </p>
+              )}
             </div>
           </div>
 
@@ -372,11 +383,6 @@ export function AccountPrivacySection({
                 />
                 <FieldError message={verifyError} />
               </label>
-              {devPreviewCode && (
-                <p className="rounded-xl border border-sr-warning bg-sr-warning-soft px-3 py-2 text-xs font-medium text-sr-warning-soft-ink">
-                  Local preview code: <span className="font-mono font-bold">{devPreviewCode}</span>
-                </p>
-              )}
               <div className="flex flex-wrap gap-2">
                 <button type="submit" disabled={verifyBusy} className={BTN_PRIMARY}>
                   <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
@@ -384,10 +390,17 @@ export function AccountPrivacySection({
                 </button>
                 <button
                   type="button"
+                  disabled={verifyBusy}
+                  onClick={() => void requestCode(activeChannel)}
+                  className={BTN_SECONDARY}
+                >
+                  Resend
+                </button>
+                <button
+                  type="button"
                   onClick={() => {
                     setActiveChannel(null);
                     setVerificationCode('');
-                    setDevPreviewCode(null);
                     setVerifyError('');
                   }}
                   className={BTN_SECONDARY}
@@ -397,7 +410,19 @@ export function AccountPrivacySection({
               </div>
             </form>
           )}
-          {!activeChannel && verifyError && <FieldError message={verifyError} />}
+          {!activeChannel && verifyError && (
+            <div className="flex flex-wrap items-center gap-2">
+              <FieldError message={verifyError} />
+              <button
+                type="button"
+                disabled={verifyBusy}
+                onClick={() => void requestCode('email')}
+                className={BTN_SECONDARY}
+              >
+                Try again
+              </button>
+            </div>
+          )}
         </section>
 
         <section className="space-y-4 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6">

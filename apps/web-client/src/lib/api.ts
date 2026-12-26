@@ -146,9 +146,62 @@ export async function login(
   return { deletionCanceled: Boolean(result?.deletionCanceled) };
 }
 
-export async function logout(): Promise<void> {
-  await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
-  await clearOfflineQueue();
+const PENDING_LOGOUT_REVOKE_KEY = 'sr_pending_logout_revoke';
+
+async function clearAuthenticatedCaches(): Promise<void> {
+  if (typeof caches === 'undefined') return;
+  try {
+    const keys = await caches.keys();
+    await Promise.all(
+      keys
+        .filter((k) => /api|auth|user|session|data/i.test(k))
+        .map((k) => caches.delete(k).catch(() => false))
+    );
+  } catch {
+    // Ignore cache API errors
+  }
+}
+
+export async function retryPendingLogoutRevoke(): Promise<void> {
+  if (typeof localStorage === 'undefined') return;
+  if (localStorage.getItem(PENDING_LOGOUT_REVOKE_KEY) !== '1') return;
+  try {
+    await api('/auth/logout', { method: 'POST' }, false);
+    localStorage.removeItem(PENDING_LOGOUT_REVOKE_KEY);
+  } catch {
+    // Keep flag set until online/reachable
+  }
+}
+
+export async function logout(options: { discardQueue?: boolean } = {}): Promise<void> {
+  let serverRevoked = false;
+  try {
+    await api('/auth/logout', { method: 'POST' }, false);
+    serverRevoked = true;
+  } catch {
+    // Offline or unreachable — queue server revoke retry when back online
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(PENDING_LOGOUT_REVOKE_KEY, '1');
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }
+  if (serverRevoked && typeof localStorage !== 'undefined') {
+    try {
+      localStorage.removeItem(PENDING_LOGOUT_REVOKE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  if (options.discardQueue) {
+    await clearOfflineQueue();
+  }
+  await clearAuthenticatedCaches();
+  if (typeof document !== 'undefined') {
+    document.cookie = 'sr_csrf=; Path=/; Max-Age=0; SameSite=Strict';
+  }
   resetPqcSession();
   csrfToken = null;
 }

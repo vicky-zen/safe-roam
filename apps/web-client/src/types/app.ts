@@ -61,6 +61,8 @@ export type Session = {
   pingCount?: number;
   lastLat?: string | null;
   lastLng?: string | null;
+  offlineSosToken?: string | null;
+  offlineSosTokenExpiresAt?: string | null;
 };
 
 export type Contact = {

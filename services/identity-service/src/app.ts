@@ -36,6 +36,7 @@ import {
   resolveRedisOutageMode,
   resolveRequiredSecret,
   setDuressPasswordBodySchema,
+  shouldUseSecureCookies,
   toDeadLetterTopic,
   UnauthorizedError,
   updateContactBodySchema,
@@ -79,7 +80,20 @@ export interface IdentityAppOptions {
   readonly redisUrl?: string | null;
   readonly redisOutageMode?: RedisOutageMode;
   readonly onSendVerificationCode?: IdentityServiceHooks['onSendVerificationCode'];
+  readonly onSendTransactionalEmail?: IdentityServiceHooks['onSendTransactionalEmail'];
   readonly onFinalizeUserDeletion?: IdentityServiceHooks['onFinalizeUserDeletion'];
+  readonly alertingServiceUrl?: string;
+  readonly smsVerificationEnabled?: boolean;
+  readonly publicAppUrl?: string;
+  readonly exposeResetTokenPreview?: boolean;
+}
+
+function formatSessionCookie(token: string, maxAgeSec: number, secure: boolean): string {
+  return `sr_access=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}; Max-Age=${maxAgeSec}`;
+}
+
+function formatClearCookie(name: string, httpOnly: boolean, secure: boolean): string {
+  return `${name}=; Path=/;${httpOnly ? ' HttpOnly;' : ''} SameSite=Strict${secure ? '; Secure' : ''}; Max-Age=0`;
 }
 
 function extractAccessToken(headers: Record<string, string | string[] | undefined>): string | null {
@@ -125,6 +139,86 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
     : undefined;
 
   const clockNow = options.now ?? (() => Date.now());
+  const secureCookies = shouldUseSecureCookies();
+  const isProduction = process.env.NODE_ENV?.trim().toLowerCase() === 'production';
+  const alertingServiceUrl = (options.alertingServiceUrl ?? process.env.ALERTING_SERVICE_URL ?? '').trim().replace(/\/+$/, '');
+  const internalAuthSecret = options.internalAuthSecret ?? process.env.INTERNAL_SERVICE_TOKEN ?? '';
+
+  if (isProduction && !options.onSendVerificationCode && !alertingServiceUrl) {
+    throw new Error(
+      'Missing required ALERTING_SERVICE_URL in production environment for verification and password-reset delivery.'
+    );
+  }
+
+  const defaultSendVerification: IdentityServiceHooks['onSendVerificationCode'] =
+    options.onSendVerificationCode ??
+    (alertingServiceUrl
+      ? async (input) => {
+          const res = await fetch(`${alertingServiceUrl}/internal/v1/notifications/verification`, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              'x-saferoam-internal-token': internalAuthSecret,
+            },
+            body: JSON.stringify({
+              channel: input.channel,
+              target: input.target,
+              recipientName: input.recipientName,
+              code: input.code,
+              expiresAt: input.expiresAt,
+              eventKey: `${input.userId}:${input.channel}:${clockNow()}`,
+            }),
+            signal: AbortSignal.timeout(8_000),
+          });
+          if (!res.ok) return { status: 'failed' };
+          const json = (await res.json().catch(() => null)) as {
+            data?: { status?: 'sent' | 'not_configured' | 'failed'; provider?: string };
+          } | null;
+          return {
+            status: json?.data?.status ?? 'failed',
+            provider: json?.data?.provider,
+          };
+        }
+      : !isProduction
+        ? async (input) => {
+            // Dev/test console-only sandbox adapter: never returned in API responses, impossible in production.
+            process.stdout.write(
+              `[DEV SANDBOX VERIFICATION] channel=${input.channel} target=${input.target} code=${input.code} expiresAt=${input.expiresAt}\n`
+            );
+            return { status: 'sent', provider: 'dev_console_sandbox' };
+          }
+        : undefined);
+
+  const defaultSendTransactionalEmail: IdentityServiceHooks['onSendTransactionalEmail'] =
+    options.onSendTransactionalEmail ??
+    (alertingServiceUrl
+      ? async (input) => {
+          const res = await fetch(`${alertingServiceUrl}/internal/v1/notifications/transactional-email`, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              'x-saferoam-internal-token': internalAuthSecret,
+            },
+            body: JSON.stringify(input),
+            signal: AbortSignal.timeout(8_000),
+          });
+          if (!res.ok) return { status: 'failed' };
+          const json = (await res.json().catch(() => null)) as {
+            data?: { status?: 'sent' | 'not_configured' | 'failed'; provider?: string };
+          } | null;
+          return {
+            status: json?.data?.status ?? 'failed',
+            provider: json?.data?.provider,
+          };
+        }
+      : !isProduction
+        ? async (input) => {
+            process.stdout.write(
+              `[DEV SANDBOX EMAIL] to=${input.to} subject="${input.subject}"\n${input.textBody}\n`
+            );
+            return { status: 'sent', provider: 'dev_console_sandbox' };
+          }
+        : undefined);
   const redisOutageMode = options.redisOutageMode ?? resolveRedisOutageMode();
   const configuredRedisUrl =
     options.redisUrl !== undefined ? (options.redisUrl ?? '').trim() : (process.env.REDIS_URL ?? '').trim();
@@ -170,7 +264,11 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
     now: clockNow,
     flushOutbox: flushOutboxFn,
     lockoutStore,
-    onSendVerificationCode: options.onSendVerificationCode,
+    smsVerificationEnabled: options.smsVerificationEnabled,
+    publicAppUrl: options.publicAppUrl,
+    exposeResetTokenPreview: options.exposeResetTokenPreview,
+    onSendVerificationCode: defaultSendVerification,
+    onSendTransactionalEmail: defaultSendTransactionalEmail,
     onFinalizeUserDeletion: options.onFinalizeUserDeletion,
   });
 
@@ -231,9 +329,13 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
       // ── Public Auth Endpoints ───────────────────────────────────
       if (ctx.method === 'POST' && ctx.pathname === '/auth/register') {
         const body = parseWithSchema(registerBodySchema, await ctx.readJson(), 'registration request');
+        const clientIp =
+          (ctx.req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ||
+          ctx.req.socket.remoteAddress;
         const created = await useCases.register({
           ...body,
           duressPassword: body.duressPassword ?? undefined,
+          remoteAddress: clientIp,
         });
         ctx.sendJson(201, { success: true, data: created });
         return true;
@@ -253,10 +355,7 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
           userAgent: typeof ctx.req.headers['user-agent'] === 'string' ? ctx.req.headers['user-agent'] : undefined,
           traceparent: ctx.traceparent,
         });
-        ctx.res.setHeader(
-          'Set-Cookie',
-          `sr_access=${encodeURIComponent(result.token)}; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=${result.expiresIn}`
-        );
+        ctx.res.setHeader('Set-Cookie', formatSessionCookie(result.token, result.expiresIn, secureCookies));
         ctx.sendJson(200, {
           success: true,
           data: {
@@ -270,25 +369,34 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
 
       if (ctx.method === 'POST' && ctx.pathname === '/auth/refresh') {
         const token = extractAccessToken(ctx.req.headers);
-        const refreshed = await useCases.refreshSession(token);
-        ctx.res.setHeader(
-          'Set-Cookie',
-          `sr_access=${encodeURIComponent(refreshed.token)}; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=${refreshed.expiresIn}`
-        );
+        const clientIp =
+          (ctx.req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ||
+          ctx.req.socket.remoteAddress;
+        const refreshed = await useCases.refreshSession(token, {
+          remoteAddress: clientIp,
+          userAgent: typeof ctx.req.headers['user-agent'] === 'string' ? ctx.req.headers['user-agent'] : undefined,
+        });
+        ctx.res.setHeader('Set-Cookie', formatSessionCookie(refreshed.token, refreshed.expiresIn, secureCookies));
         ctx.sendJson(200, { success: true, data: { expiresIn: refreshed.expiresIn } });
         return true;
       }
 
       if (ctx.method === 'POST' && ctx.pathname === '/auth/logout') {
         await useCases.logout(extractAccessToken(ctx.req.headers));
-        ctx.res.setHeader('Set-Cookie', 'sr_access=; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=0');
+        ctx.res.setHeader('Set-Cookie', [
+          formatClearCookie('sr_access', true, secureCookies),
+          formatClearCookie('sr_csrf', false, secureCookies),
+        ]);
         ctx.sendJson(200, { success: true, data: { ok: true } });
         return true;
       }
 
       if (ctx.method === 'POST' && ctx.pathname === '/auth/password/forgot') {
         const body = parseWithSchema(forgotPasswordBodySchema, await ctx.readJson(), 'password reset request');
-        const info = await useCases.requestPasswordReset(body.email);
+        const clientIp =
+          (ctx.req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ||
+          ctx.req.socket.remoteAddress;
+        const info = await useCases.requestPasswordReset(body.email, clientIp);
         ctx.sendJson(200, {
           success: true,
           data: {
@@ -303,6 +411,20 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
         const body = parseWithSchema(resetPasswordBodySchema, await ctx.readJson(), 'password reset confirmation');
         await useCases.resetPassword(body.token, body.newPassword);
         ctx.sendJson(200, { success: true, data: { reset: true } });
+        return true;
+      }
+
+      const internalSosStatusMatch = ctx.pathname.match(/^\/internal\/v1\/sessions\/([^/]+)\/sos-status$/);
+      if (ctx.method === 'GET' && internalSosStatusMatch) {
+        const jti = decodeURIComponent(internalSosStatusMatch[1]!);
+        const userId = ctx.query.get('userId') ?? '';
+        const iatMs = Number(ctx.query.get('iatMs') ?? 0);
+        if (!userId || !Number.isFinite(iatMs) || iatMs <= 0) {
+          ctx.sendJson(400, { success: false, message: 'userId and iatMs are required.' });
+          return true;
+        }
+        const status = await useCases.isSessionActiveForSos(userId, jti, iatMs);
+        ctx.sendJson(200, { success: true, data: status });
         return true;
       }
 
@@ -536,7 +658,10 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
 
       if (ctx.method === 'POST' && ctx.pathname === '/users/verification/request') {
         const body = parseWithSchema(requestVerificationBodySchema, await ctx.readJson(), 'verification code request');
-        const result = await useCases.requestVerification(effectiveUserId, body.channel);
+        const clientIp =
+          (ctx.req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ||
+          ctx.req.socket.remoteAddress;
+        const result = await useCases.requestVerification(effectiveUserId, body.channel, clientIp);
         ctx.sendJson(200, { success: true, data: result });
         return true;
       }
@@ -565,7 +690,10 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
         const targetJti = decodeURIComponent(userSessionMatch[1]!);
         const result = await useCases.revokeSessionById(effectiveUserId, targetJti);
         if (claims?.jti && claims.jti === targetJti) {
-          ctx.res.setHeader('Set-Cookie', 'sr_access=; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=0');
+          ctx.res.setHeader('Set-Cookie', [
+            formatClearCookie('sr_access', true, secureCookies),
+            formatClearCookie('sr_csrf', false, secureCookies),
+          ]);
         }
         ctx.sendJson(200, { success: true, data: result });
         return true;
@@ -600,7 +728,10 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
           body.confirmation,
           ctx.traceparent
         );
-        ctx.res.setHeader('Set-Cookie', 'sr_access=; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=0');
+        ctx.res.setHeader('Set-Cookie', [
+          formatClearCookie('sr_access', true, secureCookies),
+          formatClearCookie('sr_csrf', false, secureCookies),
+        ]);
         ctx.sendJson(200, { success: true, data: result });
         return true;
       }
@@ -613,7 +744,10 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
           body.newPassword,
           accessToken
         );
-        ctx.res.setHeader('Set-Cookie', 'sr_access=; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=0');
+        ctx.res.setHeader('Set-Cookie', [
+          formatClearCookie('sr_access', true, secureCookies),
+          formatClearCookie('sr_csrf', false, secureCookies),
+        ]);
         ctx.sendJson(200, { success: true, data: { updated: true } });
         return true;
       }
@@ -627,10 +761,7 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
       if (ctx.method === 'POST' && ctx.pathname === '/auth/mfa/confirm') {
         const body = parseWithSchema(mfaConfirmBodySchema, await ctx.readJson(), 'MFA confirmation');
         const confirmed = await useCases.confirmMfa(effectiveUserId, body.totpCode, accessToken);
-        ctx.res.setHeader(
-          'Set-Cookie',
-          `sr_access=${encodeURIComponent(confirmed.token)}; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=${confirmed.expiresIn}`
-        );
+        ctx.res.setHeader('Set-Cookie', formatSessionCookie(confirmed.token, confirmed.expiresIn, secureCookies));
         ctx.sendJson(200, {
           success: true,
           data: {
@@ -649,10 +780,7 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
           { totpCode: body.totpCode, recoveryCode: body.recoveryCode },
           accessToken
         );
-        ctx.res.setHeader(
-          'Set-Cookie',
-          `sr_access=${encodeURIComponent(disabled.token)}; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=${disabled.expiresIn}`
-        );
+        ctx.res.setHeader('Set-Cookie', formatSessionCookie(disabled.token, disabled.expiresIn, secureCookies));
         ctx.sendJson(200, { success: true, data: { mfaEnabled: disabled.mfaEnabled } });
         return true;
       }

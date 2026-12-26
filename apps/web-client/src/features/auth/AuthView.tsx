@@ -34,7 +34,11 @@ export function Auth({
   statusNotice?: string;
 }) {
   const pqc = usePqcSession();
-  const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'mfa'>('login');
+  const urlResetToken =
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('resetToken') ?? '' : '';
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'mfa'>(
+    urlResetToken ? 'forgot' : 'login'
+  );
   const [mfaMethod, setMfaMethod] = useState<'totp' | 'recovery'>('totp');
   const [mfaCode, setMfaCode] = useState('');
   const [email, setEmail] = useState('');
@@ -43,9 +47,11 @@ export function Auth({
   const [phone, setPhone] = useState(config.market.defaultPhonePrefix);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
-  const [resetToken, setResetToken] = useState('');
+  const [resetToken, setResetToken] = useState(urlResetToken);
   const [newPassword, setNewPassword] = useState('');
-  const [resetStep, setResetStep] = useState<'request' | 'confirm'>('request');
+  const [resetStep, setResetStep] = useState<'request' | 'confirm'>(
+    urlResetToken ? 'confirm' : 'request'
+  );
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
@@ -152,7 +158,9 @@ export function Auth({
             { method: 'POST', body: JSON.stringify({ token: resetToken.trim(), newPassword }) },
             false
           );
-          setInfo('Your password has been updated. Sign in with your new credentials.');
+          setInfo(
+            'Your password has been updated. Your covert duress password was cleared for security — set a new one in Settings after signing in.'
+          );
           setMode('login');
           setResetStep('request');
           setPassword('');
@@ -569,6 +577,16 @@ export function Auth({
 
               {mode === 'forgot' && resetStep === 'confirm' && (
                 <>
+                  <div
+                    role="status"
+                    className="flex items-start gap-2 rounded-[10px] border border-sr-warning bg-sr-warning-soft px-3.5 py-2.5 text-xs font-semibold text-sr-warning-soft-ink"
+                  >
+                    <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      Resetting your password clears your covert duress password for security. Set it again in
+                      Settings afterward if you use one.
+                    </span>
+                  </div>
                   <label className={LABEL_CLASS}>
                     One-time reset code
                     <input

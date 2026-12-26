@@ -493,8 +493,13 @@ export function verifySignedSessionToken(
     return null;
   }
   try {
-    const parsed = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as SessionClaims;
+    const parsed = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as SessionClaims & {
+      typ?: string;
+      scope?: string;
+    };
     if (!parsed || typeof parsed.sub !== 'string' || typeof parsed.exp !== 'number') return null;
+    // Never accept an offline SOS capability token as a session token.
+    if (parsed.typ === 'sos_capability' || parsed.scope === 'sos_only') return null;
     // Reject any token missing a valid numeric iat (required for session_revoked_before enforcement).
     if (typeof parsed.iat !== 'number' || !Number.isFinite(parsed.iat) || parsed.iat <= 0) {
       return null;
@@ -504,6 +509,132 @@ export function verifySignedSessionToken(
   } catch {
     return null;
   }
+}
+
+// ── Domain-Separated Offline SOS Capability Tokens ───────────────────────────
+export const OFFLINE_SOS_TOKEN_HEADER = 'x-saferoam-sos-token';
+export const OFFLINE_SOS_TOKEN_MAX_TTL_SECONDS = 24 * 60 * 60; // 24 hours
+export const OFFLINE_SOS_TOKEN_BUFFER_SECONDS = 2 * 60 * 60; // +2h buffer past expected journey end
+
+export interface OfflineSosTokenClaims {
+  readonly typ: 'sos_capability';
+  readonly scope: 'sos_only';
+  readonly sub: string;
+  readonly sessionId: string;
+  readonly jti: string;
+  readonly isDuress?: boolean;
+  readonly iat: number;
+  readonly iatMs: number;
+  readonly exp: number;
+}
+
+function deriveOfflineSosSigningKey(signingSecret: string): Buffer {
+  return crypto
+    .createHmac('sha256', signingSecret)
+    .update('saferoam:offline-sos-capability:v1')
+    .digest();
+}
+
+export function computeOfflineSosTtlSeconds(expectedDurationMinutes?: number | null): number {
+  const durationSec =
+    typeof expectedDurationMinutes === 'number' && Number.isFinite(expectedDurationMinutes) && expectedDurationMinutes > 0
+      ? Math.round(expectedDurationMinutes * 60)
+      : 60 * 60;
+  return Math.min(
+    OFFLINE_SOS_TOKEN_MAX_TTL_SECONDS,
+    Math.max(60 * 60, durationSec + OFFLINE_SOS_TOKEN_BUFFER_SECONDS)
+  );
+}
+
+export function signOfflineSosToken(
+  payload: {
+    sub: string;
+    sessionId: string;
+    jti: string;
+    isDuress?: boolean;
+  },
+  signingSecret: string,
+  ttlSeconds = OFFLINE_SOS_TOKEN_MAX_TTL_SECONDS,
+  nowMs = Date.now()
+): { token: string; expiresAt: string; expiresIn: number } {
+  const boundedTtl = Math.min(
+    OFFLINE_SOS_TOKEN_MAX_TTL_SECONDS,
+    Math.max(60, Math.floor(ttlSeconds))
+  );
+  const iat = Math.floor(nowMs / 1000);
+  const exp = iat + boundedTtl;
+  const claims: OfflineSosTokenClaims = {
+    typ: 'sos_capability',
+    scope: 'sos_only',
+    sub: payload.sub,
+    sessionId: payload.sessionId,
+    jti: payload.jti,
+    ...(payload.isDuress ? { isDuress: true } : {}),
+    iat,
+    iatMs: nowMs,
+    exp,
+  };
+  const body = Buffer.from(JSON.stringify(claims)).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', deriveOfflineSosSigningKey(signingSecret))
+    .update(body)
+    .digest('base64url');
+  return {
+    token: `${body}.${sig}`,
+    expiresAt: new Date(exp * 1000).toISOString(),
+    expiresIn: boundedTtl,
+  };
+}
+
+export function verifyOfflineSosToken(
+  token: string,
+  signingSecret: string,
+  nowMs = Date.now()
+): OfflineSosTokenClaims | null {
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [body, sig] = parts;
+  if (!body || !sig) return null;
+  const expected = crypto
+    .createHmac('sha256', deriveOfflineSosSigningKey(signingSecret))
+    .update(body)
+    .digest('base64url');
+  if (!timingSafeEqualString(sig, expected)) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as OfflineSosTokenClaims;
+    if (
+      !parsed ||
+      parsed.typ !== 'sos_capability' ||
+      parsed.scope !== 'sos_only' ||
+      typeof parsed.sub !== 'string' ||
+      !parsed.sub ||
+      typeof parsed.sessionId !== 'string' ||
+      !parsed.sessionId ||
+      typeof parsed.jti !== 'string' ||
+      !parsed.jti ||
+      typeof parsed.exp !== 'number' ||
+      typeof parsed.iat !== 'number' ||
+      !Number.isFinite(parsed.iat) ||
+      parsed.iat <= 0
+    ) {
+      return null;
+    }
+    if (parsed.exp < Math.floor(nowMs / 1000)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function shouldUseSecureCookies(env: NodeJS.ProcessEnv = process.env): boolean {
+  const nodeEnv = env.NODE_ENV?.trim().toLowerCase();
+  if (nodeEnv === 'production') return true;
+  const explicit = env.COOKIE_SECURE?.trim().toLowerCase();
+  if (explicit === 'true') return true;
+  if (explicit === 'false') return false;
+  return false;
 }
 
 // ── RFC 6238 TOTP MFA Primitives (pure Node crypto) ─────────────────────────

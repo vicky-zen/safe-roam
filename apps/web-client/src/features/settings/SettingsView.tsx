@@ -152,7 +152,8 @@ export function Settings({
       setChangeCurrentPwd('');
       setChangeNewPwd('');
       setChangeConfirmPwd('');
-      setNotice('Primary account password updated.');
+      setNotice('Primary account password updated. Please sign in again.');
+      await onLogout();
     } catch (reason) {
       const msg = message(reason);
       if (msg.toLowerCase().includes('current password')) setPwdErrors({ current: msg });
@@ -281,10 +282,10 @@ export function Settings({
 
         <button
           type="button"
-          className={`${BTN_SECONDARY} w-full`}
-          onClick={() => setConfirmSignOut(true)}
+          className={`${BTN_SECONDARY} min-h-[44px] w-full [overflow-wrap:anywhere]`}
+          onClick={() => void onLogout()}
         >
-          <LogOut className="h-4 w-4" aria-hidden="true" />
+          <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Sign out on this device</span>
         </button>
       </section>

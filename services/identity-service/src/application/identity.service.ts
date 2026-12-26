@@ -70,19 +70,51 @@ const ACCOUNT_LOCKOUT_MS = 15 * 60_000;
 const VERIFICATION_CODE_TTL_MS = 10 * 60_000;
 const VERIFICATION_RESEND_COOLDOWN_MS = 60_000;
 const VERIFICATION_MAX_ATTEMPTS = 5;
+const VERIFICATION_DAILY_CAP = 5;
+const VERIFICATION_IP_HOURLY_CAP = 10;
+const VERIFICATION_DAY_MS = 24 * 60 * 60_000;
+const VERIFICATION_HOUR_MS = 60 * 60_000;
+const RESET_REQUEST_ACCOUNT_CAP = 5;
+const RESET_REQUEST_IP_CAP = 10;
 const DELETION_GRACE_PERIOD_MS = DATA_RETENTION_POLICY.accountGracePeriodDays * 24 * 60 * 60_000;
+
+export interface VerificationDeliveryResult {
+  readonly status: 'sent' | 'not_configured' | 'failed' | 'unavailable';
+  readonly provider?: string;
+}
+
+export interface VerificationSendOutcome {
+  readonly channel: VerificationChannel;
+  readonly target: string;
+  readonly alreadyVerified: boolean;
+  readonly sent: boolean;
+  readonly status: 'sent' | 'already_verified' | 'not_configured' | 'failed' | 'unavailable';
+  readonly expiresAt?: string;
+  readonly message?: string;
+}
 
 export interface IdentityServiceHooks {
   readonly now?: () => number;
   readonly flushOutbox?: () => Promise<OutboxFlushResult & { readonly lastError?: string }>;
   readonly lockoutStore?: LoginLockoutStore;
+  readonly smsVerificationEnabled?: boolean;
+  readonly publicAppUrl?: string;
+  readonly exposeResetTokenPreview?: boolean;
   readonly onSendVerificationCode?: (input: {
     userId: string;
     channel: VerificationChannel;
     target: string;
+    recipientName?: string;
     code: string;
     expiresAt: string;
-  }) => Promise<void>;
+  }) => Promise<VerificationDeliveryResult | void>;
+  readonly onSendTransactionalEmail?: (input: {
+    to: string;
+    recipientName?: string;
+    subject: string;
+    textBody: string;
+    eventKey: string;
+  }) => Promise<VerificationDeliveryResult | void>;
   readonly onFinalizeUserDeletion?: (input: {
     userId: string;
     pseudonym: string;
@@ -93,6 +125,9 @@ export interface IdentityServiceHooks {
 export class IdentityApplicationService {
   private readonly lockoutStore: LoginLockoutStore;
   private readonly now: () => number;
+  private readonly verificationDailyCounts = new Map<string, number[]>();
+  private readonly verificationIpCounts = new Map<string, number[]>();
+  private readonly resetRequestCounts = new Map<string, number[]>();
 
   constructor(
     private readonly repo: IdentityRepository,
@@ -103,6 +138,33 @@ export class IdentityApplicationService {
   ) {
     this.now = hooks.now ?? (() => Date.now());
     this.lockoutStore = hooks.lockoutStore ?? new MemoryLoginLockoutStore(this.now);
+  }
+
+  private consumeSlidingWindow(
+    store: Map<string, number[]>,
+    key: string,
+    limit: number,
+    windowMs: number,
+    nowMs: number
+  ): { allowed: boolean; retryAfterSec: number } {
+    const cutoff = nowMs - windowMs;
+    const recent = (store.get(key) ?? []).filter((ts) => ts > cutoff);
+    if (recent.length >= limit) {
+      store.set(key, recent);
+      const oldest = recent[0] ?? nowMs;
+      const retryAfterSec = Math.max(1, Math.ceil((oldest + windowMs - nowMs) / 1000));
+      return { allowed: false, retryAfterSec };
+    }
+    recent.push(nowMs);
+    store.set(key, recent);
+    return { allowed: true, retryAfterSec: 0 };
+  }
+
+  private isSmsVerificationEnabled(): boolean {
+    if (typeof this.hooks.smsVerificationEnabled === 'boolean') {
+      return this.hooks.smsVerificationEnabled;
+    }
+    return process.env.SMS_VERIFICATION_ENABLED?.trim().toLowerCase() === 'true';
   }
 
   private async checkLoginLockout(key: string): Promise<void> {
@@ -169,7 +231,17 @@ export class IdentityApplicationService {
     duressPassword?: string;
     termsAccepted?: boolean;
     privacyAccepted?: boolean;
-  }): Promise<{ id: string; name: string; email: string; phone: string }> {
+    remoteAddress?: string;
+  }): Promise<{
+    id: string;
+    name: string;
+    email: string;
+    phone: string;
+    verification?: {
+      email?: VerificationSendOutcome;
+      phone?: VerificationSendOutcome;
+    };
+  }> {
     const name = String(input.name ?? '').trim();
     const email = String(input.email ?? '').trim().toLowerCase();
     const phone = String(input.phone ?? '').trim();
@@ -194,12 +266,40 @@ export class IdentityApplicationService {
 
     const existing = await this.repo.findUserByEmail(email);
     if (existing) {
-      throw new ConflictError('An account with this email already exists.');
+      // Anti-enumeration: return the same success shape without creating a duplicate
+      // and notify the existing account holder via transactional email.
+      if (this.hooks.onSendTransactionalEmail) {
+        await this.hooks
+          .onSendTransactionalEmail({
+            to: existing.email,
+            recipientName: existing.name,
+            subject: 'SafeRoam sign-up attempt with your email',
+            textBody:
+              'Someone tried to create a SafeRoam account using this email address. Your existing account is unchanged. If this was you, sign in or reset your password.',
+            eventKey: `dup-reg:${existing.id}:${Math.floor(this.now() / 60_000)}`,
+          })
+          .catch(() => undefined);
+      }
+      return {
+        id: crypto.randomUUID(),
+        name,
+        email,
+        phone,
+        verification: {
+          email: {
+            channel: 'email',
+            target: email,
+            alreadyVerified: false,
+            sent: true,
+            status: 'sent',
+          },
+        },
+      };
     }
 
     const salt = crypto.randomBytes(16).toString('hex');
     const duressSalt = input.duressPassword ? crypto.randomBytes(16).toString('hex') : null;
-    const now = new Date().toISOString();
+    const now = new Date(this.now()).toISOString();
     const user: IdentityUser = {
       id: crypto.randomUUID(),
       name,
@@ -222,7 +322,49 @@ export class IdentityApplicationService {
     };
 
     await this.repo.createUser(user);
-    return { id: user.id, name: user.name, email: user.email, phone: user.phone };
+
+    // Send email verification code on registration; never fail registration if delivery fails.
+    let emailOutcome: VerificationSendOutcome | undefined;
+    try {
+      emailOutcome = await this.requestVerification(user.id, 'email', input.remoteAddress);
+    } catch {
+      emailOutcome = {
+        channel: 'email',
+        target: user.email,
+        alreadyVerified: false,
+        sent: false,
+        status: 'failed',
+        message: "We couldn't send the code. Try again.",
+      };
+    }
+
+    // Only attempt phone OTP if SMS verification is enabled and a phone was provided.
+    let phoneOutcome: VerificationSendOutcome | undefined;
+    if (user.phone && this.isSmsVerificationEnabled()) {
+      try {
+        phoneOutcome = await this.requestVerification(user.id, 'phone', input.remoteAddress);
+      } catch {
+        phoneOutcome = {
+          channel: 'phone',
+          target: user.phone,
+          alreadyVerified: false,
+          sent: false,
+          status: 'failed',
+          message: "We couldn't send the code. Try again.",
+        };
+      }
+    }
+
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      verification: {
+        ...(emailOutcome ? { email: emailOutcome } : {}),
+        ...(phoneOutcome ? { phone: phoneOutcome } : {}),
+      },
+    };
   }
 
   public async login(input: {
@@ -471,7 +613,10 @@ export class IdentityApplicationService {
     };
   }
 
-  public async refreshSession(currentToken: string | null): Promise<{ token: string; expiresIn: number }> {
+  public async refreshSession(
+    currentToken: string | null,
+    meta?: { remoteAddress?: string; userAgent?: string }
+  ): Promise<{ token: string; expiresIn: number }> {
     if (!currentToken) {
       throw new UnauthorizedError('Authentication required.');
     }
@@ -484,10 +629,12 @@ export class IdentityApplicationService {
       throw new UnauthorizedError('Account not found.');
     }
 
+    const nowMs = this.now();
     // Rotate session token: revoke the old jti and mint a fresh short-lived token
     await this.repo.revokeSession(claims.jti, new Date(claims.exp * 1000).toISOString());
 
     const role: UserRole = user.role && isAdminRole(user.role) ? user.role : 'user';
+    const nextJti = crypto.randomUUID();
     const nextToken = signSessionToken(
       {
         sub: user.id,
@@ -497,11 +644,25 @@ export class IdentityApplicationService {
         isAdmin: isAdminRole(role),
         isDuress: claims.isDuress,
         mfaVerified: Boolean(claims.mfaVerified) && Boolean(user.mfaEnabled) && !claims.isDuress,
-        jti: crypto.randomUUID(),
+        jti: nextJti,
       },
       this.signingSecret,
-      900
+      900,
+      nowMs
     );
+
+    const sessionIso = new Date(nowMs).toISOString();
+    await this.repo.upsertUserSession({
+      jti: nextJti,
+      userId: user.id,
+      deviceLabel: describeUserAgent(meta?.userAgent),
+      userAgent: meta?.userAgent ? meta.userAgent.slice(0, 512) : null,
+      ipAddress: meta?.remoteAddress ? meta.remoteAddress.slice(0, 128) : null,
+      createdAt: sessionIso,
+      lastSeenAt: sessionIso,
+      expiresAt: new Date(nowMs + 900_000).toISOString(),
+      revokedAt: null,
+    });
 
     return { token: nextToken, expiresIn: 900 };
   }
@@ -821,22 +982,66 @@ export class IdentityApplicationService {
     };
   }
 
-  public async requestVerification(userId: string, channel: VerificationChannel) {
+  public async requestVerification(
+    userId: string,
+    channel: VerificationChannel,
+    remoteAddress?: string
+  ): Promise<VerificationSendOutcome> {
     const user = await this.repo.findUserById(userId);
     if (!user) throw new NotFoundError('User not found.');
     const target = channel === 'email' ? user.email : user.phone;
     if (!target) {
       throw new ValidationError(`No ${channel} address is configured on this account.`);
     }
+    if (channel === 'phone' && !this.isSmsVerificationEnabled()) {
+      return {
+        channel,
+        target,
+        alreadyVerified: Boolean(user.phoneVerified),
+        sent: false,
+        status: 'unavailable',
+        message: "Phone verification isn't available yet.",
+      };
+    }
     const alreadyVerified = channel === 'email' ? Boolean(user.emailVerified) : Boolean(user.phoneVerified);
     if (alreadyVerified) {
-      return { channel, target, alreadyVerified: true, sent: false };
+      return { channel, target, alreadyVerified: true, sent: false, status: 'already_verified' };
     }
 
     const nowMs = this.now();
     const latest = await this.repo.findLatestVerificationCode(userId, channel);
     if (latest && nowMs - Date.parse(latest.createdAt) < VERIFICATION_RESEND_COOLDOWN_MS) {
       throw new RateLimitError(`Please wait a moment before requesting another ${channel} verification code.`);
+    }
+
+    const dailyCheck = this.consumeSlidingWindow(
+      this.verificationDailyCounts,
+      `${userId}:${channel}`,
+      VERIFICATION_DAILY_CAP,
+      VERIFICATION_DAY_MS,
+      nowMs
+    );
+    if (!dailyCheck.allowed) {
+      throw new RateLimitError(
+        `Daily verification limit reached for ${channel}. Please try again later.`,
+        dailyCheck.retryAfterSec
+      );
+    }
+
+    if (remoteAddress) {
+      const ipCheck = this.consumeSlidingWindow(
+        this.verificationIpCounts,
+        remoteAddress,
+        VERIFICATION_IP_HOURLY_CAP,
+        VERIFICATION_HOUR_MS,
+        nowMs
+      );
+      if (!ipCheck.allowed) {
+        throw new RateLimitError(
+          'Too many verification requests from this network. Please try again later.',
+          ipCheck.retryAfterSec
+        );
+      }
     }
 
     const code = String(crypto.randomInt(100000, 1000000));
@@ -854,8 +1059,51 @@ export class IdentityApplicationService {
       createdAt: new Date(nowMs).toISOString(),
     });
 
-    if (this.hooks.onSendVerificationCode) {
-      await this.hooks.onSendVerificationCode({ userId, channel, target, code, expiresAt });
+    if (!this.hooks.onSendVerificationCode) {
+      return {
+        channel,
+        target,
+        alreadyVerified: false,
+        sent: false,
+        status: 'not_configured',
+        message: "We couldn't send the code. Try again.",
+      };
+    }
+
+    let deliveryResult: VerificationDeliveryResult | void;
+    try {
+      deliveryResult = await this.hooks.onSendVerificationCode({
+        userId,
+        channel,
+        target,
+        recipientName: user.name,
+        code,
+        expiresAt,
+      });
+    } catch {
+      return {
+        channel,
+        target,
+        alreadyVerified: false,
+        sent: false,
+        status: 'failed',
+        message: "We couldn't send the code. Try again.",
+      };
+    }
+
+    const normalizedStatus = deliveryResult?.status ?? 'sent';
+    if (normalizedStatus !== 'sent') {
+      return {
+        channel,
+        target,
+        alreadyVerified: false,
+        sent: false,
+        status: normalizedStatus,
+        message:
+          normalizedStatus === 'unavailable'
+            ? "Phone verification isn't available yet."
+            : "We couldn't send the code. Try again.",
+      };
     }
 
     await this.outbox.enqueue(
@@ -872,15 +1120,21 @@ export class IdentityApplicationService {
       `verify-req:${userId}:${channel}:${nowMs}`
     );
 
-    return { channel, target, alreadyVerified: false, sent: true, expiresAt };
+    return { channel, target, alreadyVerified: false, sent: true, status: 'sent', expiresAt };
   }
 
   public async confirmVerification(userId: string, channel: VerificationChannel, code: string) {
     const user = await this.repo.findUserById(userId);
     if (!user) throw new NotFoundError('User not found.');
+    const currentTarget = channel === 'email' ? user.email : user.phone;
     const latest = await this.repo.findLatestVerificationCode(userId, channel);
     if (!latest || latest.consumedAt) {
       throw new ValidationError(`No active ${channel} verification code found. Request a new code.`);
+    }
+    if (!currentTarget || latest.target.trim().toLowerCase() !== currentTarget.trim().toLowerCase()) {
+      throw new ValidationError(
+        `Your ${channel} changed since this code was sent. Request a new code.`
+      );
     }
     const nowMs = this.now();
     if (Date.parse(latest.expiresAt) <= nowMs) {
@@ -908,6 +1162,26 @@ export class IdentityApplicationService {
       emailVerified: Boolean(updated?.emailVerified),
       phoneVerified: Boolean(updated?.phoneVerified),
     };
+  }
+
+  public async isSessionActiveForSos(
+    userId: string,
+    jti: string,
+    iatMs: number
+  ): Promise<{ active: boolean; reason?: string }> {
+    const revoked = await this.repo.isSessionRevoked(jti);
+    if (revoked) return { active: false, reason: 'session_revoked' };
+    const user = await this.repo.findUserById(userId);
+    if (!user || user.deletedAt || user.deletionFinalizedAt) {
+      return { active: false, reason: 'user_inactive' };
+    }
+    if (user.sessionRevokedBefore) {
+      const revokedBeforeMs = Date.parse(user.sessionRevokedBefore);
+      if (Number.isFinite(revokedBeforeMs) && iatMs <= revokedBeforeMs) {
+        return { active: false, reason: 'session_revoked_before' };
+      }
+    }
+    return { active: true };
   }
 
   public async listSessions(userId: string, currentJti: string | null) {
@@ -1148,14 +1422,44 @@ export class IdentityApplicationService {
     const nextHash = derivePasswordHash(newPassword, nextSalt).toString('hex');
     await this.repo.updateUserPasswords(userId, nextSalt, nextHash, undefined, effectiveDuressSalt);
 
-    // Revoke current session token so callers must re-authenticate with fresh credentials
+    // Revoke ALL active sessions so every device (and any offline SOS tokens) must re-authenticate
+    const revokedBeforeIso = new Date(this.now()).toISOString();
+    await this.repo.setSessionRevokedBefore(userId, revokedBeforeIso);
+    await this.repo.revokeOtherUserSessions(userId, '__none__', revokedBeforeIso);
     if (currentToken) {
       await this.logout(currentToken);
     }
   }
 
-  public async requestPasswordReset(emailRaw: string): Promise<{ resetTokenPreview?: string }> {
+  public async requestPasswordReset(
+    emailRaw: string,
+    remoteAddress?: string
+  ): Promise<{ resetTokenPreview?: string }> {
     const email = emailRaw.trim().toLowerCase();
+    const nowMs = this.now();
+    const accountCheck = this.consumeSlidingWindow(
+      this.resetRequestCounts,
+      `email:${email}`,
+      RESET_REQUEST_ACCOUNT_CAP,
+      VERIFICATION_HOUR_MS,
+      nowMs
+    );
+    if (!accountCheck.allowed) {
+      throw new RateLimitError('Too many password reset requests. Please try again later.', accountCheck.retryAfterSec);
+    }
+    if (remoteAddress) {
+      const ipCheck = this.consumeSlidingWindow(
+        this.resetRequestCounts,
+        `ip:${remoteAddress}`,
+        RESET_REQUEST_IP_CAP,
+        VERIFICATION_HOUR_MS,
+        nowMs
+      );
+      if (!ipCheck.allowed) {
+        throw new RateLimitError('Too many password reset requests. Please try again later.', ipCheck.retryAfterSec);
+      }
+    }
+
     const user = await this.repo.findUserByEmail(email);
     if (!user) {
       // Anti-enumeration: never reveal whether email exists
@@ -1165,10 +1469,32 @@ export class IdentityApplicationService {
     await this.repo.createPasswordResetToken({
       tokenHash: hashOpaqueToken(rawToken),
       userId: user.id,
-      expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+      expiresAt: new Date(nowMs + 30 * 60_000).toISOString(),
       usedAt: null,
     });
-    return process.env.NODE_ENV === 'production' ? {} : { resetTokenPreview: rawToken };
+
+    const appOrigin = (this.hooks.publicAppUrl ?? process.env.PUBLIC_APP_URL ?? process.env.FRONTEND_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
+    const resetLink = `${appOrigin}/?resetToken=${encodeURIComponent(rawToken)}`;
+
+    if (this.hooks.onSendTransactionalEmail) {
+      await this.hooks
+        .onSendTransactionalEmail({
+          to: user.email,
+          recipientName: user.name,
+          subject: 'Reset your SafeRoam password',
+          textBody:
+            `Use this link to reset your SafeRoam password (expires in 30 minutes):\n${resetLink}\n\n` +
+            `Or enter this one-time code: ${rawToken}\n\n` +
+            `Important: Resetting your password clears your covert duress password for security. Please set a new duress password in Settings afterward if you use one.\n\n` +
+            `If you did not request this, you can safely ignore this email.`,
+          eventKey: `pw-reset:${user.id}:${nowMs}`,
+        })
+        .catch(() => undefined);
+    }
+
+    const allowPreview =
+      this.hooks.exposeResetTokenPreview === true || process.env.NODE_ENV === 'test';
+    return allowPreview ? { resetTokenPreview: rawToken } : {};
   }
 
   public async resetPassword(rawToken: string, newPassword: string): Promise<void> {
@@ -1185,7 +1511,10 @@ export class IdentityApplicationService {
     const nextSalt = crypto.randomBytes(16).toString('hex');
     const nextHash = derivePasswordHash(newPassword, nextSalt).toString('hex');
     await this.repo.updateUserPasswords(user.id, nextSalt, nextHash, null, null);
-    this.clearLoginFailures(`email:${user.email}`);
+    const revokedBeforeIso = new Date(this.now()).toISOString();
+    await this.repo.setSessionRevokedBefore(user.id, revokedBeforeIso);
+    await this.repo.revokeOtherUserSessions(user.id, '__none__', revokedBeforeIso);
+    await this.clearLoginFailures(`email:${user.email}`);
   }
 
   public async updateFcmToken(userId: string, fcmToken: string | null): Promise<void> {

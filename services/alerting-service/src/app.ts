@@ -11,6 +11,8 @@ import {
   escalationPolicyBodySchema,
   InMemoryOutbox,
   internalAdminAlertEmailBodySchema,
+  internalSendTransactionalEmailBodySchema,
+  internalSendVerificationBodySchema,
   KAFKA_TOPICS,
   KafkaEventConsumer,
   KafkaEventPublisher,
@@ -156,6 +158,15 @@ export function createAlertingApp(options: AlertingAppOptions = {}) {
   const outbox = options.outbox ?? new InMemoryOutbox();
   const deadLetters = options.deadLetters ?? new InMemoryDeadLetterRepository();
   const providers = options.providers ?? createNotificationProvidersFromEnv(process.env);
+  if (
+    !options.providers &&
+    process.env.NODE_ENV?.trim().toLowerCase() === 'production' &&
+    (!providers.email || !providers.email.isConfigured())
+  ) {
+    throw new Error(
+      'Missing required email provider configuration in production environment. Set SENDGRID_API_KEY + SENDGRID_FROM_EMAIL or SMTP_HOST + SMTP_FROM for verification and password-reset emails.'
+    );
+  }
 
   const identityUrl = (options.identityServiceUrl ?? process.env.IDENTITY_SERVICE_URL ?? '').trim();
   const targetResolver: NotificationTargetResolver | null =
@@ -435,6 +446,121 @@ export function createAlertingApp(options: AlertingAppOptions = {}) {
           ctx.traceparent
         );
         ctx.sendJson(200, { success: true, data: resolved });
+        return true;
+      }
+
+      // ── Isolated Verification & Transactional Notification Routes (never touch SOS queues) ──
+      if (ctx.method === 'POST' && ctx.pathname === '/internal/v1/notifications/verification') {
+        const body = parseWithSchema(
+          internalSendVerificationBodySchema,
+          await ctx.readJson(),
+          'verification notification'
+        );
+        const provider = body.channel === 'email' ? providers.email : providers.sms;
+        if (!provider || !provider.isConfigured()) {
+          ctx.sendJson(200, {
+            success: true,
+            data: {
+              status: 'not_configured',
+              provider: provider?.providerName ?? 'none',
+              channel: body.channel,
+            },
+          });
+          return true;
+        }
+
+        const isEmail = body.channel === 'email';
+        const subject = isEmail ? 'Your SafeRoam verification code' : 'SafeRoam verification';
+        const textBody = isEmail
+          ? `Your SafeRoam verification code is ${body.code}. It expires in 10 minutes. If you did not request this, you can safely ignore this email.`
+          : `Your SafeRoam verification code is ${body.code}. It expires in 10 minutes.`;
+
+        try {
+          const dispatched = await provider.send({
+            deliveryId: `verify-${body.eventKey}-${crypto.randomUUID()}`,
+            alertId: body.eventKey,
+            destination: body.target,
+            contactName: body.recipientName ?? 'SafeRoam user',
+            subject,
+            body: textBody,
+            responseUrl: '',
+          });
+          ctx.sendJson(200, {
+            success: true,
+            data: {
+              status: 'sent',
+              provider: dispatched.provider,
+              providerMessageId: dispatched.providerMessageId,
+              channel: body.channel,
+            },
+          });
+        } catch (err) {
+          server.logger.warn('Verification delivery failed', {
+            channel: body.channel,
+            provider: provider.providerName,
+            error: err instanceof Error ? err.message : String(err),
+          });
+          ctx.sendJson(200, {
+            success: true,
+            data: {
+              status: 'failed',
+              provider: provider.providerName,
+              channel: body.channel,
+            },
+          });
+        }
+        return true;
+      }
+
+      if (ctx.method === 'POST' && ctx.pathname === '/internal/v1/notifications/transactional-email') {
+        const body = parseWithSchema(
+          internalSendTransactionalEmailBodySchema,
+          await ctx.readJson(),
+          'transactional email'
+        );
+        const emailProvider = providers.email;
+        if (!emailProvider || !emailProvider.isConfigured()) {
+          ctx.sendJson(200, {
+            success: true,
+            data: {
+              status: 'not_configured',
+              provider: emailProvider?.providerName ?? 'none',
+            },
+          });
+          return true;
+        }
+
+        try {
+          const dispatched = await emailProvider.send({
+            deliveryId: `tx-email-${body.eventKey}-${crypto.randomUUID()}`,
+            alertId: body.eventKey,
+            destination: body.to,
+            contactName: body.recipientName ?? 'SafeRoam user',
+            subject: body.subject,
+            body: body.textBody,
+            responseUrl: '',
+          });
+          ctx.sendJson(200, {
+            success: true,
+            data: {
+              status: 'sent',
+              provider: dispatched.provider,
+              providerMessageId: dispatched.providerMessageId,
+            },
+          });
+        } catch (err) {
+          server.logger.warn('Transactional email delivery failed', {
+            provider: emailProvider.providerName,
+            error: err instanceof Error ? err.message : String(err),
+          });
+          ctx.sendJson(200, {
+            success: true,
+            data: {
+              status: 'failed',
+              provider: emailProvider.providerName,
+            },
+          });
+        }
         return true;
       }
 

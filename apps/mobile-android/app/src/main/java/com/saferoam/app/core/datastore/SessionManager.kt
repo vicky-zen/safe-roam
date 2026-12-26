@@ -9,5 +9,8 @@ interface SessionManager {
     var activeTripId: String?
     var batteryOptimization: Boolean
     var smsFallbackEnabled: Boolean
+    var offlineSosToken: String?
+        get() = null
+        set(_) {}
     fun clearSession()
 }
