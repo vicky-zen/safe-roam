@@ -48,11 +48,6 @@ x-planned-routes:
     - false_positive
     - manual_handoff_confirmed
     - emergency_services_called
-  knownBugs:
-    - method: GET
-      path: /sessions/track/{shareToken}/grant
-      caller: apps/web-client/src/lib/tracking.ts
-      status: unimplemented_in_backend_and_mock
   plannedClientRoutes:
     - "GET /api/health"
     - "POST /auth/send-otp, /auth/verify-otp, /auth/resend-otp"

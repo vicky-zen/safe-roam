@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/api';
-import type { LiveLocation } from '../../lib/tracking';
 import { BTN_PRIMARY, BTN_BRAND, message, BrandMark, StatusTag } from '../../lib/ui';
 import type { TrackingPage, ClientConfig } from '../../types/app';
 import { ThemeToggle } from '../../components/ui/ThemeToggle';
 
 export function PublicTracking({ token, config }: { token: string; config: ClientConfig }) {
   const [tracking, setTracking] = useState<TrackingPage | null>(null);
-  const [live, setLive] = useState<LiveLocation | null>(null);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
@@ -24,17 +22,6 @@ export function PublicTracking({ token, config }: { token: string; config: Clien
     const timer = window.setInterval(() => void load(), 15_000);
     return () => clearInterval(timer);
   }, [load]);
-
-  useEffect(() => {
-    let stop: () => void = () => {};
-    void import('../../lib/tracking')
-      .then(({ connectLiveTracking }) => connectLiveTracking(token, setLive))
-      .then((cleanup) => {
-        stop = cleanup;
-      })
-      .catch(() => undefined);
-    return () => stop();
-  }, [token]);
 
   if (error) {
     return (
@@ -58,8 +45,8 @@ export function PublicTracking({ token, config }: { token: string; config: Clien
       </div>
     );
   }
-  const lat = live?.lat ?? tracking.lastLat;
-  const lng = live?.lng ?? tracking.lastLng;
+  const lat = tracking.lastLat;
+  const lng = tracking.lastLng;
   const mapsUrl = lat && lng ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}` : null;
 
   return (
@@ -84,8 +71,8 @@ export function PublicTracking({ token, config }: { token: string; config: Clien
           <div className="flex flex-wrap justify-between gap-2 py-3">
             <dt className="text-[#5C6270] dark:text-[#949BA8]">Last update</dt>
             <dd className="font-mono text-xs font-semibold text-[#111318] dark:text-[#F5F3EF] tabular">
-              {live?.pingedAt ?? tracking.lastPingAt
-                ? new Date(live?.pingedAt ?? tracking.lastPingAt!).toLocaleString()
+              {tracking.lastPingAt
+                ? new Date(tracking.lastPingAt).toLocaleString()
                 : 'Waiting…'}
             </dd>
           </div>
