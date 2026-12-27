@@ -127,9 +127,7 @@ kapt {
     correctErrorTypes = true
 }
 
-tasks.withType<com.google.gms.googleservices.GoogleServicesTask>().configureEach {
-    googleServicesJsonFiles.setFrom(googleServicesConfigFile)
-}
+googleServicesConfigFile.asFile.copyTo(layout.projectDirectory.file("google-services.json").asFile, overwrite = true)
 
 dependencies {
   val composeBom = platform(libs.androidx.compose.bom)
