@@ -5,7 +5,7 @@ cd /d "%~dp0"
 echo Stopping any existing SafeRoam instances on ports 3000, 4000, 4200...
 for %%P in (3000 4000 4200) do (
   for /f "tokens=5" %%A in ('netstat -ano -p tcp ^| findstr /R /C:":%%P .*LISTENING"') do (
-    taskkill /F /PID %%A >nul 2>nul
+    taskkill /F /T /PID %%A >nul 2>nul
   )
 )
 timeout /t 1 /nobreak >nul
