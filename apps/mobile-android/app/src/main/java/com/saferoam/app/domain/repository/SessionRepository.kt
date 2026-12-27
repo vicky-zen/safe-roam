@@ -5,13 +5,14 @@ import com.saferoam.app.data.remote.dto.*
 
 interface SessionRepository {
     suspend fun startSession(
-        originLat: Double,
-        originLng: Double,
+        originLat: Double?,
+        originLng: Double?,
         originAddress: String?,
-        destLat: Double,
-        destLng: Double,
+        destLat: Double?,
+        destLng: Double?,
         destAddress: String?,
-        transportMode: String
+        transportMode: String,
+        expectedDurationS: Int? = null
     ): Result<StartSessionResponse>
 
     suspend fun getActiveSession(): Result<ActiveSessionSummary>

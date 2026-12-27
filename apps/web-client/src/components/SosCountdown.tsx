@@ -12,6 +12,7 @@ export interface SosCountdownProps {
   emergencyNumber?: string;
   countdownSeconds?: number;
   isOffline?: boolean;
+  offlineHint?: string;
   disabled?: boolean;
 }
 
@@ -31,6 +32,7 @@ export function SosCountdown({
   emergencyNumber = '112',
   countdownSeconds = SOS_COUNTDOWN_SECONDS,
   isOffline = false,
+  offlineHint,
   disabled = false,
 }: SosCountdownProps) {
   const [remainingMs, setRemainingMs] = useState<number | null>(null);
@@ -150,7 +152,8 @@ export function SosCountdown({
           </div>
           <p className="text-sm leading-snug">
             {isOffline
-              ? 'You are offline — this SOS will be saved locally to send when signal returns. Call 112 right now for immediate help.'
+              ? offlineHint ??
+                'You are offline — this SOS will be saved locally to send when signal returns. Call 112 right now for immediate help.'
               : 'Tap "Send SOS now" to alert immediately, or cancel if tapped by mistake.'}
           </p>
           <div
@@ -215,7 +218,8 @@ export function SosCountdown({
       <strong className="text-2xl font-bold tracking-wide">Send SOS</strong>
       <span className="max-w-xs text-sm font-medium text-white/95">
         {isOffline
-          ? 'Offline — saves SOS locally for retry when signal returns. Call 112 for urgent help.'
+          ? offlineHint ??
+            'Offline — saves SOS locally for retry when signal returns. Call 112 for urgent help.'
           : `Starts a ${countdownSeconds}-second countdown. You can cancel or tap Send SOS now immediately.`}
       </span>
     </button>

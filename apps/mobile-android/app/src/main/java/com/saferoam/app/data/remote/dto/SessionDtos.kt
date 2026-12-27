@@ -11,15 +11,15 @@ data class SessionMetadata(
 @Serializable
 data class StartSessionRequest(
     @kotlinx.serialization.SerialName("originLat")
-    val originLat: Double,
+    val originLat: Double? = null,
     @kotlinx.serialization.SerialName("originLng")
-    val originLng: Double,
+    val originLng: Double? = null,
     @kotlinx.serialization.SerialName("originAddress")
     val originAddress: String? = null,
     @kotlinx.serialization.SerialName("destLat")
-    val destLat: Double,
+    val destLat: Double? = null,
     @kotlinx.serialization.SerialName("destLng")
-    val destLng: Double,
+    val destLng: Double? = null,
     @kotlinx.serialization.SerialName("destAddress")
     val destAddress: String? = null,
     @kotlinx.serialization.SerialName("transportMode")

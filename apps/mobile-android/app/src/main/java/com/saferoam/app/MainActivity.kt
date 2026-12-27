@@ -115,53 +115,86 @@ class MainActivity : ComponentActivity() {
         return super.onKeyDown(keyCode, event)
     }
 
+    private fun notifyHardwareSosNotSent(reason: String, error: Throwable? = null) {
+        if (error != null) {
+            Timber.e(error, reason)
+        } else {
+            Timber.w(reason)
+        }
+        runOnUiThread {
+            android.widget.Toast.makeText(
+                this@MainActivity,
+                "SOS was NOT sent. Opening 112 dialler.",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+            startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:112")))
+        }
+    }
+
     private fun triggerSosFromHardware() {
         val activeTripId = sessionManager.activeTripId
         if (activeTripId != null) {
             lifecycleScope.launch {
                 try {
                     safetyHardwareManager.startEmergencySignals(activeTripId)
-                    sessionRepository.triggerSos(activeTripId, "Hardware button trigger SOS")
-                    runOnUiThread {
-                        navController?.navigate(Screen.SosDashboard.route)
+                    val sosResult = sessionRepository.triggerSos(activeTripId, "Hardware button trigger SOS")
+                    sosResult.onSuccess {
+                        runOnUiThread {
+                            navController?.navigate(Screen.SosDashboard.route)
+                        }
+                    }.onFailure { err ->
+                        notifyHardwareSosNotSent("Failed to trigger hardware SOS", err)
                     }
                 } catch (e: Exception) {
-                    Timber.e(e, "Failed to trigger hardware SOS")
+                    notifyHardwareSosNotSent("Failed to trigger hardware SOS", e)
                 }
             }
         } else {
             lifecycleScope.launch {
                 try {
-                    val fusedLocationClient = com.google.android.gms.location.LocationServices.getFusedLocationProviderClient(this@MainActivity)
-                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                        runOnUiThread { startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:112"))) }
-                        return@launch
+                    val loc = if (ContextCompat.checkSelfPermission(
+                            this@MainActivity,
+                            Manifest.permission.ACCESS_FINE_LOCATION
+                        ) == PackageManager.PERMISSION_GRANTED
+                    ) {
+                        val fusedLocationClient =
+                            com.google.android.gms.location.LocationServices.getFusedLocationProviderClient(this@MainActivity)
+                        runCatching { fusedLocationClient.lastLocation.await() }.getOrNull()
+                    } else {
+                        null
                     }
-                    val loc = runCatching { fusedLocationClient.lastLocation.await() }.getOrNull()
-                    if (loc == null) {
-                        Timber.w("Could not fetch a location for hardware SOS")
-                        runOnUiThread { startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:112"))) }
-                        return@launch
+
+                    val sosMessage = if (loc == null) {
+                        "Hardware button trigger SOS. Location unknown."
+                    } else {
+                        "Hardware button trigger SOS"
                     }
 
                     val result = sessionRepository.startSession(
-                        originLat = loc.latitude,
-                        originLng = loc.longitude,
-                        originAddress = "Current SOS location",
-                        destLat = loc.latitude,
-                        destLng = loc.longitude,
-                        destAddress = "Current SOS location",
-                        transportMode = "walk"
+                        originLat = loc?.latitude,
+                        originLng = loc?.longitude,
+                        originAddress = if (loc != null) "Current SOS location" else null,
+                        destLat = loc?.latitude,
+                        destLng = loc?.longitude,
+                        destAddress = "Emergency SOS",
+                        transportMode = "walk",
+                        expectedDurationS = 1800
                     )
                     result.onSuccess { session ->
                         safetyHardwareManager.startEmergencySignals(session.sessionId)
-                        sessionRepository.triggerSos(session.sessionId, "Hardware button trigger SOS")
-                        runOnUiThread {
-                            navController?.navigate(Screen.SosDashboard.route)
+                        val sosResult = sessionRepository.triggerSos(session.sessionId, sosMessage)
+                        sosResult.onSuccess {
+                            runOnUiThread {
+                                navController?.navigate(Screen.SosDashboard.route)
+                            }
+                        }.onFailure { err ->
+                            notifyHardwareSosNotSent("Failed to send SOS on emergency session", err)
                         }
+                    }.onFailure { err ->
+                        notifyHardwareSosNotSent("Failed to create emergency session via hardware buttons", err)
                     }
                 } catch (e: Exception) {
-                    Timber.e(e, "Failed to create emergency session via hardware buttons")
+                    notifyHardwareSosNotSent("Failed to create emergency session via hardware buttons", e)
                 }
             }
         }

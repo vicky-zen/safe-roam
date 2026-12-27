@@ -28,13 +28,14 @@ class SessionRepositoryImpl @Inject constructor(
 ) : SessionRepository {
 
     private fun buildAndValidateStartSessionRequest(
-        originLat: Double,
-        originLng: Double,
+        originLat: Double?,
+        originLng: Double?,
         originAddress: String?,
-        destLat: Double,
-        destLng: Double,
+        destLat: Double?,
+        destLng: Double?,
         destAddress: String?,
-        transportMode: String
+        transportMode: String,
+        expectedDurationS: Int? = null
     ): Result<StartSessionRequest> {
         val request = StartSessionRequest(
             originLat = originLat,
@@ -44,8 +45,7 @@ class SessionRepositoryImpl @Inject constructor(
             destLng = destLng,
             destAddress = destAddress?.takeIf { it.isNotBlank() },
             transportMode = transportMode.ifBlank { "walking" },
-            // Computation for duration/distance would go here if not already provided
-            expectedDurationS = null,
+            expectedDurationS = expectedDurationS,
             distanceMeters = null,
             routePolyline = null
         )
@@ -54,16 +54,17 @@ class SessionRepositoryImpl @Inject constructor(
     }
 
     override suspend fun startSession(
-        originLat: Double,
-        originLng: Double,
+        originLat: Double?,
+        originLng: Double?,
         originAddress: String?,
-        destLat: Double,
-        destLng: Double,
+        destLat: Double?,
+        destLng: Double?,
         destAddress: String?,
-        transportMode: String
+        transportMode: String,
+        expectedDurationS: Int?
     ): Result<StartSessionResponse> {
         val requestResult = buildAndValidateStartSessionRequest(
-            originLat, originLng, originAddress, destLat, destLng, destAddress, transportMode
+            originLat, originLng, originAddress, destLat, destLng, destAddress, transportMode, expectedDurationS
         )
         if (requestResult.isFailure) return Result.failure(requestResult.exceptionOrNull() ?: Exception("Unknown error"))
 

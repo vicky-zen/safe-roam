@@ -29,6 +29,11 @@ import {
   subscribeViewPop,
 } from '../lib/historyStack';
 import { runSosWithGuardTimeout } from '../lib/sosGuard';
+import {
+  getBestEffortBrowserLocation,
+  resolveIdleSosSession,
+  type EmergencySessionStartResponse,
+} from '../lib/idleSos';
 
 const Auth = lazy(() => import('../features/auth/AuthView'));
 const Home = lazy(() => import('../features/journey/HomeView'));
@@ -68,6 +73,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
   const largeTitleSentinelRef = useRef<HTMLDivElement | null>(null);
   const [largeTitleCollapsed, setLargeTitleCollapsed] = useState(false);
   const sosInFlightRef = useRef(false);
+  const sosCreatingRef = useRef(false);
   const viewRef = useRef<View>(view);
   viewRef.current = view;
 
@@ -345,21 +351,71 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
   }, [active, capturePing]);
 
   async function triggerSos(source = 'manual') {
+    if (sosCreatingRef.current || sosInFlightRef.current) {
+      return;
+    }
     const sosSource: 'manual' | 'shake' = source === 'shake' ? 'shake' : 'manual';
-    if (!active) {
+    let targetSession: Pick<
+      Session,
+      'sessionId' | 'lastLat' | 'lastLng' | 'offlineSosToken' | 'offlineSosTokenExpiresAt'
+    > | null = active;
+
+    if (!targetSession) {
       if (!navigator.onLine) {
+        setSosTimedOut(true);
+        setNotice('');
         setError(
           `SOS has NOT been sent — you are offline. Call or text ${config.market.emergencyNumber} directly.`
         );
-      } else {
-        setNotice('Start a monitored journey before sending a journey SOS.');
+        return;
       }
-      return;
+
+      sosCreatingRef.current = true;
+      setSosTimedOut(false);
+      setError('');
+      setNotice('Starting emergency session…');
+      let resolved;
+      try {
+        resolved = await resolveIdleSosSession({
+          getBestEffortLocation: () => getBestEffortBrowserLocation(),
+          startEmergencySession: (payload, signal) =>
+            api<EmergencySessionStartResponse>('/sessions/start', {
+              method: 'POST',
+              body: JSON.stringify(payload),
+              signal,
+            }),
+          fetchActiveSession: () => api<Session | null>('/sessions/active'),
+          clientPlatform: /iPad|iPhone|iPod/.test(navigator.userAgent) ? 'ios_pwa' : 'web',
+          isConflictError: (reason) => reason instanceof ApiError && reason.status === 409,
+        });
+      } finally {
+        sosCreatingRef.current = false;
+      }
+
+      if (!resolved.ok) {
+        setSosTimedOut(true);
+        setNotice('');
+        setError(
+          `SOS has NOT been sent. Could not start an emergency session. Call or text ${config.market.emergencyNumber} directly.`
+        );
+        return;
+      }
+
+      targetSession = resolved.session;
+      if (targetSession.offlineSosToken) {
+        saveSessionSosToken(
+          targetSession.sessionId,
+          targetSession.offlineSosToken,
+          targetSession.offlineSosTokenExpiresAt
+        );
+      }
+      // Show active session immediately so user sees SOS is active and can end it via "I arrived safely".
+      void loadSession();
     }
 
     const idempotencyKey = crypto.randomUUID();
-    const parsedLat = active.lastLat != null ? Number(active.lastLat) : null;
-    const parsedLng = active.lastLng != null ? Number(active.lastLng) : null;
+    const parsedLat = targetSession.lastLat != null ? Number(targetSession.lastLat) : null;
+    const parsedLng = targetSession.lastLng != null ? Number(targetSession.lastLng) : null;
     const lastLat = parsedLat !== null && Number.isFinite(parsedLat) ? parsedLat : null;
     const lastLng = parsedLng !== null && Number.isFinite(parsedLng) ? parsedLng : null;
     const locationUnknown = lastLat === null || lastLng === null;
@@ -371,14 +427,14 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
     if (!navigator.onLine) {
       await queueSos({
         id: idempotencyKey,
-        sessionId: active.sessionId,
+        sessionId: targetSession.sessionId,
         message: sosMessage,
         source: sosSource,
         capturedAt: Date.now(),
         lastLat,
         lastLng,
-        offlineSosToken: active.offlineSosToken ?? getSessionSosToken(active.sessionId),
-        offlineSosTokenExpiresAt: active.offlineSosTokenExpiresAt ?? null,
+        offlineSosToken: targetSession.offlineSosToken ?? getSessionSosToken(targetSession.sessionId),
+        offlineSosTokenExpiresAt: targetSession.offlineSosTokenExpiresAt ?? null,
       });
       await requestBackgroundSync();
       setNotice('');
@@ -395,7 +451,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
           alertId?: string;
           deliveryStatus?: 'dispatched' | 'queued_for_retry';
           deliveryError?: string;
-        }>(`/sessions/${active.sessionId}/sos`, {
+        }>(`/sessions/${targetSession.sessionId}/sos`, {
           method: 'POST',
           headers: { 'x-idempotency-key': idempotencyKey },
           body: JSON.stringify({ message: sosMessage }),
@@ -411,7 +467,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
       onTimeoutQueue: async () => {
         await queueSos({
           id: idempotencyKey,
-          sessionId: active.sessionId,
+          sessionId: targetSession.sessionId,
           message: sosMessage,
           source: sosSource,
           capturedAt: Date.now(),
@@ -460,7 +516,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
     if (isNetworkFailure) {
       await queueSos({
         id: idempotencyKey,
-        sessionId: active.sessionId,
+        sessionId: targetSession.sessionId,
         message: sosMessage,
         source: sosSource,
         capturedAt: Date.now(),

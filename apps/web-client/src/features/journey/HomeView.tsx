@@ -500,6 +500,13 @@ export function Home({
 
           {/* Right Summary Column */}
           <div className="space-y-4 lg:col-span-5">
+            <SosCountdown
+              onSend={onSos}
+              emergencyNumber={config.market.emergencyNumber}
+              isOffline={isOffline}
+              offlineHint={`Offline — SOS cannot be sent without a connection. Call ${config.market.emergencyNumber} for urgent help.`}
+            />
+
             <div className="rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6">
               <p className="text-xs font-bold tracking-wide text-sr-ink-muted">
                 Safety readiness

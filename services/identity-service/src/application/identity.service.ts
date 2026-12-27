@@ -797,9 +797,11 @@ export class IdentityApplicationService {
       mfaRecoveryCodeHashes: [],
     });
 
+    let isDuress = false;
     if (currentToken) {
       const existingClaims = verifySignedSessionToken(currentToken, this.signingSecret);
       if (existingClaims && existingClaims.sub === user.id) {
+        isDuress = Boolean(existingClaims.isDuress);
         await this.repo.revokeSession(existingClaims.jti, new Date(existingClaims.exp * 1000).toISOString());
       }
     }
@@ -812,7 +814,7 @@ export class IdentityApplicationService {
         name: user.name,
         role,
         isAdmin: isAdminRole(role),
-        isDuress: false,
+        isDuress,
         mfaVerified: false,
         jti: crypto.randomUUID(),
       },
