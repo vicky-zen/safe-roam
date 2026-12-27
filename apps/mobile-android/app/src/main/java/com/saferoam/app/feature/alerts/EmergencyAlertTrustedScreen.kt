@@ -126,7 +126,7 @@ fun EmergencyAlertTrustedScreen(
                 text = "VIEW LIVE TRACKING",
                 onClick = {
                     // Navigate using share token if available or alert's session id
-                    onNavigateToLiveTracking(alert.sessionId)
+                    alert.sessionId?.let { onNavigateToLiveTracking(it) }
                 }
             )
 

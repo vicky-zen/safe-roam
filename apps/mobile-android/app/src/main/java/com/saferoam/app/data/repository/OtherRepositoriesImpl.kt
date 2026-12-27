@@ -100,7 +100,7 @@ class ContactRepositoryImpl @Inject constructor(
 
     private fun buildAndValidateCreateContactRequest(request: CreateContactRequest): Result<CreateContactRequest> {
         if (request.contactName.isBlank()) return Result.failure(Exception("Missing mandatory field: name"))
-        if (request.contactPhone.isBlank()) return Result.failure(Exception("Missing mandatory field: phone"))
+        if (request.contactPhone.isNullOrBlank()) return Result.failure(Exception("Missing mandatory field: phone"))
         return Result.success(request)
     }
 
