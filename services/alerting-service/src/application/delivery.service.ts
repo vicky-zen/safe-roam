@@ -20,6 +20,7 @@ import {
   type NotificationProvider,
   type NotificationProviderRegistry,
 } from '../infrastructure/providers.js';
+import { renderNotificationTemplate } from '../templates/notification-templates.js';
 
 export interface ContactNotificationTarget {
   readonly id: string | null;
@@ -279,10 +280,10 @@ export class AlertDeliveryOrchestrator {
   ): {
     subject: string;
     body: string;
+    htmlBody?: string;
     responseUrl: string;
   } {
     const responseUrl = this.buildResponseUrl(alert.id);
-    const label = alert.alertType.replace(/_/g, ' ').toUpperCase();
     const hasCoords =
       alert.lastLat != null &&
       alert.lastLng != null &&
@@ -290,24 +291,30 @@ export class AlertDeliveryOrchestrator {
       String(alert.lastLng).trim() !== '' &&
       Number.isFinite(Number(alert.lastLat)) &&
       Number.isFinite(Number(alert.lastLng));
-    const locationPart = hasCoords
-      ? ` Last known location: https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${alert.lastLat},${alert.lastLng}`)}`
-      : ' Location unknown (not shared).';
-    const escPrefix = escalationLevel > 1 ? `ESCALATION L${escalationLevel} ` : '';
-    if (alert.isCovert || alert.alertType === 'duress_login') {
-      const subject = `[SafeRoam ${escPrefix}COVERT DURESS] Silent emergency alert for ${alert.userName}`;
-      const body =
-        escalationLevel > 1
-          ? `ESCALATED (Level ${escalationLevel}) COVERT DURESS ALERT for ${alert.userName} remains unanswered. They signed in with their silent duress code. Hi ${contactName}, do NOT call or message their device directly in a way that could alert someone nearby. Check on them discreetly or contact emergency services, and acknowledge here: ${responseUrl}.${locationPart}`
-          : `COVERT DURESS ALERT for ${alert.userName}. They signed in with their silent duress code. Hi ${contactName}, do NOT call or message their device directly in a way that could alert someone nearby. Check on them discreetly or contact emergency services, and acknowledge here: ${responseUrl}.${locationPart}`;
-      return { subject, body, responseUrl };
-    }
-    const subject = `[SafeRoam ${escPrefix}${alert.severity.toUpperCase()}] ${label} alert for ${alert.userName}`;
-    const body =
-      escalationLevel > 1
-        ? `ESCALATED (Level ${escalationLevel}) SafeRoam alert for ${alert.userName} (${label}) remains unanswered. Hi ${contactName}, please check on them immediately and acknowledge here: ${responseUrl}.${locationPart}`
-        : `URGENT SafeRoam alert for ${alert.userName} (${label}, severity: ${alert.severity}). Hi ${contactName}, please check on them immediately and acknowledge here: ${responseUrl}.${locationPart}`;
-    return { subject, body, responseUrl };
+
+    const templateId =
+      alert.isCovert || alert.alertType === 'duress_login'
+        ? 'covert_duress_alert'
+        : alert.alertType === 'missed_checkin'
+          ? 'checkin_missed'
+          : 'emergency_alert';
+
+    const rendered = renderNotificationTemplate(templateId, 'email', {
+      recipientName: contactName,
+      userName: alert.userName,
+      alertType: alert.alertType,
+      severity: alert.severity,
+      escalationLevel,
+      responseUrl,
+      lastLat: hasCoords ? String(alert.lastLat) : null,
+      lastLng: hasCoords ? String(alert.lastLng) : null,
+    });
+    return {
+      subject: rendered.subject,
+      body: rendered.text,
+      htmlBody: rendered.html,
+      responseUrl,
+    };
   }
 
   private orderAndFilterContacts(
@@ -522,9 +529,6 @@ export class AlertDeliveryOrchestrator {
     }
 
     const responseUrl = `${this.publicAppUrl}/checkins`;
-    const subject = 'SafeRoam Check-in Reminder';
-    const notePart = input.message ? ` ("${input.message}")` : '';
-    const body = `Hi ${targets.userName}, your SafeRoam safety check-in${notePart} is due at ${input.deadline}. Tap "I'm safe" before the deadline to prevent an alert to your trusted contacts: ${responseUrl}`;
 
     let lastError = 'No configured notification provider available for check-in reminder.';
     for (const candidate of userChannels) {
@@ -532,14 +536,25 @@ export class AlertDeliveryOrchestrator {
       if (!provider || !provider.isConfigured()) {
         continue;
       }
+      const rendered = renderNotificationTemplate(
+        'checkin_reminder',
+        candidate.channel === 'email' ? 'email' : 'sms',
+        {
+          recipientName: targets.userName,
+          deadline: input.deadline,
+          message: input.message,
+          responseUrl,
+        }
+      );
       try {
         const res = await provider.send({
           deliveryId: `reminder_${input.checkinId}_${candidate.channel}`,
           alertId: input.checkinId,
           destination: candidate.destination,
           contactName: targets.userName,
-          subject,
-          body,
+          subject: rendered.subject,
+          body: rendered.text,
+          htmlBody: rendered.html,
           responseUrl,
           data: {
             type: 'checkin_reminder',
@@ -635,6 +650,7 @@ export class AlertDeliveryOrchestrator {
         contactName: delivery.contactName,
         subject: content.subject,
         body: content.body,
+        htmlBody: content.htmlBody,
         responseUrl: content.responseUrl,
         data: {
           alertType: alert.alertType,

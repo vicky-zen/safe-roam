@@ -12,7 +12,7 @@ type DocumentWithVT = Document & {
   startViewTransition?: (updateCallback: () => void) => ViewTransitionLike;
 };
 
-export const THEME_REVEAL_DURATION_MS = 400;
+export const THEME_REVEAL_DURATION_MS = 900;
 export const THEME_REVEAL_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 export function prefersReducedMotion(): boolean {

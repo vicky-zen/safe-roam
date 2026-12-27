@@ -26,6 +26,7 @@ import {
   toDeadLetterTopic,
   triggerAlertBodySchema,
   UnauthorizedError,
+  ValidationError,
   type DeadLetterPublisher,
   type EventBusPublisher,
   type EventConsumer,
@@ -61,6 +62,13 @@ import {
   InMemoryDeadLetterRepository,
   InMemoryEscalationPolicyRepository,
 } from './infrastructure/repositories.js';
+import {
+  ALL_NOTIFICATION_TEMPLATE_IDS,
+  renderNotificationTemplate,
+  type NotificationTemplateId,
+  type TemplateChannel,
+  type TemplateVariables,
+} from './templates/notification-templates.js';
 
 export interface AlertingAppOptions {
   readonly port?: number;
@@ -469,11 +477,15 @@ export function createAlertingApp(options: AlertingAppOptions = {}) {
           return true;
         }
 
-        const isEmail = body.channel === 'email';
-        const subject = isEmail ? 'Your SafeRoam verification code' : 'SafeRoam verification';
-        const textBody = isEmail
-          ? `Your SafeRoam verification code is ${body.code}. It expires in 10 minutes. If you did not request this, you can safely ignore this email.`
-          : `Your SafeRoam verification code is ${body.code}. It expires in 10 minutes.`;
+        const rendered = renderNotificationTemplate(
+          'verification_code',
+          body.channel === 'email' ? 'email' : 'sms',
+          {
+            code: body.code,
+            recipientName: body.recipientName ?? 'SafeRoam user',
+            expiryMinutes: 10,
+          }
+        );
 
         try {
           const dispatched = await provider.send({
@@ -481,8 +493,9 @@ export function createAlertingApp(options: AlertingAppOptions = {}) {
             alertId: body.eventKey,
             destination: body.target,
             contactName: body.recipientName ?? 'SafeRoam user',
-            subject,
-            body: textBody,
+            subject: rendered.subject,
+            body: rendered.text,
+            htmlBody: rendered.html,
             responseUrl: '',
           });
           ctx.sendJson(200, {
@@ -509,6 +522,97 @@ export function createAlertingApp(options: AlertingAppOptions = {}) {
             },
           });
         }
+        return true;
+      }
+
+      if (ctx.method === 'POST' && ctx.pathname === '/internal/v1/notifications/templated') {
+        const raw = (await ctx.readJson()) as {
+          templateId?: string;
+          channel?: string;
+          to?: string;
+          recipientName?: string;
+          eventKey?: string;
+          variables?: TemplateVariables;
+        };
+        const templateId = String(raw.templateId ?? '').trim() as NotificationTemplateId;
+        const channel = String(raw.channel ?? '').trim() as TemplateChannel;
+        const destination = String(raw.to ?? '').trim();
+        const eventKey = String(raw.eventKey ?? crypto.randomUUID()).trim();
+        if (!ALL_NOTIFICATION_TEMPLATE_IDS.includes(templateId)) {
+          throw new ValidationError(`Unknown notification templateId: ${templateId || '(empty)'}`);
+        }
+        if (channel !== 'email' && channel !== 'sms') {
+          throw new ValidationError('channel must be "email" or "sms".');
+        }
+        if (!destination) {
+          throw new ValidationError('to destination is required.');
+        }
+
+        const provider = channel === 'email' ? providers.email : providers.sms;
+        if (!provider || !provider.isConfigured()) {
+          ctx.sendJson(200, {
+            success: true,
+            data: {
+              status: 'not_configured',
+              provider: provider?.providerName ?? 'none',
+              channel,
+              templateId,
+            },
+          });
+          return true;
+        }
+
+        const rendered = renderNotificationTemplate(templateId, channel, {
+          ...(raw.variables ?? {}),
+          recipientName: raw.recipientName ?? raw.variables?.recipientName ?? 'SafeRoam user',
+        });
+
+        try {
+          const dispatched = await provider.send({
+            deliveryId: `tpl-${templateId}-${eventKey}-${crypto.randomUUID()}`,
+            alertId: eventKey,
+            destination,
+            contactName: String(raw.recipientName ?? 'SafeRoam user'),
+            subject: rendered.subject,
+            body: rendered.text,
+            htmlBody: rendered.html,
+            responseUrl: String(raw.variables?.responseUrl ?? ''),
+          });
+          ctx.sendJson(200, {
+            success: true,
+            data: {
+              status: 'sent',
+              provider: dispatched.provider,
+              providerMessageId: dispatched.providerMessageId,
+              channel,
+              templateId,
+            },
+          });
+        } catch (err) {
+          server.logger.warn('Templated notification delivery failed', {
+            templateId,
+            channel,
+            provider: provider.providerName,
+            error: err instanceof Error ? err.message : String(err),
+          });
+          ctx.sendJson(200, {
+            success: true,
+            data: {
+              status: 'failed',
+              provider: provider.providerName,
+              channel,
+              templateId,
+            },
+          });
+        }
+        return true;
+      }
+
+      if (ctx.method === 'GET' && ctx.pathname === '/internal/v1/notifications/templates') {
+        ctx.sendJson(200, {
+          success: true,
+          data: { templates: ALL_NOTIFICATION_TEMPLATE_IDS },
+        });
         return true;
       }
 

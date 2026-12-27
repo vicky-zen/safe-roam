@@ -10,6 +10,7 @@ export interface NotificationDispatchRequest {
   readonly contactName: string;
   readonly subject: string;
   readonly body: string;
+  readonly htmlBody?: string;
   readonly responseUrl: string;
   readonly data?: Record<string, string>;
 }
@@ -249,7 +250,12 @@ export class SendGridEmailAdapter implements NotificationProvider {
       ],
       from: { email: this.fromEmail, name: 'SafeRoam Emergency Alerts' },
       subject: request.subject,
-      content: [{ type: 'text/plain', value: request.body }],
+      content: request.htmlBody
+        ? [
+            { type: 'text/plain', value: request.body },
+            { type: 'text/html', value: request.htmlBody },
+          ]
+        : [{ type: 'text/plain', value: request.body }],
     };
 
     let response: Response;
@@ -374,6 +380,7 @@ export class SmtpEmailAdapter implements NotificationProvider {
         to: request.destination,
         subject: request.subject,
         text: request.body,
+        ...(request.htmlBody ? { html: request.htmlBody } : {}),
         headers: {
           'X-SafeRoam-Alert-Id': request.alertId,
           'X-SafeRoam-Delivery-Id': request.deliveryId,

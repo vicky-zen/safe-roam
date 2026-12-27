@@ -116,7 +116,7 @@
   --motion-banner: 240ms;
   --motion-sheet: 280ms;
   --motion-sheet-exit: 200ms;
-  --motion-theme: 400ms;
+  --motion-theme: 900ms;
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --ease-reveal: cubic-bezier(0.22, 1, 0.36, 1);
