@@ -1146,7 +1146,7 @@ test('PostgreSQL smoke: migrations, boot of all 6 database-backed services, and 
 
   // Verify real PostgreSQL partial unique index + transactional stale-grant expiry on re-request
   const { PostgresOperationsRepository } = await import(
-    '../services/operations-service/dist/infrastructure/repositories.js'
+    '../../services/operations-service/dist/infrastructure/repositories.js'
   );
   const opsRepo = new PostgresOperationsRepository(serviceDbs.get('operations'));
   const targetAdminId = crypto.randomUUID();
