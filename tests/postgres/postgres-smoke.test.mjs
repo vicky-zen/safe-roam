@@ -1089,7 +1089,7 @@ test('PostgreSQL smoke: migrations, boot of all 6 database-backed services, and 
     headers: gwHeaders(userId),
   });
   assert.equal(dlGrant.status, 200);
-  const dlRes = await fetch(`http://127.0.0.1:${gatewayPort}${dlGrant.body.data.downloadUrl}`);
+  const dlRes = await fetch(`http://127.0.0.1:${gwPort}${dlGrant.body.data.downloadUrl}`);
   assert.equal(dlRes.status, 200);
   const dlBytes = Buffer.from(await dlRes.arrayBuffer());
   assert.equal(Buffer.compare(dlBytes, smokeJpeg), 0);
