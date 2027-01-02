@@ -12,6 +12,13 @@ data class SosDeliveryMessage(
  * Always keeps Call 112 visible.
  */
 object SosDeliveryMessages {
+    val POLL_INTERVALS_MS: LongArray = longArrayOf(2_000L, 4_000L, 8_000L, 15_000L, 30_000L)
+
+    fun nextPollDelayMs(attempt: Int): Long {
+        val idx = attempt.coerceIn(0, POLL_INTERVALS_MS.lastIndex)
+        return POLL_INTERVALS_MS[idx]
+    }
+
     fun format(overallStatus: String?, emergencyNumber: String = "112"): SosDeliveryMessage {
         return when (overallStatus) {
             "delivered" -> SosDeliveryMessage(
@@ -46,5 +53,11 @@ object SosDeliveryMessages {
         isError = true,
         text = "Not sent. Call $emergencyNumber.",
         isTerminal = true
+    )
+
+    fun unknown(emergencyNumber: String = "112"): SosDeliveryMessage = SosDeliveryMessage(
+        isError = true,
+        text = "Delivery status unknown — check Alerts or call $emergencyNumber.",
+        isTerminal = false
     )
 }

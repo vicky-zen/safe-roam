@@ -158,8 +158,39 @@ CREATE INDEX IF NOT EXISTS idx_alerts_user_created_id
   },
   {
     version: '007_alert_delivery_atomic_claim',
-    name: 'Prevent duplicate primary alert deliveries across concurrent alerting-service instances',
+    name: 'Prevent duplicate primary alert deliveries across concurrent alerting-service instances while preserving history',
     upSql: `
+-- Preserve any pre-existing duplicate primary delivery rows without deleting history:
+-- pick one canonical keeper per (alert_id, escalation_level, channel, destination)
+-- and link duplicates via fallback_from_delivery_id so the partial unique index applies cleanly.
+WITH ranked AS (
+  SELECT
+    id,
+    FIRST_VALUE(id) OVER (
+      PARTITION BY alert_id, escalation_level, channel, destination
+      ORDER BY
+        CASE status
+          WHEN 'delivered' THEN 1
+          WHEN 'sent' THEN 2
+          WHEN 'retrying' THEN 3
+          WHEN 'queued' THEN 4
+          WHEN 'failed' THEN 5
+          WHEN 'bounced' THEN 6
+          ELSE 7
+        END ASC,
+        updated_at DESC,
+        created_at DESC,
+        id ASC
+    ) AS keeper_id
+  FROM alert_deliveries
+  WHERE fallback_from_delivery_id IS NULL
+)
+UPDATE alert_deliveries d
+SET fallback_from_delivery_id = r.keeper_id
+FROM ranked r
+WHERE d.id = r.id
+  AND r.id <> r.keeper_id;
+
 CREATE UNIQUE INDEX IF NOT EXISTS idx_alert_deliveries_unique_primary
   ON alert_deliveries (alert_id, escalation_level, channel, destination)
   WHERE fallback_from_delivery_id IS NULL;

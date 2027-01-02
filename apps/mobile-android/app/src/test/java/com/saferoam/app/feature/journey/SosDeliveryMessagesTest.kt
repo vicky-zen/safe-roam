@@ -66,4 +66,19 @@ class SosDeliveryMessagesTest {
             assertFalse(text.contains("covert"))
         }
     }
+
+    @Test
+    fun `polling delay slows down and caps at 30s and unknown status keeps Call 112`() {
+        assertEquals(2_000L, SosDeliveryMessages.nextPollDelayMs(0))
+        assertEquals(4_000L, SosDeliveryMessages.nextPollDelayMs(1))
+        assertEquals(8_000L, SosDeliveryMessages.nextPollDelayMs(2))
+        assertEquals(15_000L, SosDeliveryMessages.nextPollDelayMs(3))
+        assertEquals(30_000L, SosDeliveryMessages.nextPollDelayMs(4))
+        assertEquals(30_000L, SosDeliveryMessages.nextPollDelayMs(99))
+
+        val unknown = SosDeliveryMessages.unknown()
+        assertTrue(unknown.isError)
+        assertTrue(unknown.text.contains("Delivery status unknown"))
+        assertTrue(unknown.text.lowercase().contains("call 112"))
+    }
 }

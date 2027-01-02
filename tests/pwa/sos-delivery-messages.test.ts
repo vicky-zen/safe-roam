@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { formatSosDeliveryMessage } from '../../apps/web-client/src/lib/sos-delivery';
+import {
+  formatSosDeliveryMessage,
+  formatSosUnknownStatus,
+  getNextSosPollDelayMs,
+} from '../../apps/web-client/src/lib/sos-delivery';
 
 describe('formatSosDeliveryMessage', () => {
   it('formats delivered state honestly and keeps Call 112 visible', () => {
@@ -50,5 +54,21 @@ describe('formatSosDeliveryMessage', () => {
       expect(res.text.toLowerCase()).not.toContain('duress');
       expect(res.text.toLowerCase()).not.toContain('covert');
     }
+  });
+
+  it('slows down polling delay over time and caps at 30s', () => {
+    expect(getNextSosPollDelayMs(0)).toBe(2_000);
+    expect(getNextSosPollDelayMs(1)).toBe(4_000);
+    expect(getNextSosPollDelayMs(2)).toBe(8_000);
+    expect(getNextSosPollDelayMs(3)).toBe(15_000);
+    expect(getNextSosPollDelayMs(4)).toBe(30_000);
+    expect(getNextSosPollDelayMs(99)).toBe(30_000);
+  });
+
+  it('formats unknown status clearly with Call 112 when polling fails or stops', () => {
+    const res = formatSosUnknownStatus('112');
+    expect(res.isError).toBe(true);
+    expect(res.text).toContain('Delivery status unknown');
+    expect(res.text).toContain('Call 112'.replace('Call', 'call'));
   });
 });

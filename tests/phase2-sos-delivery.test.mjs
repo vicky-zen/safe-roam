@@ -375,7 +375,13 @@ test('Phase 2: crash between saving alert and sending it resumes unfinished cont
   const deliveries = await h.alerting.deliveryRepository.listByAlertId(alertId);
   assert.equal(deliveries.length, 2);
   const second = deliveries[1];
-  await h.alerting.deliveryRepository.update({ ...second, status: 'queued', attempts: 0, sentAt: null });
+  await h.alerting.deliveryRepository.update({
+    ...second,
+    status: 'queued',
+    attempts: 0,
+    sentAt: null,
+    nextAttemptAt: new Date(h.getNowMs() - 1_000).toISOString(),
+  });
   h.fake.sentEmails.length = 0;
 
   // Resuming via duplicate triggerAlert sends ONLY the unfinished contact

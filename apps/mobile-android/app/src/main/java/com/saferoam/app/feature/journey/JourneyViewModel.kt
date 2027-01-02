@@ -7,6 +7,7 @@ import com.saferoam.app.domain.repository.AlertRepository
 import com.saferoam.app.domain.repository.SessionRepository
 import com.saferoam.app.core.hardware.SafetyHardwareManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +38,8 @@ class JourneyViewModel @Inject constructor(
 
     private val _sosStatusMessage = MutableStateFlow<String?>(null)
     val sosStatusMessage: StateFlow<String?> = _sosStatusMessage.asStateFlow()
+
+    private var sosPollingJob: Job? = null
 
     private val _sessionHistory = MutableStateFlow<List<SessionListItem>>(emptyList())
     val sessionHistory: StateFlow<List<SessionListItem>> = _sessionHistory.asStateFlow()
@@ -176,10 +179,14 @@ class JourneyViewModel @Inject constructor(
     }
 
     private fun pollAlertDeliveryStatus(alertId: String) {
-        viewModelScope.launch {
-            for (attempt in 0 until 10) {
+        sosPollingJob?.cancel()
+        sosPollingJob = viewModelScope.launch {
+            var attempt = 0
+            var consecutiveErrors = 0
+            while (attempt < 60) {
                 alertRepository.getAlertDetails(alertId)
                     .onSuccess { alert ->
+                        consecutiveErrors = 0
                         val msg = SosDeliveryMessages.format(alert.deliverySummary?.overallStatus)
                         _sosStatusMessage.value = msg.text
                         if (msg.isTerminal || alert.status == "resolved") {
@@ -187,11 +194,22 @@ class JourneyViewModel @Inject constructor(
                         }
                     }
                     .onFailure {
-                        // Keep polling briefly; never claim delivered when status cannot be checked.
+                        consecutiveErrors += 1
+                        _sosStatusMessage.value = SosDeliveryMessages.unknown().text
+                        if (consecutiveErrors >= 5) {
+                            return@launch
+                        }
                     }
-                delay(2_000L)
+                delay(SosDeliveryMessages.nextPollDelayMs(attempt))
+                attempt += 1
             }
+            _sosStatusMessage.value = SosDeliveryMessages.unknown().text
         }
+    }
+
+    override fun onCleared() {
+        sosPollingJob?.cancel()
+        super.onCleared()
     }
 
     fun snoozeJourney(id: String, minutes: Int) {

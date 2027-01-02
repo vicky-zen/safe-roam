@@ -700,8 +700,9 @@ test('Indexes: audit section 11.2 and pagination migrations match real table nam
   assert.match(JOURNEY_MIGRATIONS.find((m) => m.version === '004_enforce_single_active_journey').upSql, /uq_travel_sessions_one_active_per_user/i);
 
   // Alerting: migration 006
-  assert.equal(ALERTING_MIGRATIONS.at(-1)?.version, '006_add_audit_and_pagination_indexes');
-  const alertSql = ALERTING_MIGRATIONS.at(-1).upSql;
+  const alerting006 = ALERTING_MIGRATIONS.find((m) => m.version === '006_add_audit_and_pagination_indexes');
+  assert.ok(alerting006, 'Expected migration 006_add_audit_and_pagination_indexes');
+  const alertSql = alerting006.upSql;
   assert.match(alertSql, /CREATE INDEX IF NOT EXISTS idx_alerts_escalation\s+ON alerts \(status, escalation_level, created_at\)/i);
   assert.match(alertSql, /CREATE INDEX IF NOT EXISTS idx_alerts_user_visible_created_id\s+ON alerts \(user_id, created_at DESC, id DESC\)\s+WHERE is_covert = FALSE/i);
   assert.match(alertSql, /CREATE INDEX IF NOT EXISTS idx_alerts_user_created_id\s+ON alerts \(user_id, created_at DESC, id DESC\)/i);

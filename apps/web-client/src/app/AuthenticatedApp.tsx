@@ -1,7 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { CircleAlert, Ellipsis, Home as HomeIcon, LogOut, Phone, PhoneCall, ShieldAlert, ShieldCheck, X, Settings as SettingsIcon } from 'lucide-react';
 import { api, ApiError, logout, retryPendingLogoutRevoke } from '../lib/api';
-import { formatSosDeliveryMessage } from '../lib/sos-delivery';
+import {
+  formatSosDeliveryMessage,
+  formatSosUnknownStatus,
+  getNextSosPollDelayMs,
+} from '../lib/sos-delivery';
 import { rotatePqcSession } from '../lib/quantumCrypto';
 import {
   flushOfflineQueue,
@@ -578,13 +582,15 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
 
   async function pollAlertDeliveryStatus(alertId: string, unknownHint: string) {
     const emergencyNum = config.market.emergencyNumber;
-    const maxAttempts = 10;
-    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    let attempt = 0;
+    let consecutiveErrors = 0;
+    while (attempt < 60) {
       try {
         const alert = await api<{
           status?: string;
           deliverySummary?: { overallStatus?: string; totalContacts?: number };
         }>(`/alerts/${encodeURIComponent(alertId)}`);
+        consecutiveErrors = 0;
         const overall = alert?.deliverySummary?.overallStatus;
         const formatted = formatSosDeliveryMessage(overall, emergencyNum, unknownHint);
         if (formatted.isError) {
@@ -596,10 +602,17 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
         }
         if (formatted.isTerminal || alert?.status === 'resolved') return;
       } catch {
-        // Keep polling briefly; never claim delivered when status cannot be checked.
+        consecutiveErrors += 1;
+        const unknown = formatSosUnknownStatus(emergencyNum, unknownHint);
+        setNotice('');
+        setError(unknown.text);
+        if (consecutiveErrors >= 5) return;
       }
-      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      await new Promise((resolve) => setTimeout(resolve, getNextSosPollDelayMs(attempt)));
+      attempt += 1;
     }
+    setNotice('');
+    setError(formatSosUnknownStatus(emergencyNum, unknownHint).text);
   }
 
   function scheduleShakeSos() {
