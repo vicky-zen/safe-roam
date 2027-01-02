@@ -620,3 +620,118 @@ test('Phase 1 covert duress: Android duress login stays indistinguishable and pr
   assert.ok(claims, 'Expected valid refreshed access token');
   assert.equal(claims.isDuress, true, 'Duress flag must persist after Android token refresh');
 });
+
+test('Phase 1 multi-instance: two identity-service instances sharing one DB handle parallel refresh, cross-instance retry, restart retry, and >60s reuse', async (t) => {
+  let clockMs = Date.now();
+  const signingSecret = 'multi-instance-jwt-secret-32-byt!';
+  const internalAuthSecret = 'multi-instance-internal-secret-3!';
+  const sharedRepo = new InMemoryIdentityRepository();
+
+  const startIdentity = async () => {
+    const app = createIdentityApp({
+      port: 0,
+      signingSecret,
+      internalAuthSecret,
+      repository: sharedRepo,
+      now: () => clockMs,
+      autoStartRelay: false,
+      onSendVerificationCode: async () => ({ status: 'sent', provider: 'fake' }),
+      onSendTransactionalEmail: async () => ({ status: 'sent', provider: 'fake' }),
+    });
+    const port = await app.listen(0);
+    return { app, url: `http://127.0.0.1:${port}` };
+  };
+
+  const instA = await startIdentity();
+  const instB = await startIdentity();
+  let instC = null;
+  t.after(async () => {
+    await instA.app.stop().catch(() => undefined);
+    await instB.app.stop().catch(() => undefined);
+    if (instC) await instC.app.stop().catch(() => undefined);
+  });
+
+  const androidHeaders = (bearer = null) => ({
+    'content-type': 'application/json',
+    'x-saferoam-client': 'android',
+    ...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
+  });
+
+  // Register & login on instance A
+  const reg = await jsonFetch(`${instA.url}/auth/register`, {
+    method: 'POST',
+    headers: androidHeaders(),
+    body: JSON.stringify({
+      name: 'Replica User',
+      email: 'replica@example.com',
+      phone: '+919876543210',
+      password: 'ReplicaPass123',
+      termsAccepted: true,
+      privacyAccepted: true,
+    }),
+  });
+  assert.equal(reg.status, 201);
+
+  const login = await jsonFetch(`${instA.url}/auth/login`, {
+    method: 'POST',
+    headers: androidHeaders(),
+    body: JSON.stringify({ email: 'replica@example.com', password: 'ReplicaPass123' }),
+  });
+  assert.equal(login.status, 200);
+  const rt1 = login.body.data.refreshToken;
+
+  // 1) Parallel refresh across instance A and instance B returns ONE identical token pair
+  const [parA, parB] = await Promise.all([
+    jsonFetch(`${instA.url}/auth/refresh`, { method: 'POST', headers: androidHeaders(rt1) }),
+    jsonFetch(`${instB.url}/auth/refresh`, { method: 'POST', headers: androidHeaders(rt1) }),
+  ]);
+  assert.equal(parA.status, 200);
+  assert.equal(parB.status, 200);
+  assert.equal(parA.body.data.accessToken, parB.body.data.accessToken);
+  assert.equal(parA.body.data.refreshToken, parB.body.data.refreshToken);
+  const at2 = parA.body.data.accessToken;
+  const rt2 = parA.body.data.refreshToken;
+
+  // 2) Retry on the other instance (B) within 60s returns the exact same token pair
+  clockMs += 20_000;
+  const crossRetry = await jsonFetch(`${instB.url}/auth/refresh`, {
+    method: 'POST',
+    headers: androidHeaders(rt1),
+  });
+  assert.equal(crossRetry.status, 200);
+  assert.equal(crossRetry.body.data.accessToken, at2);
+  assert.equal(crossRetry.body.data.refreshToken, rt2);
+
+  // 3) Restart: stop A & B, start brand-new instance C backed by sharedRepo, retry rt1 within 60s
+  await instA.app.stop();
+  await instB.app.stop();
+  instC = await startIdentity();
+  clockMs += 20_000; // total +40s (<60s)
+  const restartRetry = await jsonFetch(`${instC.url}/auth/refresh`, {
+    method: 'POST',
+    headers: androidHeaders(rt1),
+  });
+  assert.equal(restartRetry.status, 200);
+  assert.equal(restartRetry.body.data.accessToken, at2);
+  assert.equal(restartRetry.body.data.refreshToken, rt2);
+
+  // 4) Reuse after 60s on instance C MUST fail and revoke the whole session family
+  clockMs += 25_000; // total +65s (>60s)
+  const lateReuse = await jsonFetch(`${instC.url}/auth/refresh`, {
+    method: 'POST',
+    headers: androidHeaders(rt1),
+  });
+  assert.equal(lateReuse.status, 401);
+
+  const meAfter = await jsonFetch(`${instC.url}/users/me`, {
+    method: 'GET',
+    headers: androidHeaders(at2),
+  });
+  assert.equal(meAfter.status, 401, 'Access token in revoked family must fail after >60s reuse');
+
+  const rt2After = await jsonFetch(`${instC.url}/auth/refresh`, {
+    method: 'POST',
+    headers: androidHeaders(rt2),
+  });
+  assert.equal(rt2After.status, 401, 'Rotated refresh token in revoked family must fail after >60s reuse');
+});

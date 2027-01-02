@@ -341,6 +341,7 @@ test('Unit: PostgresIdentityRepository aligns with migration 002 and enforces en
       '004_add_admin_roles_and_suspension',
       '005_add_session_revoked_before_and_mfa_step',
       '006_account_verification_sessions_prefs_deletion',
+      '007_refresh_token_rotations',
     ]
   );
 

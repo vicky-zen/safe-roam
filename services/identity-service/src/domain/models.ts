@@ -69,6 +69,35 @@ export interface UserSessionRecord {
   revokedAt: string | null;
 }
 
+export interface RefreshRotationRecord {
+  readonly prevRtid: string;
+  readonly sid: string;
+  readonly userId: string;
+  readonly nextRtid: string;
+  readonly nextAccessJti: string;
+  readonly encryptedTokens: string;
+  readonly rotatedAtIso: string;
+  readonly graceExpiresAtIso: string;
+}
+
+export interface AtomicRefreshRotationInput {
+  readonly prevRtid: string;
+  readonly prevJti: string;
+  readonly sid: string;
+  readonly userId: string;
+  readonly revocationExpiresAtIso: string;
+  readonly nowIso: string;
+  readonly nextRtid: string;
+  readonly nextAccessJti: string;
+  readonly encryptedTokens: string;
+  readonly graceExpiresAtIso: string;
+  readonly session: UserSessionRecord;
+}
+
+export type AtomicRefreshRotationResult =
+  | { readonly outcome: 'rotated' }
+  | { readonly outcome: 'already_consumed'; readonly grace: RefreshRotationRecord | null };
+
 export interface AdminUserProjection {
   id: string;
   name: string;
@@ -142,6 +171,8 @@ export interface IdentityRepository {
   revokeSession(jti: string, expiresAt: string): Promise<void>;
   tryRevokeSession(jti: string, expiresAt: string): Promise<boolean>;
   isSessionRevoked(jti: string): Promise<boolean>;
+  rotateRefreshTokenAtomically(input: AtomicRefreshRotationInput): Promise<AtomicRefreshRotationResult>;
+  deleteRefreshRotationsBySid(sid: string): Promise<void>;
   upsertUserSession(session: UserSessionRecord): Promise<void>;
   listUserSessions(userId: string, nowIso: string): Promise<UserSessionRecord[]>;
   revokeUserSession(userId: string, jti: string, revokedAtIso: string): Promise<UserSessionRecord | null>;

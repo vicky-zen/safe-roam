@@ -185,6 +185,31 @@ CREATE INDEX IF NOT EXISTS idx_user_sessions_user_active
   WHERE revoked_at IS NULL;
 `,
   },
+  {
+    version: '007_refresh_token_rotations',
+    name: 'Add expiring encrypted refresh_token_rotations table for atomic cross-replica rotation and 60s lost-response grace recovery',
+    upSql: `
+CREATE TABLE IF NOT EXISTS refresh_token_rotations (
+  prev_rtid TEXT PRIMARY KEY,
+  sid TEXT NOT NULL,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  next_rtid TEXT NOT NULL,
+  next_access_jti TEXT NOT NULL,
+  encrypted_tokens TEXT NOT NULL,
+  rotated_at TIMESTAMPTZ NOT NULL,
+  grace_expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_refresh_rotations_sid
+  ON refresh_token_rotations (sid);
+
+CREATE INDEX IF NOT EXISTS idx_refresh_rotations_next_rtid
+  ON refresh_token_rotations (next_rtid);
+
+CREATE INDEX IF NOT EXISTS idx_refresh_rotations_grace_expires
+  ON refresh_token_rotations (grace_expires_at);
+`,
+  },
 ];
 
 

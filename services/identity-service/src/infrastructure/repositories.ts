@@ -8,15 +8,42 @@ import {
 } from '@saferoam/contracts';
 import {
   MfaSecretCipher,
+  type AtomicRefreshRotationInput,
+  type AtomicRefreshRotationResult,
   type IdentityRepository,
   type IdentityUser,
   type ListUsersOptions,
   type PasswordResetRecord,
+  type RefreshRotationRecord,
   type TrustedContact,
   type UserRole,
   type UserSessionRecord,
   type VerificationCodeRecord,
 } from '../domain/models.js';
+
+interface RefreshRotationRow {
+  prev_rtid: string;
+  sid: string;
+  user_id: string;
+  next_rtid: string;
+  next_access_jti: string;
+  encrypted_tokens: string;
+  rotated_at: string;
+  grace_expires_at: string;
+}
+
+function mapRefreshRotationRow(r: RefreshRotationRow): RefreshRotationRecord {
+  return {
+    prevRtid: r.prev_rtid,
+    sid: r.sid,
+    userId: r.user_id,
+    nextRtid: r.next_rtid,
+    nextAccessJti: r.next_access_jti,
+    encryptedTokens: r.encrypted_tokens,
+    rotatedAtIso: r.rotated_at,
+    graceExpiresAtIso: r.grace_expires_at,
+  };
+}
 
 interface UserRow {
   id: string;
@@ -678,6 +705,83 @@ export class PostgresIdentityRepository implements IdentityRepository {
     return res.rows.length > 0;
   }
 
+  public async rotateRefreshTokenAtomically(
+    input: AtomicRefreshRotationInput
+  ): Promise<AtomicRefreshRotationResult> {
+    return this.db.withTransaction(async (tx) => {
+      await tx.query(`DELETE FROM refresh_token_rotations WHERE grace_expires_at <= $1::timestamptz`, [
+        input.nowIso,
+      ]);
+
+      const claim = await tx.query<{ jti: string }>(
+        `INSERT INTO revoked_sessions (jti, expires_at) VALUES ($1, $2)
+         ON CONFLICT (jti) DO NOTHING
+         RETURNING jti`,
+        [input.prevRtid, input.revocationExpiresAtIso]
+      );
+
+      if (claim.rowCount === 0) {
+        const existing = await tx.query<RefreshRotationRow>(
+          `SELECT * FROM refresh_token_rotations WHERE prev_rtid = $1 LIMIT 1`,
+          [input.prevRtid]
+        );
+        return {
+          outcome: 'already_consumed',
+          grace: existing.rows[0] ? mapRefreshRotationRow(existing.rows[0]) : null,
+        };
+      }
+
+      const prevJtiClaim = await tx.query<{ jti: string }>(
+        `INSERT INTO revoked_sessions (jti, expires_at) VALUES ($1, $2)
+         ON CONFLICT (jti) DO NOTHING
+         RETURNING jti`,
+        [input.prevJti, input.revocationExpiresAtIso]
+      );
+      if (prevJtiClaim.rowCount === 0) {
+        return { outcome: 'already_consumed', grace: null };
+      }
+      await tx.query(`DELETE FROM refresh_token_rotations WHERE next_rtid = $1`, [input.prevRtid]);
+      await tx.query(
+        `INSERT INTO refresh_token_rotations
+          (prev_rtid, sid, user_id, next_rtid, next_access_jti, encrypted_tokens, rotated_at, grace_expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::timestamptz, $8::timestamptz)`,
+        [
+          input.prevRtid,
+          input.sid,
+          input.userId,
+          input.nextRtid,
+          input.nextAccessJti,
+          input.encryptedTokens,
+          input.nowIso,
+          input.graceExpiresAtIso,
+        ]
+      );
+      await tx.query(
+        `INSERT INTO user_sessions
+          (jti, user_id, device_label, user_agent, ip_address, created_at, last_seen_at, expires_at, revoked_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (jti) DO UPDATE SET last_seen_at = EXCLUDED.last_seen_at, expires_at = EXCLUDED.expires_at`,
+        [
+          input.session.jti,
+          input.session.userId,
+          input.session.deviceLabel,
+          input.session.userAgent,
+          input.session.ipAddress,
+          input.session.createdAt,
+          input.session.lastSeenAt,
+          input.session.expiresAt,
+          input.session.revokedAt,
+        ]
+      );
+
+      return { outcome: 'rotated' };
+    });
+  }
+
+  public async deleteRefreshRotationsBySid(sid: string): Promise<void> {
+    await this.db.query(`DELETE FROM refresh_token_rotations WHERE sid = $1`, [sid]);
+  }
+
   public async setSessionRevokedBefore(
     userId: string,
     revokedBeforeIso: string
@@ -1179,8 +1283,66 @@ export class InMemoryIdentityRepository implements IdentityRepository {
     return true;
   }
 
+  private readonly refreshRotations = new Map<string, RefreshRotationRecord>();
+
   public async isSessionRevoked(jti: string): Promise<boolean> {
     return this.revoked.has(jti);
+  }
+
+  public async rotateRefreshTokenAtomically(
+    input: AtomicRefreshRotationInput
+  ): Promise<AtomicRefreshRotationResult> {
+    const nowMs = Date.parse(input.nowIso);
+    for (const [prevRtid, rec] of this.refreshRotations.entries()) {
+      if (Date.parse(rec.graceExpiresAtIso) <= nowMs) {
+        this.refreshRotations.delete(prevRtid);
+      }
+    }
+
+    if (this.revoked.has(input.prevRtid)) {
+      return {
+        outcome: 'already_consumed',
+        grace: this.refreshRotations.get(input.prevRtid) ?? null,
+      };
+    }
+
+    if (this.revoked.has(input.prevJti)) {
+      return { outcome: 'already_consumed', grace: null };
+    }
+
+    this.revoked.add(input.prevRtid);
+    this.revoked.add(input.prevJti);
+    for (const [prevRtid, rec] of this.refreshRotations.entries()) {
+      if (rec.nextRtid === input.prevRtid) {
+        this.refreshRotations.delete(prevRtid);
+      }
+    }
+    this.refreshRotations.set(input.prevRtid, {
+      prevRtid: input.prevRtid,
+      sid: input.sid,
+      userId: input.userId,
+      nextRtid: input.nextRtid,
+      nextAccessJti: input.nextAccessJti,
+      encryptedTokens: input.encryptedTokens,
+      rotatedAtIso: input.nowIso,
+      graceExpiresAtIso: input.graceExpiresAtIso,
+    });
+    const existing = this.sessions.get(input.session.jti);
+    if (existing) {
+      existing.lastSeenAt = input.session.lastSeenAt;
+      existing.expiresAt = input.session.expiresAt;
+    } else {
+      this.sessions.set(input.session.jti, { ...input.session });
+    }
+    return { outcome: 'rotated' };
+  }
+
+  public async deleteRefreshRotationsBySid(sid: string): Promise<void> {
+    for (const [prevRtid, rec] of this.refreshRotations.entries()) {
+      if (rec.sid === sid) {
+        this.refreshRotations.delete(prevRtid);
+      }
+    }
   }
 
   public async setSessionRevokedBefore(
