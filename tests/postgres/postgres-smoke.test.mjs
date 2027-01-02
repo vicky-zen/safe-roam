@@ -249,6 +249,10 @@ test('PostgreSQL smoke: migrations, boot of all 6 database-backed services, and 
       assert.deepEqual(upgradeRun.applied, [
         '002_add_role_mfa_and_duress_salt',
         '003_add_outbox_retry_and_dlq',
+        '004_add_admin_roles_and_suspension',
+        '005_add_session_revoked_before_and_mfa_step',
+        '006_account_verification_sessions_prefs_deletion',
+        '007_refresh_token_rotations',
       ]);
 
       const backfilled = await svcDb.query(
