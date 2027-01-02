@@ -24,6 +24,26 @@ class SessionManagerImpl @Inject constructor(
         EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
     )
 
+    // Access tokens live strictly in process memory and are never persisted to disk.
+    @Volatile
+    private var inMemoryAccessToken: String? = null
+
+    init {
+        // One-time upgrade cleanup: remove legacy encrypted cookie store.
+        try {
+            context.deleteSharedPreferences("saferoam_refresh_cookie")
+        } catch (_: Throwable) {
+            try {
+                context.getSharedPreferences("saferoam_refresh_cookie", Context.MODE_PRIVATE)
+                    .edit()
+                    .clear()
+                    .apply()
+            } catch (_: Throwable) {
+                // Ignore cleanup failure; never block startup.
+            }
+        }
+    }
+
     companion object {
         private const val KEY_USER_ID = "user_id"
         private const val KEY_USER_NAME = "user_name"
@@ -33,6 +53,7 @@ class SessionManagerImpl @Inject constructor(
         private const val KEY_ACTIVE_TRIP_ID = "active_trip_id"
         private const val KEY_BATTERY_OPTIMIZATION = "battery_optimization"
         private const val KEY_SMS_FALLBACK_ENABLED = "sms_fallback_enabled"
+        private const val KEY_REFRESH_TOKEN = "refresh_token"
         private const val KEY_OFFLINE_SOS_TOKEN = "offline_sos_token"
     }
 
@@ -68,16 +89,34 @@ class SessionManagerImpl @Inject constructor(
         get() = sharedPreferences.getString(KEY_ACTIVE_TRIP_ID, null)
         set(value) = sharedPreferences.edit().putString(KEY_ACTIVE_TRIP_ID, value).apply()
 
+    override var accessToken: String?
+        get() = inMemoryAccessToken
+        set(value) {
+            inMemoryAccessToken = value?.takeIf { it.isNotBlank() }
+        }
+
+    override var refreshToken: String?
+        get() = sharedPreferences.getString(KEY_REFRESH_TOKEN, null)
+        set(value) {
+            if (value.isNullOrBlank()) {
+                sharedPreferences.edit().remove(KEY_REFRESH_TOKEN).apply()
+            } else {
+                sharedPreferences.edit().putString(KEY_REFRESH_TOKEN, value).apply()
+            }
+        }
+
     override var offlineSosToken: String?
         get() = sharedPreferences.getString(KEY_OFFLINE_SOS_TOKEN, null)
         set(value) = sharedPreferences.edit().putString(KEY_OFFLINE_SOS_TOKEN, value).apply()
 
     override fun clearSession() {
+        inMemoryAccessToken = null
         sharedPreferences.edit()
             .remove(KEY_USER_ID)
             .remove(KEY_USER_NAME)
             .remove(KEY_USER_EMAIL)
             .remove(KEY_ACTIVE_TRIP_ID)
+            .remove(KEY_REFRESH_TOKEN)
             .remove(KEY_OFFLINE_SOS_TOKEN)
             .apply()
     }

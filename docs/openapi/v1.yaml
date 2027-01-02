@@ -7,7 +7,7 @@ info:
     external API routes served through api-gateway under /api/v1/*.
     Security invariants:
     - Browser mutations require double-submit CSRF (GET /auth/csrf sets sr_csrf cookie; send matching x-csrf-token header).
-    - Native Android clients without cookies may omit CSRF by sending X-SafeRoam-Client: android.
+    - Native Android clients with neither Cookie nor Origin headers may omit CSRF by sending X-SafeRoam-Client: android and receive bearer accessToken + single-use 30-day refreshToken without cookies.
     - Signed provider webhooks (/notifications/webhooks/twilio, /notifications/webhooks/sendgrid) bypass CSRF and verify provider signatures/secrets.
     - All protected /admin/* routes require both an administrator role (super_admin, safety_operator, moderator, or auditor; isAdmin=true) AND verified MFA (mfaVerified=true, isDuress=false), enforced via signed identity headers and per-role permissions.
     - POST /sessions/{sessionId}/sos bypasses gateway rate limiting and honors X-Idempotency-Key.
@@ -29,7 +29,7 @@ x-security-rules:
     cookie: sr_csrf
     header: x-csrf-token
     exemptions:
-      - "Native Android requests with header X-SafeRoam-Client: android and no Cookie header"
+      - "Native Android requests with header X-SafeRoam-Client: android and neither Cookie nor Origin headers"
       - "POST /notifications/webhooks/twilio (X-Twilio-Signature HMAC verification)"
       - "POST /notifications/webhooks/sendgrid (X-SafeRoam-Webhook-Secret / Bearer secret verification)"
   adminMfa:
@@ -1444,7 +1444,7 @@ paths:
               $ref: "#/components/schemas/LoginRequest"
       responses:
         "200":
-          description: Authenticated session issued (indistinguishable for covert duress)
+          description: Authenticated session issued (indistinguishable for covert duress; native Android clients with no Cookie/Origin receive accessToken and 30-day single-use refreshToken with no Set-Cookie)
         "401":
           description: Invalid credentials or MFA required/invalid
         "429":
@@ -1453,17 +1453,17 @@ paths:
     post:
       tags: [Identity]
       security: [{ bearerAuth: [], csrfToken: [] }]
-      summary: Rotate authenticated session token
+      summary: Rotate authenticated session token (native Android sends Authorization Bearer refreshToken; single-use, reuse revokes the session family)
       responses:
         "200":
-          description: Session rotated ({ expiresIn })
+          description: Session rotated ({ expiresIn }; native Android also receives rotated accessToken and refreshToken with no Set-Cookie)
         "401":
-          description: Session expired
+          description: Session expired, revoked, or refresh token reused
   /auth/logout:
     post:
       tags: [Identity]
       security: [{ csrfToken: [] }]
-      summary: Revoke active session and clear sr_access cookie
+      summary: Revoke active session (even if access token is expired) and clear sr_access cookie for browsers
       responses:
         "200":
           description: Logged out

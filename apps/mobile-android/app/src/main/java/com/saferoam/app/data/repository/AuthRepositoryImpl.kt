@@ -123,6 +123,8 @@ class AuthRepositoryImpl @Inject constructor(
                     sessionManager.userId = data.user.id
                     sessionManager.userName = data.user.name
                     sessionManager.userEmail = data.user.email
+                    data.accessToken?.let { sessionManager.accessToken = it }
+                    data.refreshToken?.let { sessionManager.refreshToken = it }
                     
                     data
                 } else {
@@ -137,8 +139,12 @@ class AuthRepositoryImpl @Inject constructor(
 
     override suspend fun logout(): Result<Unit> {
         return safeApiCall {
-            api.logout()
-            sessionManager.clearSession()
+            val refreshToken = sessionManager.refreshToken
+            try {
+                api.logout(if (!refreshToken.isNullOrBlank()) LogoutRequest(refreshToken) else null)
+            } finally {
+                sessionManager.clearSession()
+            }
             Unit
         }
     }

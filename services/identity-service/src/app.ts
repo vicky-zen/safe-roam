@@ -16,6 +16,7 @@ import {
   InMemoryOutbox,
   internalStepUpMfaBodySchema,
   isAdminRole,
+  isNativeAndroidClient,
   KafkaEventPublisher,
   listAdminPermissions,
   loginBodySchema,
@@ -343,6 +344,7 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
 
       if (ctx.method === 'POST' && ctx.pathname === '/auth/login') {
         const body = parseWithSchema(loginBodySchema, await ctx.readJson(), 'login request');
+        const isNative = isNativeAndroidClient(ctx.req.headers);
         const clientIp =
           (ctx.req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ||
           ctx.req.socket.remoteAddress;
@@ -354,13 +356,19 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
           remoteAddress: clientIp,
           userAgent: typeof ctx.req.headers['user-agent'] === 'string' ? ctx.req.headers['user-agent'] : undefined,
           traceparent: ctx.traceparent,
+          includeRefreshToken: isNative,
         });
-        ctx.res.setHeader('Set-Cookie', formatSessionCookie(result.token, result.expiresIn, secureCookies));
+        if (!isNative) {
+          ctx.res.setHeader('Set-Cookie', formatSessionCookie(result.token, result.expiresIn, secureCookies));
+        }
         ctx.sendJson(200, {
           success: true,
           data: {
             expiresIn: result.expiresIn,
             user: result.user,
+            ...(isNative && result.refreshToken
+              ? { accessToken: result.token, refreshToken: result.refreshToken }
+              : {}),
             ...(result.deletionCanceled ? { deletionCanceled: true } : {}),
           },
         });
@@ -368,10 +376,26 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
       }
 
       if (ctx.method === 'POST' && ctx.pathname === '/auth/refresh') {
+        const isNative = isNativeAndroidClient(ctx.req.headers);
         const token = extractAccessToken(ctx.req.headers);
         const clientIp =
           (ctx.req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ||
           ctx.req.socket.remoteAddress;
+        if (isNative) {
+          const refreshed = await useCases.refreshNativeSession(token, {
+            remoteAddress: clientIp,
+            userAgent: typeof ctx.req.headers['user-agent'] === 'string' ? ctx.req.headers['user-agent'] : undefined,
+          });
+          ctx.sendJson(200, {
+            success: true,
+            data: {
+              expiresIn: refreshed.expiresIn,
+              accessToken: refreshed.token,
+              refreshToken: refreshed.refreshToken,
+            },
+          });
+          return true;
+        }
         const refreshed = await useCases.refreshSession(token, {
           remoteAddress: clientIp,
           userAgent: typeof ctx.req.headers['user-agent'] === 'string' ? ctx.req.headers['user-agent'] : undefined,
@@ -382,11 +406,18 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
       }
 
       if (ctx.method === 'POST' && ctx.pathname === '/auth/logout') {
-        await useCases.logout(extractAccessToken(ctx.req.headers));
-        ctx.res.setHeader('Set-Cookie', [
-          formatClearCookie('sr_access', true, secureCookies),
-          formatClearCookie('sr_csrf', false, secureCookies),
-        ]);
+        const isNative = isNativeAndroidClient(ctx.req.headers);
+        const body = await ctx.readJson<{ refreshToken?: string }>().catch(() => ({} as { refreshToken?: string }));
+        await useCases.logout(
+          extractAccessToken(ctx.req.headers),
+          typeof body?.refreshToken === 'string' ? body.refreshToken : null
+        );
+        if (!isNative) {
+          ctx.res.setHeader('Set-Cookie', [
+            formatClearCookie('sr_access', true, secureCookies),
+            formatClearCookie('sr_csrf', false, secureCookies),
+          ]);
+        }
         ctx.sendJson(200, { success: true, data: { ok: true } });
         return true;
       }
@@ -728,10 +759,12 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
           body.confirmation,
           ctx.traceparent
         );
-        ctx.res.setHeader('Set-Cookie', [
-          formatClearCookie('sr_access', true, secureCookies),
-          formatClearCookie('sr_csrf', false, secureCookies),
-        ]);
+        if (!isNativeAndroidClient(ctx.req.headers)) {
+          ctx.res.setHeader('Set-Cookie', [
+            formatClearCookie('sr_access', true, secureCookies),
+            formatClearCookie('sr_csrf', false, secureCookies),
+          ]);
+        }
         ctx.sendJson(200, { success: true, data: result });
         return true;
       }
@@ -744,10 +777,12 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
           body.newPassword,
           accessToken
         );
-        ctx.res.setHeader('Set-Cookie', [
-          formatClearCookie('sr_access', true, secureCookies),
-          formatClearCookie('sr_csrf', false, secureCookies),
-        ]);
+        if (!isNativeAndroidClient(ctx.req.headers)) {
+          ctx.res.setHeader('Set-Cookie', [
+            formatClearCookie('sr_access', true, secureCookies),
+            formatClearCookie('sr_csrf', false, secureCookies),
+          ]);
+        }
         ctx.sendJson(200, { success: true, data: { updated: true } });
         return true;
       }
@@ -759,29 +794,52 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
       }
 
       if (ctx.method === 'POST' && ctx.pathname === '/auth/mfa/confirm') {
+        const isNative = isNativeAndroidClient(ctx.req.headers);
         const body = parseWithSchema(mfaConfirmBodySchema, await ctx.readJson(), 'MFA confirmation');
-        const confirmed = await useCases.confirmMfa(effectiveUserId, body.totpCode, accessToken);
-        ctx.res.setHeader('Set-Cookie', formatSessionCookie(confirmed.token, confirmed.expiresIn, secureCookies));
+        const confirmed = await useCases.confirmMfa(
+          effectiveUserId,
+          body.totpCode,
+          accessToken,
+          isNative
+        );
+        if (!isNative) {
+          ctx.res.setHeader('Set-Cookie', formatSessionCookie(confirmed.token, confirmed.expiresIn, secureCookies));
+        }
         ctx.sendJson(200, {
           success: true,
           data: {
             mfaEnabled: confirmed.mfaEnabled,
             mfaRecoveryCodesRemaining: confirmed.mfaRecoveryCodesRemaining,
+            ...(isNative && confirmed.refreshToken
+              ? { accessToken: confirmed.token, refreshToken: confirmed.refreshToken, expiresIn: confirmed.expiresIn }
+              : {}),
           },
         });
         return true;
       }
 
       if (ctx.method === 'POST' && ctx.pathname === '/auth/mfa/disable') {
+        const isNative = isNativeAndroidClient(ctx.req.headers);
         const body = parseWithSchema(mfaDisableBodySchema, await ctx.readJson(), 'MFA disable request');
         const disabled = await useCases.disableMfa(
           effectiveUserId,
           body.currentPassword,
           { totpCode: body.totpCode, recoveryCode: body.recoveryCode },
-          accessToken
+          accessToken,
+          isNative
         );
-        ctx.res.setHeader('Set-Cookie', formatSessionCookie(disabled.token, disabled.expiresIn, secureCookies));
-        ctx.sendJson(200, { success: true, data: { mfaEnabled: disabled.mfaEnabled } });
+        if (!isNative) {
+          ctx.res.setHeader('Set-Cookie', formatSessionCookie(disabled.token, disabled.expiresIn, secureCookies));
+        }
+        ctx.sendJson(200, {
+          success: true,
+          data: {
+            mfaEnabled: disabled.mfaEnabled,
+            ...(isNative && disabled.refreshToken
+              ? { accessToken: disabled.token, refreshToken: disabled.refreshToken, expiresIn: disabled.expiresIn }
+              : {}),
+          },
+        });
         return true;
       }
 

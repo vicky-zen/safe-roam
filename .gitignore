@@ -156,6 +156,7 @@ generated-sources/
 .kotlin/
 **/build/
 !gradle/wrapper/gradle-wrapper.jar
+!apps/mobile-android/gradle/wrapper/gradle-wrapper.jar
 captures/
 .externalNativeBuild/
 .cxx/

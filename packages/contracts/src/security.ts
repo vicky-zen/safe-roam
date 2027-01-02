@@ -343,9 +343,48 @@ export interface SessionClaims {
   isDuress: boolean;
   mfaVerified?: boolean;
   jti: string;
+  sid?: string;
   iat: number;
   iatMs?: number;
   exp: number;
+}
+
+export const ACCESS_TOKEN_TTL_SECONDS = 900; // 15 minutes
+export const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
+
+export interface RefreshTokenClaims {
+  typ: 'refresh';
+  scope: 'refresh_only';
+  sub: string;
+  role?: UserRole;
+  isAdmin?: boolean;
+  isDuress: boolean;
+  mfaVerified?: boolean;
+  /** Session family ID shared across the rotation chain. */
+  sid: string;
+  /** Paired access token jti minted alongside this refresh token. */
+  jti: string;
+  /** Unique single-use refresh token identifier. */
+  rtid: string;
+  iat: number;
+  iatMs?: number;
+  exp: number;
+}
+
+/**
+ * Returns true only for native Android requests carrying X-SafeRoam-Client: android
+ * with neither a Cookie header nor a browser Origin header.
+ */
+export function isNativeAndroidClient(headers: IncomingHttpHeaders): boolean {
+  const clientHeader = headers['x-saferoam-client'];
+  const isAndroid =
+    typeof clientHeader === 'string' && clientHeader.trim().toLowerCase() === 'android';
+  if (!isAndroid) return false;
+  const cookie = headers.cookie;
+  if (typeof cookie === 'string' && cookie.trim().length > 0) return false;
+  const origin = headers.origin;
+  if (typeof origin === 'string' && origin.trim().length > 0) return false;
+  return true;
 }
 
 export function timingSafeEqualString(a: string, b: string): boolean {
@@ -484,6 +523,16 @@ export function verifySignedSessionToken(
   signingSecret: string,
   nowMs = Date.now()
 ): SessionClaims | null {
+  const parsed = verifySignedSessionTokenIgnoreExpiry(token, signingSecret);
+  if (!parsed) return null;
+  if (parsed.exp < Math.floor(nowMs / 1000)) return null;
+  return parsed;
+}
+
+export function verifySignedSessionTokenIgnoreExpiry(
+  token: string,
+  signingSecret: string
+): SessionClaims | null {
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [body, sig] = parts;
@@ -498,17 +547,90 @@ export function verifySignedSessionToken(
       scope?: string;
     };
     if (!parsed || typeof parsed.sub !== 'string' || typeof parsed.exp !== 'number') return null;
-    // Never accept an offline SOS capability token as a session token.
-    if (parsed.typ === 'sos_capability' || parsed.scope === 'sos_only') return null;
+    // Never accept an offline SOS capability token or refresh token as a session access token.
+    if (
+      parsed.typ === 'sos_capability' ||
+      parsed.scope === 'sos_only' ||
+      parsed.typ === 'refresh' ||
+      parsed.scope === 'refresh_only'
+    ) {
+      return null;
+    }
     // Reject any token missing a valid numeric iat (required for session_revoked_before enforcement).
     if (typeof parsed.iat !== 'number' || !Number.isFinite(parsed.iat) || parsed.iat <= 0) {
       return null;
     }
-    if (parsed.exp < Math.floor(nowMs / 1000)) return null;
     return parsed;
   } catch {
     return null;
   }
+}
+
+export function signRefreshToken(
+  payload: Omit<RefreshTokenClaims, 'typ' | 'scope' | 'exp' | 'iat' | 'iatMs'>,
+  signingSecret: string,
+  ttlSeconds = REFRESH_TOKEN_TTL_SECONDS,
+  nowMs = Date.now()
+): string {
+  const iat = Math.floor(nowMs / 1000);
+  const body = Buffer.from(
+    JSON.stringify({
+      ...payload,
+      typ: 'refresh' as const,
+      scope: 'refresh_only' as const,
+      iat,
+      iatMs: nowMs,
+      exp: iat + ttlSeconds,
+    })
+  ).toString('base64url');
+  const sig = crypto.createHmac('sha256', signingSecret).update(body).digest('base64url');
+  return `${body}.${sig}`;
+}
+
+export function verifySignedRefreshTokenIgnoreExpiry(
+  token: string,
+  signingSecret: string
+): RefreshTokenClaims | null {
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [body, sig] = parts;
+  if (!body || !sig) return null;
+  const expected = crypto.createHmac('sha256', signingSecret).update(body).digest('base64url');
+  if (!timingSafeEqualString(sig, expected)) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as RefreshTokenClaims;
+    if (
+      !parsed ||
+      parsed.typ !== 'refresh' ||
+      parsed.scope !== 'refresh_only' ||
+      typeof parsed.sub !== 'string' ||
+      typeof parsed.sid !== 'string' ||
+      typeof parsed.jti !== 'string' ||
+      typeof parsed.rtid !== 'string' ||
+      typeof parsed.exp !== 'number' ||
+      typeof parsed.iat !== 'number' ||
+      !Number.isFinite(parsed.iat) ||
+      parsed.iat <= 0
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function verifySignedRefreshToken(
+  token: string,
+  signingSecret: string,
+  nowMs = Date.now()
+): RefreshTokenClaims | null {
+  const parsed = verifySignedRefreshTokenIgnoreExpiry(token, signingSecret);
+  if (!parsed) return null;
+  if (parsed.exp < Math.floor(nowMs / 1000)) return null;
+  return parsed;
 }
 
 // ── Domain-Separated Offline SOS Capability Tokens ───────────────────────────

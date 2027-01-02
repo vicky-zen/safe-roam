@@ -12,6 +12,7 @@ import {
   ForbiddenError,
   GATEWAY_IDENTITY_HEADERS,
   isAdminRole,
+  isNativeAndroidClient,
   MAX_EVIDENCE_UPLOAD_BYTES,
   MfaRequiredError,
   OFFLINE_SOS_TOKEN_HEADER,
@@ -564,10 +565,9 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
       }
 
       // True double-submit CSRF enforcement on browser mutations.
-      // Native Android clients skip cookie CSRF when no browser cookies are attached;
+      // Native Android clients skip cookie CSRF only when no Cookie and no Origin header are attached;
       // external provider webhooks authenticate via HMAC/shared-secret in alerting-service.
-      const hasCookieHeader = Boolean(ctx.req.headers.cookie && ctx.req.headers.cookie.trim().length > 0);
-      const isNativeTokenClient = ctx.req.headers['x-saferoam-client'] === 'android' && !hasCookieHeader;
+      const isNativeTokenClient = isNativeAndroidClient(ctx.req.headers);
       const isSignedProviderWebhook =
         ctx.method === 'POST' &&
         (apiPath === '/notifications/webhooks/twilio' || apiPath === '/notifications/webhooks/sendgrid');

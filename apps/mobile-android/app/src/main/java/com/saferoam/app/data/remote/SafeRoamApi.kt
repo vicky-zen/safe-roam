@@ -39,7 +39,7 @@ interface SafeRoamApi {
     suspend fun refreshSession(): retrofit2.Response<SuccessResponse<RefreshResponseData>>
 
     @POST("api/v1/auth/logout")
-    suspend fun logout(): retrofit2.Response<Unit>
+    suspend fun logout(@Body request: LogoutRequest? = null): retrofit2.Response<Unit>
 
     @POST("api/v1/auth/mfa/enroll")
     suspend fun enrollMfa(): SuccessResponse<MfaEnrollResponse>

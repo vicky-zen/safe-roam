@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import {
+  ACCESS_TOKEN_TTL_SECONDS,
   buildCursorPage,
   buildOtpAuthUri,
   ConflictError,
@@ -19,8 +20,13 @@ import {
   NotFoundError,
   pseudonymizeSubjectId,
   RateLimitError,
+  REFRESH_TOKEN_TTL_SECONDS,
+  signRefreshToken,
   UnauthorizedError,
   ValidationError,
+  verifySignedRefreshToken,
+  verifySignedRefreshTokenIgnoreExpiry,
+  verifySignedSessionTokenIgnoreExpiry,
   verifyTotpCode,
   type DuressDetectedPayload,
   type LoginLockoutStore,
@@ -122,12 +128,29 @@ export interface IdentityServiceHooks {
   }) => Promise<void>;
 }
 
+const REFRESH_GRACE_WINDOW_MS = 60_000;
+
+interface RefreshGraceEntry {
+  readonly sid: string;
+  readonly userId: string;
+  readonly nextRtid: string;
+  readonly nextAccessJti: string;
+  readonly rotatedAtMs: number;
+  readonly encryptedTokens: string;
+}
+
 export class IdentityApplicationService {
   private readonly lockoutStore: LoginLockoutStore;
   private readonly now: () => number;
   private readonly verificationDailyCounts = new Map<string, number[]>();
   private readonly verificationIpCounts = new Map<string, number[]>();
   private readonly resetRequestCounts = new Map<string, number[]>();
+  private readonly refreshGraceByPrevRtid = new Map<string, RefreshGraceEntry>();
+  private readonly inFlightNativeRefresh = new Map<
+    string,
+    Promise<{ token: string; refreshToken: string; expiresIn: number }>
+  >();
+  private readonly refreshGraceKey: Buffer;
 
   constructor(
     private readonly repo: IdentityRepository,
@@ -138,6 +161,10 @@ export class IdentityApplicationService {
   ) {
     this.now = hooks.now ?? (() => Date.now());
     this.lockoutStore = hooks.lockoutStore ?? new MemoryLoginLockoutStore(this.now);
+    this.refreshGraceKey = crypto
+      .createHmac('sha256', this.signingSecret)
+      .update('saferoam:identity:refresh-grace:v1')
+      .digest();
   }
 
   private consumeSlidingWindow(
@@ -375,8 +402,10 @@ export class IdentityApplicationService {
     remoteAddress?: string;
     userAgent?: string;
     traceparent?: string;
+    includeRefreshToken?: boolean;
   }): Promise<{
     token: string;
+    refreshToken?: string;
     expiresIn: number;
     deletionCanceled?: boolean;
     user: {
@@ -537,6 +566,7 @@ export class IdentityApplicationService {
 
     const role: UserRole = user.role && isAdminRole(user.role) ? user.role : 'user';
     const sessionJti = crypto.randomUUID();
+    const sessionSid = crypto.randomUUID();
     const token = signSessionToken(
       {
         sub: user.id,
@@ -547,11 +577,34 @@ export class IdentityApplicationService {
         isDuress,
         mfaVerified,
         jti: sessionJti,
+        sid: sessionSid,
       },
       this.signingSecret,
-      900
+      ACCESS_TOKEN_TTL_SECONDS,
+      input.includeRefreshToken ? loginNowMs : undefined
     );
 
+    const refreshToken = input.includeRefreshToken
+      ? signRefreshToken(
+          {
+            sub: user.id,
+            role,
+            isAdmin: isAdminRole(role),
+            isDuress,
+            mfaVerified,
+            sid: sessionSid,
+            jti: sessionJti,
+            rtid: crypto.randomUUID(),
+          },
+          this.signingSecret,
+          REFRESH_TOKEN_TTL_SECONDS,
+          loginNowMs
+        )
+      : undefined;
+
+    const sessionExpiresMs = input.includeRefreshToken
+      ? loginNowMs + REFRESH_TOKEN_TTL_SECONDS * 1000
+      : loginNowMs + ACCESS_TOKEN_TTL_SECONDS * 1000;
     const sessionCreatedIso = new Date(loginNowMs).toISOString();
     await this.repo.upsertUserSession({
       jti: sessionJti,
@@ -561,7 +614,7 @@ export class IdentityApplicationService {
       ipAddress: input.remoteAddress ? input.remoteAddress.slice(0, 128) : null,
       createdAt: sessionCreatedIso,
       lastSeenAt: sessionCreatedIso,
-      expiresAt: new Date(loginNowMs + 900_000).toISOString(),
+      expiresAt: new Date(sessionExpiresMs).toISOString(),
       revokedAt: null,
     });
 
@@ -595,7 +648,8 @@ export class IdentityApplicationService {
 
     return {
       token,
-      expiresIn: 900,
+      ...(refreshToken ? { refreshToken } : {}),
+      expiresIn: ACCESS_TOKEN_TTL_SECONDS,
       ...(deletionCanceled ? { deletionCanceled: true } : {}),
       user: {
         id: user.id,
@@ -610,6 +664,252 @@ export class IdentityApplicationService {
         emailVerified: Boolean(user.emailVerified),
         phoneVerified: Boolean(user.phoneVerified),
       },
+    };
+  }
+
+  private revocationExpiresAtIso(nowMs: number, expSeconds?: number): string {
+    const minExpiryMs = nowMs + REFRESH_TOKEN_TTL_SECONDS * 1000;
+    const tokenExpiryMs = typeof expSeconds === 'number' && Number.isFinite(expSeconds) ? expSeconds * 1000 : 0;
+    return new Date(Math.max(minExpiryMs, tokenExpiryMs)).toISOString();
+  }
+
+  private encryptGraceTokens(accessToken: string, refreshToken: string): string {
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', this.refreshGraceKey, iv);
+    const ct = Buffer.concat([
+      cipher.update(JSON.stringify({ accessToken, refreshToken }), 'utf8'),
+      cipher.final(),
+    ]);
+    const tag = cipher.getAuthTag();
+    return `${iv.toString('base64url')}.${tag.toString('base64url')}.${ct.toString('base64url')}`;
+  }
+
+  private decryptGraceTokens(encoded: string): { accessToken: string; refreshToken: string } | null {
+    const [ivB64, tagB64, ctB64] = encoded.split('.');
+    if (!ivB64 || !tagB64 || !ctB64) return null;
+    try {
+      const decipher = crypto.createDecipheriv(
+        'aes-256-gcm',
+        this.refreshGraceKey,
+        Buffer.from(ivB64, 'base64url')
+      );
+      decipher.setAuthTag(Buffer.from(tagB64, 'base64url'));
+      const plain = Buffer.concat([
+        decipher.update(Buffer.from(ctB64, 'base64url')),
+        decipher.final(),
+      ]).toString('utf8');
+      const parsed = JSON.parse(plain) as { accessToken?: string; refreshToken?: string };
+      if (!parsed.accessToken || !parsed.refreshToken) return null;
+      return { accessToken: parsed.accessToken, refreshToken: parsed.refreshToken };
+    } catch {
+      return null;
+    }
+  }
+
+  private pruneExpiredGraceEntries(nowMs: number): void {
+    for (const [prevRtid, entry] of this.refreshGraceByPrevRtid.entries()) {
+      if (nowMs - entry.rotatedAtMs > REFRESH_GRACE_WINDOW_MS) {
+        this.refreshGraceByPrevRtid.delete(prevRtid);
+      }
+    }
+  }
+
+  private deleteGraceEntriesForSid(sid: string): void {
+    for (const [prevRtid, entry] of this.refreshGraceByPrevRtid.entries()) {
+      if (entry.sid === sid) {
+        this.refreshGraceByPrevRtid.delete(prevRtid);
+      }
+    }
+  }
+
+  private deleteGraceEntryProducing(rtid: string): void {
+    for (const [prevRtid, entry] of this.refreshGraceByPrevRtid.entries()) {
+      if (entry.nextRtid === rtid) {
+        this.refreshGraceByPrevRtid.delete(prevRtid);
+      }
+    }
+  }
+
+  public async refreshNativeSession(
+    refreshToken: string | null,
+    meta?: { remoteAddress?: string; userAgent?: string }
+  ): Promise<{ token: string; refreshToken: string; expiresIn: number }> {
+    if (!refreshToken) {
+      throw new UnauthorizedError('Authentication required.');
+    }
+    const nowMs = this.now();
+    const claims = verifySignedRefreshToken(refreshToken, this.signingSecret, nowMs);
+    if (!claims) {
+      throw new UnauthorizedError('Session expired or revoked.');
+    }
+
+    // Coalesce concurrent requests presenting the exact same refresh token in-process.
+    const inflight = this.inFlightNativeRefresh.get(claims.rtid);
+    if (inflight) {
+      return inflight;
+    }
+
+    const work = this.executeNativeRefresh(claims, nowMs, meta);
+    this.inFlightNativeRefresh.set(claims.rtid, work);
+    try {
+      return await work;
+    } finally {
+      if (this.inFlightNativeRefresh.get(claims.rtid) === work) {
+        this.inFlightNativeRefresh.delete(claims.rtid);
+      }
+    }
+  }
+
+  private async executeNativeRefresh(
+    claims: NonNullable<ReturnType<typeof verifySignedRefreshToken>>,
+    nowMs: number,
+    meta?: { remoteAddress?: string; userAgent?: string }
+  ): Promise<{ token: string; refreshToken: string; expiresIn: number }> {
+    const revExpIso = this.revocationExpiresAtIso(nowMs, claims.exp);
+    this.pruneExpiredGraceEntries(nowMs);
+
+    const [sidRevoked, user] = await Promise.all([
+      this.repo.isSessionRevoked(claims.sid),
+      this.repo.findUserById(claims.sub),
+    ]);
+    if (sidRevoked) {
+      this.deleteGraceEntriesForSid(claims.sid);
+      throw new UnauthorizedError('Session expired or revoked.');
+    }
+    if (!user || user.deletedAt || user.deletionFinalizedAt) {
+      throw new UnauthorizedError('Account not found.');
+    }
+    if (!claims.isDuress && user.isSuspended) {
+      throw new ForbiddenError('This account has been suspended by an administrator.');
+    }
+    if (user.sessionRevokedBefore) {
+      const revokedBeforeMs = Date.parse(user.sessionRevokedBefore);
+      const issuedAtMs =
+        typeof claims.iatMs === 'number' && Number.isFinite(claims.iatMs)
+          ? claims.iatMs
+          : claims.iat * 1000;
+      if (Number.isFinite(revokedBeforeMs) && issuedAtMs <= revokedBeforeMs) {
+        throw new UnauthorizedError('Session expired or revoked.');
+      }
+    }
+
+    // Atomically consume this refresh token (PostgreSQL ON CONFLICT DO NOTHING prevents parallel double-rotation).
+    const consumed = await this.repo.tryRevokeSession(claims.rtid, revExpIso);
+    if (!consumed) {
+      const grace = this.refreshGraceByPrevRtid.get(claims.rtid);
+      if (
+        grace &&
+        grace.sid === claims.sid &&
+        grace.userId === claims.sub &&
+        nowMs - grace.rotatedAtMs <= REFRESH_GRACE_WINDOW_MS
+      ) {
+        const [nextRtidRevoked, nextJtiRevoked] = await Promise.all([
+          this.repo.isSessionRevoked(grace.nextRtid),
+          this.repo.isSessionRevoked(grace.nextAccessJti),
+        ]);
+        if (!nextRtidRevoked && !nextJtiRevoked) {
+          const recovered = this.decryptGraceTokens(grace.encryptedTokens);
+          if (recovered) {
+            // Return the exact same single rotated token pair — never create a second valid chain.
+            return {
+              token: recovered.accessToken,
+              refreshToken: recovered.refreshToken,
+              expiresIn: ACCESS_TOKEN_TTL_SECONDS,
+            };
+          }
+        }
+      }
+
+      // True reuse (older than immediately previous token, outside 60s grace window, or already rotated further):
+      // revoke the entire session family for the full 30-day refresh lifetime.
+      this.deleteGraceEntriesForSid(claims.sid);
+      await this.repo.revokeSession(claims.sid, revExpIso);
+      await this.repo.revokeSession(claims.jti, revExpIso);
+      if (grace) {
+        await this.repo.revokeSession(grace.nextRtid, revExpIso);
+        await this.repo.revokeSession(grace.nextAccessJti, revExpIso);
+      }
+      await this.repo.revokeUserSession(claims.sub, claims.sid, new Date(nowMs).toISOString()).catch(() => undefined);
+      await this.repo.revokeUserSession(claims.sub, claims.jti, new Date(nowMs).toISOString()).catch(() => undefined);
+      throw new UnauthorizedError('Session expired or revoked.');
+    }
+
+    const jtiRevoked = await this.repo.isSessionRevoked(claims.jti);
+    if (jtiRevoked) {
+      throw new UnauthorizedError('Session expired or revoked.');
+    }
+
+    // Revoke the previous access token for the full 30-day refresh lifetime.
+    await this.repo.revokeSession(claims.jti, revExpIso);
+
+    // Since claims.rtid is now rotating forward, the token that produced claims.rtid is no longer immediately previous.
+    this.deleteGraceEntryProducing(claims.rtid);
+
+    const role: UserRole = user.role && isAdminRole(user.role) ? user.role : 'user';
+    const nextJti = crypto.randomUUID();
+    const nextRtid = crypto.randomUUID();
+    const nextIsDuress = Boolean(claims.isDuress);
+    const nextMfaVerified = Boolean(claims.mfaVerified) && Boolean(user.mfaEnabled) && !nextIsDuress;
+
+    const nextAccessToken = signSessionToken(
+      {
+        sub: user.id,
+        email: user.email,
+        name: user.name,
+        role,
+        isAdmin: isAdminRole(role),
+        isDuress: nextIsDuress,
+        mfaVerified: nextMfaVerified,
+        jti: nextJti,
+        sid: claims.sid,
+      },
+      this.signingSecret,
+      ACCESS_TOKEN_TTL_SECONDS,
+      nowMs
+    );
+
+    const nextRefreshToken = signRefreshToken(
+      {
+        sub: user.id,
+        role,
+        isAdmin: isAdminRole(role),
+        isDuress: nextIsDuress,
+        mfaVerified: nextMfaVerified,
+        sid: claims.sid,
+        jti: nextJti,
+        rtid: nextRtid,
+      },
+      this.signingSecret,
+      REFRESH_TOKEN_TTL_SECONDS,
+      nowMs
+    );
+
+    this.refreshGraceByPrevRtid.set(claims.rtid, {
+      sid: claims.sid,
+      userId: user.id,
+      nextRtid,
+      nextAccessJti: nextJti,
+      rotatedAtMs: nowMs,
+      encryptedTokens: this.encryptGraceTokens(nextAccessToken, nextRefreshToken),
+    });
+
+    const sessionIso = new Date(nowMs).toISOString();
+    await this.repo.upsertUserSession({
+      jti: claims.sid,
+      userId: user.id,
+      deviceLabel: describeUserAgent(meta?.userAgent),
+      userAgent: meta?.userAgent ? meta.userAgent.slice(0, 512) : null,
+      ipAddress: meta?.remoteAddress ? meta.remoteAddress.slice(0, 128) : null,
+      createdAt: sessionIso,
+      lastSeenAt: sessionIso,
+      expiresAt: new Date(nowMs + REFRESH_TOKEN_TTL_SECONDS * 1000).toISOString(),
+      revokedAt: null,
+    });
+
+    return {
+      token: nextAccessToken,
+      refreshToken: nextRefreshToken,
+      expiresIn: ACCESS_TOKEN_TTL_SECONDS,
     };
   }
 
@@ -630,8 +930,8 @@ export class IdentityApplicationService {
     }
 
     const nowMs = this.now();
-    // Rotate session token: revoke the old jti and mint a fresh short-lived token
-    await this.repo.revokeSession(claims.jti, new Date(claims.exp * 1000).toISOString());
+    // Rotate session token: revoke the old jti for the full refresh-token lifetime and mint a fresh short-lived token
+    await this.repo.revokeSession(claims.jti, this.revocationExpiresAtIso(nowMs, claims.exp));
 
     const role: UserRole = user.role && isAdminRole(user.role) ? user.role : 'user';
     const nextJti = crypto.randomUUID();
@@ -700,11 +1000,13 @@ export class IdentityApplicationService {
   public async confirmMfa(
     userId: string,
     totpCode: string,
-    currentToken?: string | null
+    currentToken?: string | null,
+    includeRefreshToken = false
   ): Promise<{
     mfaEnabled: true;
     mfaRecoveryCodesRemaining: number;
     token: string;
+    refreshToken?: string;
     expiresIn: number;
   }> {
     const user = await this.repo.findUserById(userId);
@@ -723,16 +1025,24 @@ export class IdentityApplicationService {
       mfaRecoveryCodeHashes: recoveryHashes,
     });
 
+    const nowMs = this.now();
     let isDuress = false;
+    let sid: string = crypto.randomUUID();
     if (currentToken) {
-      const existingClaims = verifySignedSessionToken(currentToken, this.signingSecret);
+      const existingClaims = verifySignedSessionToken(currentToken, this.signingSecret, nowMs);
       if (existingClaims && existingClaims.sub === user.id) {
         isDuress = Boolean(existingClaims.isDuress);
-        await this.repo.revokeSession(existingClaims.jti, new Date(existingClaims.exp * 1000).toISOString());
+        sid =
+          existingClaims.sid && existingClaims.sid !== existingClaims.jti
+            ? existingClaims.sid
+            : crypto.randomUUID();
+        await this.repo.revokeSession(existingClaims.jti, this.revocationExpiresAtIso(nowMs, existingClaims.exp));
+        this.deleteGraceEntriesForSid(sid);
       }
     }
 
     const role: UserRole = user.role && isAdminRole(user.role) ? user.role : 'user';
+    const nextJti = crypto.randomUUID();
     const token = signSessionToken(
       {
         sub: user.id,
@@ -742,17 +1052,37 @@ export class IdentityApplicationService {
         isAdmin: isAdminRole(role),
         isDuress,
         mfaVerified: !isDuress,
-        jti: crypto.randomUUID(),
+        jti: nextJti,
+        sid,
       },
       this.signingSecret,
-      900
+      ACCESS_TOKEN_TTL_SECONDS,
+      nowMs
     );
+    const refreshToken = includeRefreshToken
+      ? signRefreshToken(
+          {
+            sub: user.id,
+            role,
+            isAdmin: isAdminRole(role),
+            isDuress,
+            mfaVerified: !isDuress,
+            sid,
+            jti: nextJti,
+            rtid: crypto.randomUUID(),
+          },
+          this.signingSecret,
+          REFRESH_TOKEN_TTL_SECONDS,
+          nowMs
+        )
+      : undefined;
 
     return {
       mfaEnabled: true,
       mfaRecoveryCodesRemaining: recoveryHashes.length,
       token,
-      expiresIn: 900,
+      ...(refreshToken ? { refreshToken } : {}),
+      expiresIn: ACCESS_TOKEN_TTL_SECONDS,
     };
   }
 
@@ -760,8 +1090,9 @@ export class IdentityApplicationService {
     userId: string,
     currentPassword: string,
     proof: { totpCode?: string; recoveryCode?: string } | string,
-    currentToken?: string | null
-  ): Promise<{ mfaEnabled: false; token: string; expiresIn: number }> {
+    currentToken?: string | null,
+    includeRefreshToken = false
+  ): Promise<{ mfaEnabled: false; token: string; refreshToken?: string; expiresIn: number }> {
     const user = await this.repo.findUserById(userId);
     if (!user) throw new NotFoundError('User not found.');
     if (isAdminRole(user.role ?? 'user')) {
@@ -797,16 +1128,24 @@ export class IdentityApplicationService {
       mfaRecoveryCodeHashes: [],
     });
 
+    const nowMs = this.now();
     let isDuress = false;
+    let sid: string = crypto.randomUUID();
     if (currentToken) {
-      const existingClaims = verifySignedSessionToken(currentToken, this.signingSecret);
+      const existingClaims = verifySignedSessionToken(currentToken, this.signingSecret, nowMs);
       if (existingClaims && existingClaims.sub === user.id) {
         isDuress = Boolean(existingClaims.isDuress);
-        await this.repo.revokeSession(existingClaims.jti, new Date(existingClaims.exp * 1000).toISOString());
+        sid =
+          existingClaims.sid && existingClaims.sid !== existingClaims.jti
+            ? existingClaims.sid
+            : crypto.randomUUID();
+        await this.repo.revokeSession(existingClaims.jti, this.revocationExpiresAtIso(nowMs, existingClaims.exp));
+        this.deleteGraceEntriesForSid(sid);
       }
     }
 
     const role: UserRole = user.role && isAdminRole(user.role) ? user.role : 'user';
+    const nextJti = crypto.randomUUID();
     const token = signSessionToken(
       {
         sub: user.id,
@@ -816,13 +1155,37 @@ export class IdentityApplicationService {
         isAdmin: isAdminRole(role),
         isDuress,
         mfaVerified: false,
-        jti: crypto.randomUUID(),
+        jti: nextJti,
+        sid,
       },
       this.signingSecret,
-      900
+      ACCESS_TOKEN_TTL_SECONDS,
+      nowMs
     );
+    const refreshToken = includeRefreshToken
+      ? signRefreshToken(
+          {
+            sub: user.id,
+            role,
+            isAdmin: isAdminRole(role),
+            isDuress,
+            mfaVerified: false,
+            sid,
+            jti: nextJti,
+            rtid: crypto.randomUUID(),
+          },
+          this.signingSecret,
+          REFRESH_TOKEN_TTL_SECONDS,
+          nowMs
+        )
+      : undefined;
 
-    return { mfaEnabled: false, token, expiresIn: 900 };
+    return {
+      mfaEnabled: false,
+      token,
+      ...(refreshToken ? { refreshToken } : {}),
+      expiresIn: ACCESS_TOKEN_TTL_SECONDS,
+    };
   }
 
   public async verifyAccessToken(token: string): Promise<SessionClaims | null> {
@@ -830,6 +1193,10 @@ export class IdentityApplicationService {
     if (!claims) return null;
     const revoked = await this.repo.isSessionRevoked(claims.jti);
     if (revoked) return null;
+    if (claims.sid && claims.sid !== claims.jti) {
+      const familyRevoked = await this.repo.isSessionRevoked(claims.sid);
+      if (familyRevoked) return null;
+    }
     const user = await this.repo.findUserById(claims.sub);
     if (!user || user.deletedAt) return null;
     if (user.sessionRevokedBefore) {
@@ -948,11 +1315,34 @@ export class IdentityApplicationService {
     return admins.map((u) => ({ id: u.id, name: u.name, email: u.email }));
   }
 
-  public async logout(token: string | null): Promise<void> {
-    if (!token) return;
-    const claims = verifySignedSessionToken(token, this.signingSecret);
-    if (claims) {
-      await this.repo.revokeSession(claims.jti, new Date(claims.exp * 1000).toISOString());
+  public async logout(token: string | null, secondaryToken?: string | null): Promise<void> {
+    const nowMs = this.now();
+    const revokedAtIso = new Date(nowMs).toISOString();
+    const candidates = [token, secondaryToken].filter(
+      (t): t is string => typeof t === 'string' && t.trim().length > 0
+    );
+    for (const candidate of candidates) {
+      const accessClaims = verifySignedSessionTokenIgnoreExpiry(candidate, this.signingSecret);
+      if (accessClaims) {
+        const expIso = this.revocationExpiresAtIso(nowMs, accessClaims.exp);
+        await this.repo.revokeSession(accessClaims.jti, expIso);
+        if (accessClaims.sid) {
+          await this.repo.revokeSession(accessClaims.sid, expIso);
+          await this.repo.revokeUserSession(accessClaims.sub, accessClaims.sid, revokedAtIso).catch(() => undefined);
+        }
+        await this.repo.revokeUserSession(accessClaims.sub, accessClaims.jti, revokedAtIso).catch(() => undefined);
+        continue;
+      }
+      const refreshClaims = verifySignedRefreshTokenIgnoreExpiry(candidate, this.signingSecret);
+      if (refreshClaims) {
+        const expIso = this.revocationExpiresAtIso(nowMs, refreshClaims.exp);
+        await this.repo.revokeSession(refreshClaims.rtid, expIso);
+        await this.repo.revokeSession(refreshClaims.jti, expIso);
+        await this.repo.revokeSession(refreshClaims.sid, expIso);
+        await this.repo.revokeUserSession(refreshClaims.sub, refreshClaims.sid, revokedAtIso).catch(() => undefined);
+        await this.repo.revokeUserSession(refreshClaims.sub, refreshClaims.jti, revokedAtIso).catch(() => undefined);
+        continue;
+      }
     }
   }
 
@@ -1201,9 +1591,11 @@ export class IdentityApplicationService {
   }
 
   public async revokeSessionById(userId: string, targetJti: string) {
-    const revokedAt = new Date(this.now()).toISOString();
+    const nowMs = this.now();
+    const revokedAt = new Date(nowMs).toISOString();
     const revoked = await this.repo.revokeUserSession(userId, targetJti, revokedAt);
     if (!revoked) throw new NotFoundError('Active session not found.');
+    await this.repo.revokeSession(targetJti, this.revocationExpiresAtIso(nowMs));
     return { revoked: true, jti: revoked.jti, revokedAt };
   }
 

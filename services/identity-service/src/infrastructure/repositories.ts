@@ -455,7 +455,10 @@ export class PostgresIdentityRepository implements IdentityRepository {
     );
     const row = res.rows[0];
     if (!row) return null;
-    await this.revokeSession(row.jti, row.expires_at);
+    const minRevExpMs = Date.parse(revokedAtIso) + 30 * 24 * 60 * 60 * 1000;
+    const rowExpMs = Date.parse(row.expires_at);
+    const revExpIso = new Date(Math.max(Number.isFinite(rowExpMs) ? rowExpMs : 0, Number.isFinite(minRevExpMs) ? minRevExpMs : 0)).toISOString();
+    await this.revokeSession(row.jti, revExpIso);
     return mapUserSessionRow(row);
   }
 
@@ -471,8 +474,11 @@ export class PostgresIdentityRepository implements IdentityRepository {
        RETURNING *`,
       [userId, keepJti, revokedAtIso]
     );
+    const minRevExpMs = Date.parse(revokedAtIso) + 30 * 24 * 60 * 60 * 1000;
     for (const row of res.rows) {
-      await this.revokeSession(row.jti, row.expires_at);
+      const rowExpMs = Date.parse(row.expires_at);
+      const revExpIso = new Date(Math.max(Number.isFinite(rowExpMs) ? rowExpMs : 0, Number.isFinite(minRevExpMs) ? minRevExpMs : 0)).toISOString();
+      await this.revokeSession(row.jti, revExpIso);
     }
     return res.rows.length;
   }
@@ -652,6 +658,16 @@ export class PostgresIdentityRepository implements IdentityRepository {
       `INSERT INTO revoked_sessions (jti, expires_at) VALUES ($1, $2) ON CONFLICT (jti) DO NOTHING`,
       [jti, expiresAt]
     );
+  }
+
+  public async tryRevokeSession(jti: string, expiresAt: string): Promise<boolean> {
+    const res = await this.db.query<{ jti: string }>(
+      `INSERT INTO revoked_sessions (jti, expires_at) VALUES ($1, $2)
+       ON CONFLICT (jti) DO NOTHING
+       RETURNING jti`,
+      [jti, expiresAt]
+    );
+    return res.rowCount > 0;
   }
 
   public async isSessionRevoked(jti: string): Promise<boolean> {
@@ -1155,6 +1171,12 @@ export class InMemoryIdentityRepository implements IdentityRepository {
 
   public async revokeSession(jti: string): Promise<void> {
     this.revoked.add(jti);
+  }
+
+  public async tryRevokeSession(jti: string): Promise<boolean> {
+    if (this.revoked.has(jti)) return false;
+    this.revoked.add(jti);
+    return true;
   }
 
   public async isSessionRevoked(jti: string): Promise<boolean> {

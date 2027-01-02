@@ -139,7 +139,11 @@ data class LoginResponseData(
     @kotlinx.serialization.SerialName("expiresIn")
     val expiresIn: Int,
     @kotlinx.serialization.SerialName("user")
-    val user: UserProfile
+    val user: UserProfile,
+    @kotlinx.serialization.SerialName("accessToken")
+    val accessToken: String? = null,
+    @kotlinx.serialization.SerialName("refreshToken")
+    val refreshToken: String? = null
 )
 
 @Serializable
@@ -147,7 +151,17 @@ data class RefreshResponseData(
     @kotlinx.serialization.SerialName("expiresIn")
     val expiresIn: Int,
     @kotlinx.serialization.SerialName("user")
-    val user: UserProfile? = null
+    val user: UserProfile? = null,
+    @kotlinx.serialization.SerialName("accessToken")
+    val accessToken: String? = null,
+    @kotlinx.serialization.SerialName("refreshToken")
+    val refreshToken: String? = null
+)
+
+@Serializable
+data class LogoutRequest(
+    @kotlinx.serialization.SerialName("refreshToken")
+    val refreshToken: String? = null
 )
 
 @Serializable

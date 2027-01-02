@@ -140,6 +140,7 @@ export interface IdentityRepository {
   ): Promise<void>;
   updateFcmToken(userId: string, fcmToken: string | null): Promise<void>;
   revokeSession(jti: string, expiresAt: string): Promise<void>;
+  tryRevokeSession(jti: string, expiresAt: string): Promise<boolean>;
   isSessionRevoked(jti: string): Promise<boolean>;
   upsertUserSession(session: UserSessionRecord): Promise<void>;
   listUserSessions(userId: string, nowIso: string): Promise<UserSessionRecord[]>;

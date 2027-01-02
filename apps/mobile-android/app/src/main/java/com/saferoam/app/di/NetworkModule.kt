@@ -2,7 +2,6 @@ package com.saferoam.app.di
 
 import com.saferoam.app.core.network.CookieAuthenticator
 import com.saferoam.app.core.network.NativeClientInterceptor
-import com.saferoam.app.core.network.SecureCookieJar
 import com.saferoam.app.data.remote.SafeRoamApi
 import dagger.Module
 import dagger.Provides
@@ -49,14 +48,12 @@ object NetworkModule {
     fun provideOkHttpClient(
         nativeClientInterceptor: NativeClientInterceptor,
         cookieAuthenticator: CookieAuthenticator,
-        secureCookieJar: SecureCookieJar,
         retryInterceptor: com.saferoam.app.core.network.RetryInterceptor,
         certificatePinner: CertificatePinner
     ): OkHttpClient {
         return OkHttpClient.Builder()
             .addInterceptor(retryInterceptor)
             .addInterceptor(nativeClientInterceptor)
-            .cookieJar(secureCookieJar)
             .authenticator(cookieAuthenticator)
             .certificatePinner(certificatePinner)
             .connectTimeout(30, TimeUnit.SECONDS)
