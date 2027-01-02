@@ -1150,6 +1150,7 @@ test('PostgreSQL smoke: migrations, boot of all 6 database-backed services, and 
   );
   const opsRepo = new PostgresOperationsRepository(serviceDbs.get('operations'));
   const targetAdminId = crypto.randomUUID();
+  const approverId = crypto.randomUUID();
   const staleGrantId = crypto.randomUUID();
   const freshGrantId = crypto.randomUUID();
   await opsRepo.createAccessGrantWithEvent(
@@ -1163,7 +1164,7 @@ test('PostgreSQL smoke: migrations, boot of all 6 database-backed services, and 
       status: 'approved',
       requestedAt: '2020-01-01T00:00:00.000Z',
       expiresAt: '2020-01-01T01:00:00.000Z',
-      approvedBy: userId,
+      approvedBy: approverId,
       approvedAt: '2020-01-01T00:05:00.000Z',
       secondApprovedBy: null,
       secondApprovedAt: null,
