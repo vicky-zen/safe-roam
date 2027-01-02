@@ -38,7 +38,9 @@ x-security-rules:
     forbiddenFlags: [isDuress]
     failureStatus: 403
     failureCode: MFA_REQUIRED
-    publicAuthRoutes: [/admin/login, /admin/logout, /admin/forgot-password]
+    publicAuthRoutes: [/admin/login, /admin/refresh, /admin/logout, /admin/forgot-password]
+    idleTimeoutSeconds: 1800
+    maxLifetimeSeconds: 28800
 x-planned-routes:
   note: >
     Client-referenced routes NOT yet implemented in backend services are excluded from paths and tracked here as planned.
@@ -80,6 +82,18 @@ components:
       type: apiKey
       in: cookie
       name: sr_access
+    refreshCookieAuth:
+      type: apiKey
+      in: cookie
+      name: sr_refresh
+    adminCookieAuth:
+      type: apiKey
+      in: cookie
+      name: sr_admin_access
+    adminRefreshCookieAuth:
+      type: apiKey
+      in: cookie
+      name: sr_admin_refresh
     csrfToken:
       type: apiKey
       in: header
@@ -1452,18 +1466,18 @@ paths:
   /auth/refresh:
     post:
       tags: [Identity]
-      security: [{ bearerAuth: [], csrfToken: [] }]
-      summary: Rotate authenticated session token (native Android sends Authorization Bearer refreshToken; single-use, reuse revokes the session family)
+      security: [{ bearerAuth: [], csrfToken: [] }, { refreshCookieAuth: [], csrfToken: [] }]
+      summary: Rotate authenticated session token (browsers must present HttpOnly sr_refresh cookie with no sr_access fallback; native Android sends Authorization Bearer refreshToken; single-use, reuse revokes the session family)
       responses:
         "200":
-          description: Session rotated ({ expiresIn }; native Android also receives rotated accessToken and refreshToken with no Set-Cookie)
+          description: Session rotated ({ expiresIn }; browsers receive rotated sr_access and sr_refresh cookies; native Android receives rotated accessToken and refreshToken with no Set-Cookie)
         "401":
-          description: Session expired, revoked, or refresh token reused
+          description: Session expired, revoked, missing sr_refresh cookie, or refresh token reused
   /auth/logout:
     post:
       tags: [Identity]
       security: [{ csrfToken: [] }]
-      summary: Revoke active session (even if access token is expired) and clear sr_access cookie for browsers
+      summary: Revoke active session (even if access token is expired) and clear sr_access, sr_refresh, and sr_csrf cookies for browsers
       responses:
         "200":
           description: Logged out
@@ -2291,16 +2305,26 @@ paths:
               $ref: "#/components/schemas/AdminLoginRequest"
       responses:
         "200":
-          description: Admin session cookie issued (HttpOnly, SameSite=Strict, Secure)
+          description: Admin session cookies issued (sr_admin_access 15m, sr_admin_refresh 8h max / 30m idle; HttpOnly, SameSite=Strict, Secure)
         "401":
           description: Invalid credentials or MFA code required
         "403":
           description: Not an admin role, account suspended, or MFA enrollment required
+  /admin/refresh:
+    post:
+      tags: [Operations]
+      security: [{ adminRefreshCookieAuth: [], csrfToken: [] }]
+      summary: Rotate admin session cookies (requires HttpOnly sr_admin_refresh cookie; enforces 30m idle and 8h absolute lifetime; re-reads role and account status from database)
+      responses:
+        "200":
+          description: Admin session rotated (new sr_admin_access and sr_admin_refresh cookies issued)
+        "401":
+          description: Missing, expired, idle-timed-out, revoked, or reused sr_admin_refresh cookie, or admin demoted/suspended
   /admin/logout:
     post:
       tags: [Operations]
       security: [{ csrfToken: [] }]
-      summary: Revoke admin session token and clear sr_access cookie
+      summary: Revoke admin session and refresh token (even after access token expiry) and clear sr_admin_access and sr_admin_refresh cookies
       responses:
         "200":
           description: Admin logged out

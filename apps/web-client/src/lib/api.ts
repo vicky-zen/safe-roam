@@ -5,9 +5,10 @@ const rawApiBase = import.meta.env.VITE_API_URL;
 const configuredApiBase =
   !rawApiBase || rawApiBase.includes('api.saferoam.app') ? '/api' : rawApiBase;
 const API_BASE = configuredApiBase.replace(/\/$/, '');
+type RefreshOutcome = 'ok' | 'unauthorized' | 'transient';
 let csrfToken: string | null = null;
 let csrfPromise: Promise<string> | null = null;
-let refreshing: Promise<boolean> | null = null;
+let refreshing: Promise<RefreshOutcome> | null = null;
 
 export class ApiError extends Error {
   constructor(
@@ -50,13 +51,33 @@ export async function ensureCsrf(): Promise<string> {
   return csrfPromise;
 }
 
-async function refreshSession(): Promise<boolean> {
-  refreshing ??= (async () => {
+async function refreshSession(): Promise<RefreshOutcome> {
+  refreshing ??= (async (): Promise<RefreshOutcome> => {
     try {
-      const token = await ensureCsrf();
-      const response = await fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include', headers: { 'x-csrf-token': token } });
-      return response.ok;
-    } finally { refreshing = null; }
+      const attempt = async (retryCsrf: boolean): Promise<RefreshOutcome> => {
+        const token = await ensureCsrf();
+        const response = await fetch(`${API_BASE}/auth/refresh`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'x-csrf-token': token },
+        });
+        if (response.ok) return 'ok';
+        if (response.status === 403 && retryCsrf) {
+          const body = (await response.json().catch(() => null)) as { code?: string; message?: string } | null;
+          if (body?.code === 'CSRF_INVALID' || body?.code === 'CSRF_ERROR' || /csrf/i.test(body?.message ?? '')) {
+            csrfToken = null;
+            return attempt(false);
+          }
+        }
+        if (response.status === 401 || response.status === 403) return 'unauthorized';
+        return 'transient';
+      };
+      return await attempt(true);
+    } catch {
+      return 'transient';
+    } finally {
+      refreshing = null;
+    }
   })();
   return refreshing;
 }
@@ -85,7 +106,11 @@ export async function api<T>(path: string, init: RequestInit = {}, retry = true)
   }
   const response = await fetch(`${API_BASE}${path}`, { ...init, headers, credentials: 'include' });
   if (response.status === 401 && retry && !path.startsWith('/auth/')) {
-    if (await refreshSession()) return api<T>(path, init, false);
+    const refreshOutcome = await refreshSession();
+    if (refreshOutcome === 'ok') return api<T>(path, init, false);
+    if (refreshOutcome === 'transient') {
+      throw new ApiError(503, 'Session refresh temporarily unavailable.', 'REFRESH_UNAVAILABLE');
+    }
   }
   const body =
     response.status === 204
@@ -129,7 +154,11 @@ export async function apiPage<T>(path: string, init: RequestInit = {}, retry = t
   }
   const response = await fetch(`${API_BASE}${path}`, { ...init, headers, credentials: 'include' });
   if (response.status === 401 && retry && !path.startsWith('/auth/')) {
-    if (await refreshSession()) return apiPage<T>(path, init, false);
+    const refreshOutcome = await refreshSession();
+    if (refreshOutcome === 'ok') return apiPage<T>(path, init, false);
+    if (refreshOutcome === 'transient') {
+      throw new ApiError(503, 'Session refresh temporarily unavailable.', 'REFRESH_UNAVAILABLE');
+    }
   }
   const body = response.status === 204
     ? null

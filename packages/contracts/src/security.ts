@@ -351,10 +351,14 @@ export interface SessionClaims {
 
 export const ACCESS_TOKEN_TTL_SECONDS = 900; // 15 minutes
 export const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
+export const ADMIN_SESSION_IDLE_TTL_SECONDS = 30 * 60; // 30 minutes idle
+export const ADMIN_SESSION_MAX_TTL_SECONDS = 8 * 60 * 60; // 8 hours absolute max
 
 export interface RefreshTokenClaims {
   typ: 'refresh';
   scope: 'refresh_only';
+  aud?: 'user' | 'admin';
+  authTimeMs?: number;
   sub: string;
   role?: UserRole;
   isAdmin?: boolean;

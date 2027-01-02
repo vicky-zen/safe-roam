@@ -151,10 +151,11 @@ async function createFullHarness(t, opts = {}) {
     return res.body.data.csrfToken;
   }
 
-  async function post(pathname, payload, { accessToken, csrf, headers = {} } = {}) {
+  async function post(pathname, payload, { accessToken, refreshToken, csrf, headers = {} } = {}) {
     const token = csrf ?? (await getCsrf());
     const cookieParts = [`sr_csrf=${token}`];
     if (accessToken) cookieParts.push(`sr_access=${encodeURIComponent(accessToken)}`);
+    if (refreshToken) cookieParts.push(`sr_refresh=${encodeURIComponent(refreshToken)}`);
     return jsonFetch(`${baseUrl}${pathname}`, {
       method: 'POST',
       headers: {
@@ -190,8 +191,10 @@ async function createFullHarness(t, opts = {}) {
     const login = await post('/auth/login', { email, password });
     assert.equal(login.status, 200);
     const accessToken = extractCookieValue(login.headers, 'sr_access');
+    const refreshToken = extractCookieValue(login.headers, 'sr_refresh');
     assert.ok(accessToken);
-    return { user: login.body.data.user, accessToken, reg: reg.body.data };
+    assert.ok(refreshToken);
+    return { user: login.body.data.user, accessToken, refreshToken, reg: reg.body.data };
   }
 
   return {
@@ -469,9 +472,9 @@ test('refresh records new jti in user_sessions, reset revokes all sessions, and 
   assert.equal(shouldUseSecureCookies({ NODE_ENV: 'development' }), false);
 
   const h = await createFullHarness(t, { exposeResetTokenPreview: true });
-  const { accessToken } = await h.registerAndLogin('refresh@example.com', 'OldPass123');
+  const { accessToken, refreshToken } = await h.registerAndLogin('refresh@example.com', 'OldPass123');
 
-  const refreshed = await h.post('/auth/refresh', {}, { accessToken });
+  const refreshed = await h.post('/auth/refresh', {}, { accessToken, refreshToken });
   assert.equal(refreshed.status, 200);
   const nextToken = extractCookieValue(refreshed.headers, 'sr_access');
   assert.ok(nextToken);

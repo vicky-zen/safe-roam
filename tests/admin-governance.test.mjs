@@ -196,7 +196,7 @@ async function startGovernanceMesh(t, options = {}) {
       }),
     });
     assert.equal(loginRes.status, 200, `admin login failed: ${loginRes.rawText}`);
-    const token = extractCookieValue(loginRes.headers.get('set-cookie'), 'sr_access');
+    const token = extractCookieValue(loginRes.headers.get('set-cookie'), 'sr_admin_access');
 
     const freshTotp = () => {
       advanceTotpStep();

@@ -98,6 +98,7 @@ const SERVICE_EXTERNAL_ROUTES = [
   ['DELETE', '/evidence/{evidenceId}'],
   // operations-service
   ['POST', '/admin/login'],
+  ['POST', '/admin/refresh'],
   ['POST', '/admin/logout'],
   ['POST', '/admin/forgot-password'],
   ['GET', '/admin/session'],

@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import {
   ACCESS_TOKEN_TTL_SECONDS,
+  ADMIN_SESSION_IDLE_TTL_SECONDS,
+  ADMIN_SESSION_MAX_TTL_SECONDS,
   buildCursorPage,
   buildOtpAuthUri,
   ConflictError,
@@ -553,6 +555,10 @@ export class IdentityApplicationService {
     const role: UserRole = user.role && isAdminRole(user.role) ? user.role : 'user';
     const sessionJti = crypto.randomUUID();
     const sessionSid = crypto.randomUUID();
+    const revokedBeforeMs = user.sessionRevokedBefore ? Date.parse(user.sessionRevokedBefore) : NaN;
+    const sessionIssuedAtMs = Number.isFinite(revokedBeforeMs)
+      ? Math.max(loginNowMs, revokedBeforeMs + 1)
+      : loginNowMs;
     const token = signSessionToken(
       {
         sub: user.id,
@@ -567,7 +573,7 @@ export class IdentityApplicationService {
       },
       this.signingSecret,
       ACCESS_TOKEN_TTL_SECONDS,
-      input.includeRefreshToken ? loginNowMs : undefined
+      sessionIssuedAtMs
     );
 
     const refreshToken = input.includeRefreshToken
@@ -695,7 +701,8 @@ export class IdentityApplicationService {
 
   public async refreshNativeSession(
     refreshToken: string | null,
-    meta?: { remoteAddress?: string; userAgent?: string }
+    meta?: { remoteAddress?: string; userAgent?: string },
+    options?: { requireAdmin?: boolean }
   ): Promise<{ token: string; refreshToken: string; expiresIn: number }> {
     if (!refreshToken) {
       throw new UnauthorizedError('Authentication required.');
@@ -704,6 +711,34 @@ export class IdentityApplicationService {
     const claims = verifySignedRefreshToken(refreshToken, this.signingSecret, nowMs);
     if (!claims) {
       throw new UnauthorizedError('Session expired or revoked.');
+    }
+
+    const requireAdmin = Boolean(options?.requireAdmin);
+    if (requireAdmin && claims.aud !== 'admin') {
+      throw new UnauthorizedError('Administrator session required.');
+    }
+    if (!requireAdmin && claims.aud === 'admin') {
+      throw new UnauthorizedError('Invalid refresh token audience.');
+    }
+
+    const authTimeMs =
+      typeof claims.authTimeMs === 'number' && Number.isFinite(claims.authTimeMs)
+        ? claims.authTimeMs
+        : typeof claims.iatMs === 'number' && Number.isFinite(claims.iatMs)
+          ? claims.iatMs
+          : claims.iat * 1000;
+    const issuedAtMs =
+      typeof claims.iatMs === 'number' && Number.isFinite(claims.iatMs)
+        ? claims.iatMs
+        : claims.iat * 1000;
+
+    if (requireAdmin) {
+      if (nowMs - authTimeMs > ADMIN_SESSION_MAX_TTL_SECONDS * 1000) {
+        throw new UnauthorizedError('Administrator session reached maximum lifetime.');
+      }
+      if (nowMs - issuedAtMs > ADMIN_SESSION_IDLE_TTL_SECONDS * 1000) {
+        throw new UnauthorizedError('Administrator session expired due to inactivity.');
+      }
     }
 
     const revExpIso = this.revocationExpiresAtIso(nowMs, claims.exp);
@@ -723,12 +758,11 @@ export class IdentityApplicationService {
     if (!claims.isDuress && user.isSuspended) {
       throw new ForbiddenError('This account has been suspended by an administrator.');
     }
+    if (requireAdmin && (claims.isDuress || !isAdminRole(user.role ?? 'user') || !user.mfaEnabled)) {
+      throw new ForbiddenError('Administrator privileges are no longer active.');
+    }
     if (user.sessionRevokedBefore) {
       const revokedBeforeMs = Date.parse(user.sessionRevokedBefore);
-      const issuedAtMs =
-        typeof claims.iatMs === 'number' && Number.isFinite(claims.iatMs)
-          ? claims.iatMs
-          : claims.iat * 1000;
       if (Number.isFinite(revokedBeforeMs) && issuedAtMs <= revokedBeforeMs) {
         throw new UnauthorizedError('Session expired or revoked.');
       }
@@ -739,6 +773,7 @@ export class IdentityApplicationService {
     const nextRtid = crypto.randomUUID();
     const nextIsDuress = Boolean(claims.isDuress);
     const nextMfaVerified = Boolean(claims.mfaVerified) && Boolean(user.mfaEnabled) && !nextIsDuress;
+    const refreshTtlSeconds = requireAdmin ? ADMIN_SESSION_MAX_TTL_SECONDS : REFRESH_TOKEN_TTL_SECONDS;
 
     const nextAccessToken = signSessionToken(
       {
@@ -767,9 +802,10 @@ export class IdentityApplicationService {
         sid: claims.sid,
         jti: nextJti,
         rtid: nextRtid,
+        ...(requireAdmin ? { aud: 'admin' as const, authTimeMs } : { aud: 'user' as const }),
       },
       this.signingSecret,
-      REFRESH_TOKEN_TTL_SECONDS,
+      refreshTtlSeconds,
       nowMs
     );
 
@@ -793,7 +829,7 @@ export class IdentityApplicationService {
         ipAddress: meta?.remoteAddress ? meta.remoteAddress.slice(0, 128) : null,
         createdAt: nowIso,
         lastSeenAt: nowIso,
-        expiresAt: new Date(nowMs + REFRESH_TOKEN_TTL_SECONDS * 1000).toISOString(),
+        expiresAt: new Date(nowMs + refreshTtlSeconds * 1000).toISOString(),
         revokedAt: null,
       },
     });
@@ -1971,8 +2007,27 @@ export class IdentityApplicationService {
         { mfaRequired: true, mfaEnrollmentRequired: true }
       );
     }
+    const nowMs = this.now();
+    const adminRefreshToken = signRefreshToken(
+      {
+        sub: result.user.id,
+        role,
+        isAdmin: true,
+        isDuress: false,
+        mfaVerified: true,
+        sid: claims.sid ?? claims.jti,
+        jti: claims.jti,
+        rtid: crypto.randomUUID(),
+        aud: 'admin',
+        authTimeMs: nowMs,
+      },
+      this.signingSecret,
+      ADMIN_SESSION_MAX_TTL_SECONDS,
+      nowMs
+    );
     return {
       token: result.token,
+      refreshToken: adminRefreshToken,
       expiresIn: result.expiresIn,
       admin: {
         id: result.user.id,

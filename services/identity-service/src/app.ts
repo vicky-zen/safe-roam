@@ -32,6 +32,7 @@ import {
   parseQueryWithSchema,
   parseWithSchema,
   RedisLoginLockoutStore,
+  REFRESH_TOKEN_TTL_SECONDS,
   registerBodySchema,
   reorderContactsBodySchema,
   requestVerificationBodySchema,
@@ -93,6 +94,15 @@ export interface IdentityAppOptions {
 
 function formatSessionCookie(token: string, maxAgeSec: number, secure: boolean): string {
   return `sr_access=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}; Max-Age=${maxAgeSec}`;
+}
+
+function formatRefreshCookie(token: string, maxAgeSec: number, secure: boolean): string {
+  return `sr_refresh=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}; Max-Age=${maxAgeSec}`;
+}
+
+function extractRefreshCookie(headers: Record<string, string | string[] | undefined>): string | null {
+  const cookies = parseCookies(typeof headers.cookie === 'string' ? headers.cookie : undefined);
+  return cookies.sr_refresh || null;
 }
 
 function formatClearCookie(name: string, httpOnly: boolean, secure: boolean): string {
@@ -375,10 +385,14 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
           remoteAddress: clientIp,
           userAgent: typeof ctx.req.headers['user-agent'] === 'string' ? ctx.req.headers['user-agent'] : undefined,
           traceparent: ctx.traceparent,
-          includeRefreshToken: isNative,
+          includeRefreshToken: true,
         });
         if (!isNative) {
-          ctx.res.setHeader('Set-Cookie', formatSessionCookie(result.token, result.expiresIn, secureCookies));
+          const cookiesToSet = [formatSessionCookie(result.token, result.expiresIn, secureCookies)];
+          if (result.refreshToken) {
+            cookiesToSet.push(formatRefreshCookie(result.refreshToken, REFRESH_TOKEN_TTL_SECONDS, secureCookies));
+          }
+          ctx.res.setHeader('Set-Cookie', cookiesToSet);
         }
         ctx.sendJson(200, {
           success: true,
@@ -396,15 +410,16 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
 
       if (ctx.method === 'POST' && ctx.pathname === '/auth/refresh') {
         const isNative = isNativeAndroidClient(ctx.req.headers);
-        const token = extractAccessToken(ctx.req.headers);
         const clientIp =
           (ctx.req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ||
           ctx.req.socket.remoteAddress;
+        const meta = {
+          remoteAddress: clientIp,
+          userAgent: typeof ctx.req.headers['user-agent'] === 'string' ? ctx.req.headers['user-agent'] : undefined,
+        };
         if (isNative) {
-          const refreshed = await useCases.refreshNativeSession(token, {
-            remoteAddress: clientIp,
-            userAgent: typeof ctx.req.headers['user-agent'] === 'string' ? ctx.req.headers['user-agent'] : undefined,
-          });
+          const token = extractAccessToken(ctx.req.headers);
+          const refreshed = await useCases.refreshNativeSession(token, meta);
           ctx.sendJson(200, {
             success: true,
             data: {
@@ -415,11 +430,13 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
           });
           return true;
         }
-        const refreshed = await useCases.refreshSession(token, {
-          remoteAddress: clientIp,
-          userAgent: typeof ctx.req.headers['user-agent'] === 'string' ? ctx.req.headers['user-agent'] : undefined,
-        });
-        ctx.res.setHeader('Set-Cookie', formatSessionCookie(refreshed.token, refreshed.expiresIn, secureCookies));
+        // Strict browser rule: NO fallback to sr_access. Browsers MUST present HttpOnly sr_refresh cookie.
+        const refreshToken = extractRefreshCookie(ctx.req.headers);
+        const refreshed = await useCases.refreshNativeSession(refreshToken, meta);
+        ctx.res.setHeader('Set-Cookie', [
+          formatSessionCookie(refreshed.token, refreshed.expiresIn, secureCookies),
+          formatRefreshCookie(refreshed.refreshToken, REFRESH_TOKEN_TTL_SECONDS, secureCookies),
+        ]);
         ctx.sendJson(200, { success: true, data: { expiresIn: refreshed.expiresIn } });
         return true;
       }
@@ -427,13 +444,15 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
       if (ctx.method === 'POST' && ctx.pathname === '/auth/logout') {
         const isNative = isNativeAndroidClient(ctx.req.headers);
         const body = await ctx.readJson<{ refreshToken?: string }>().catch(() => ({} as { refreshToken?: string }));
+        const cookieRefresh = extractRefreshCookie(ctx.req.headers);
         await useCases.logout(
           extractAccessToken(ctx.req.headers),
-          typeof body?.refreshToken === 'string' ? body.refreshToken : null
+          (typeof body?.refreshToken === 'string' ? body.refreshToken : null) ?? cookieRefresh
         );
         if (!isNative) {
           ctx.res.setHeader('Set-Cookie', [
             formatClearCookie('sr_access', true, secureCookies),
+            formatClearCookie('sr_refresh', true, secureCookies),
             formatClearCookie('sr_csrf', false, secureCookies),
           ]);
         }
@@ -522,9 +541,29 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
       }
 
       if (ctx.method === 'POST' && ctx.pathname === '/internal/v1/admin/logout') {
-        const body = await ctx.readJson<{ token?: string }>();
-        await useCases.logout(typeof body.token === 'string' ? body.token : null);
+        const body = await ctx.readJson<{ token?: string; refreshToken?: string }>();
+        await useCases.logout(
+          typeof body.token === 'string' ? body.token : null,
+          typeof body.refreshToken === 'string' ? body.refreshToken : null
+        );
         ctx.sendJson(200, { success: true, data: { ok: true } });
+        return true;
+      }
+
+      if (ctx.method === 'POST' && ctx.pathname === '/internal/v1/admin/refresh') {
+        const body = await ctx.readJson<{ refreshToken?: string }>();
+        const clientIp =
+          (ctx.req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ||
+          ctx.req.socket.remoteAddress;
+        const refreshed = await useCases.refreshNativeSession(
+          typeof body.refreshToken === 'string' ? body.refreshToken : null,
+          {
+            remoteAddress: clientIp,
+            userAgent: typeof ctx.req.headers['user-agent'] === 'string' ? ctx.req.headers['user-agent'] : undefined,
+          },
+          { requireAdmin: true }
+        );
+        ctx.sendJson(200, { success: true, data: refreshed });
         return true;
       }
 
@@ -724,13 +763,13 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
       }
 
       if (ctx.method === 'GET' && ctx.pathname === '/users/sessions') {
-        const sessions = await useCases.listSessions(effectiveUserId, claims?.jti ?? null);
+        const sessions = await useCases.listSessions(effectiveUserId, claims?.sid ?? claims?.jti ?? null);
         ctx.sendJson(200, { success: true, data: sessions });
         return true;
       }
 
       if (ctx.method === 'POST' && ctx.pathname === '/users/sessions/revoke-others') {
-        const result = await useCases.revokeOtherSessions(effectiveUserId, claims?.jti ?? null);
+        const result = await useCases.revokeOtherSessions(effectiveUserId, claims?.sid ?? claims?.jti ?? null);
         ctx.sendJson(200, { success: true, data: result });
         return true;
       }
@@ -739,9 +778,10 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
       if (ctx.method === 'DELETE' && userSessionMatch) {
         const targetJti = decodeURIComponent(userSessionMatch[1]!);
         const result = await useCases.revokeSessionById(effectiveUserId, targetJti);
-        if (claims?.jti && claims.jti === targetJti) {
+        if ((claims?.sid && claims.sid === targetJti) || (claims?.jti && claims.jti === targetJti)) {
           ctx.res.setHeader('Set-Cookie', [
             formatClearCookie('sr_access', true, secureCookies),
+            formatClearCookie('sr_refresh', true, secureCookies),
             formatClearCookie('sr_csrf', false, secureCookies),
           ]);
         }
@@ -781,6 +821,7 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
         if (!isNativeAndroidClient(ctx.req.headers)) {
           ctx.res.setHeader('Set-Cookie', [
             formatClearCookie('sr_access', true, secureCookies),
+            formatClearCookie('sr_refresh', true, secureCookies),
             formatClearCookie('sr_csrf', false, secureCookies),
           ]);
         }
@@ -799,6 +840,7 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
         if (!isNativeAndroidClient(ctx.req.headers)) {
           ctx.res.setHeader('Set-Cookie', [
             formatClearCookie('sr_access', true, secureCookies),
+            formatClearCookie('sr_refresh', true, secureCookies),
             formatClearCookie('sr_csrf', false, secureCookies),
           ]);
         }
@@ -819,10 +861,14 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
           effectiveUserId,
           body.totpCode,
           accessToken,
-          isNative
+          true
         );
         if (!isNative) {
-          ctx.res.setHeader('Set-Cookie', formatSessionCookie(confirmed.token, confirmed.expiresIn, secureCookies));
+          const cookiesToSet = [formatSessionCookie(confirmed.token, confirmed.expiresIn, secureCookies)];
+          if (confirmed.refreshToken) {
+            cookiesToSet.push(formatRefreshCookie(confirmed.refreshToken, REFRESH_TOKEN_TTL_SECONDS, secureCookies));
+          }
+          ctx.res.setHeader('Set-Cookie', cookiesToSet);
         }
         ctx.sendJson(200, {
           success: true,
@@ -845,10 +891,14 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
           body.currentPassword,
           { totpCode: body.totpCode, recoveryCode: body.recoveryCode },
           accessToken,
-          isNative
+          true
         );
         if (!isNative) {
-          ctx.res.setHeader('Set-Cookie', formatSessionCookie(disabled.token, disabled.expiresIn, secureCookies));
+          const cookiesToSet = [formatSessionCookie(disabled.token, disabled.expiresIn, secureCookies)];
+          if (disabled.refreshToken) {
+            cookiesToSet.push(formatRefreshCookie(disabled.refreshToken, REFRESH_TOKEN_TTL_SECONDS, secureCookies));
+          }
+          ctx.res.setHeader('Set-Cookie', cookiesToSet);
         }
         ctx.sendJson(200, {
           success: true,

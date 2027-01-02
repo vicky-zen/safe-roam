@@ -20,6 +20,7 @@ import {
   PayloadTooLargeError,
   RateLimitError,
   RedisSlidingWindowRateLimiter,
+  REFRESH_TOKEN_TTL_SECONDS,
   resolveInternalServiceSecret,
   resolveRedisOutageMode,
   resolveRequiredSecret,
@@ -225,9 +226,12 @@ function forwardStreamingHttpCall(
 
 function extractClientToken(
   headers: http.IncomingHttpHeaders,
-  cookies: Record<string, string>
+  cookies: Record<string, string>,
+  isAdminRoute = false
 ): string | null {
-  if (cookies.sr_access) return cookies.sr_access;
+  if (isAdminRoute && cookies.sr_admin_access) return cookies.sr_admin_access;
+  if (!isAdminRoute && cookies.sr_access) return cookies.sr_access;
+  if (isAdminRoute && cookies.sr_access) return cookies.sr_access;
   const auth = typeof headers.authorization === 'string' ? headers.authorization : '';
   if (auth.startsWith('Bearer ')) {
     const token = auth.slice('Bearer '.length).trim();
@@ -550,7 +554,7 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
         const csrfToken = crypto.randomBytes(24).toString('hex');
         ctx.res.setHeader(
           'Set-Cookie',
-          `sr_csrf=${csrfToken}; Path=/; SameSite=Strict${secureCookies ? '; Secure' : ''}`
+          `sr_csrf=${csrfToken}; Path=/; SameSite=Strict${secureCookies ? '; Secure' : ''}; Max-Age=${REFRESH_TOKEN_TTL_SECONDS}`
         );
         ctx.sendJson(200, { success: true, status: 200, data: { csrfToken } });
         return true;
@@ -613,7 +617,13 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
       }
 
       // Cryptographically verify client session token and mint HMAC-signed gateway identity headers
-      const clientToken = extractClientToken(ctx.req.headers, cookies);
+      const isPublicAdminAuthRoute =
+        apiPath === '/admin/login' ||
+        apiPath === '/admin/logout' ||
+        apiPath === '/admin/refresh' ||
+        apiPath === '/admin/forgot-password';
+      const isAdminRoute = (apiPath === '/admin' || apiPath.startsWith('/admin/')) && !isPublicAdminAuthRoute;
+      const clientToken = extractClientToken(ctx.req.headers, cookies, isAdminRoute);
       const verifiedClaims = clientToken ? verifySignedSessionToken(clientToken, signingSecret, clockNow()) : null;
       const sosMatch = ctx.method === 'POST' ? apiPath.match(/^\/sessions\/([^/]+)\/sos$/) : null;
       const batchPingMatch =
@@ -621,12 +631,6 @@ export function createApiGatewayApp(options: ApiGatewayOptions = {}) {
       const sosCapableSessionId = sosMatch?.[1] ?? batchPingMatch?.[1] ?? null;
       const rawSosTokenHeader = ctx.req.headers[OFFLINE_SOS_TOKEN_HEADER];
       const providedSosToken = typeof rawSosTokenHeader === 'string' ? rawSosTokenHeader.trim() : '';
-
-      const isPublicAdminAuthRoute =
-        apiPath === '/admin/login' ||
-        apiPath === '/admin/logout' ||
-        apiPath === '/admin/forgot-password';
-      const isAdminRoute = (apiPath === '/admin' || apiPath.startsWith('/admin/')) && !isPublicAdminAuthRoute;
       if (verifiedClaims) {
         const role = verifiedClaims.role ?? (verifiedClaims.isAdmin ? 'admin' : 'user');
         const isAdmin = Boolean(verifiedClaims.isAdmin || isAdminRole(role));

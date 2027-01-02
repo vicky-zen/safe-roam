@@ -344,6 +344,8 @@ test('Security Hardening: Zero-trust gateway, RBAC, CSRF, DoS, Brute-force, MFA,
     }),
   });
   assert.equal(loginWithRecovery.status, 200);
+  const refreshCookieMfa = extractCookieValue(loginWithRecovery.headers.get('set-cookie'), 'sr_refresh');
+  assert.ok(refreshCookieMfa);
 
   const replayRecovery = await jsonFetch(`${gwBase}/auth/login`, {
     method: 'POST',
@@ -360,12 +362,21 @@ test('Security Hardening: Zero-trust gateway, RBAC, CSRF, DoS, Brute-force, MFA,
   });
   assert.equal(replayRecovery.status, 401);
 
-  // Session refresh rotates token and revokes old jti
-  const refresh = await jsonFetch(`${gwBase}/auth/refresh`, {
+  // Session refresh requires HttpOnly sr_refresh cookie (no fallback to sr_access)
+  const refreshWithoutSrRefresh = await jsonFetch(`${gwBase}/auth/refresh`, {
     method: 'POST',
     headers: {
       'x-csrf-token': csrfToken,
       cookie: `sr_csrf=${csrfToken}; sr_access=${encodeURIComponent(accessCookieMfa)}`,
+    },
+  });
+  assert.equal(refreshWithoutSrRefresh.status, 401);
+
+  const refresh = await jsonFetch(`${gwBase}/auth/refresh`, {
+    method: 'POST',
+    headers: {
+      'x-csrf-token': csrfToken,
+      cookie: `sr_csrf=${csrfToken}; sr_access=${encodeURIComponent(accessCookieMfa)}; sr_refresh=${encodeURIComponent(refreshCookieMfa)}`,
     },
   });
   assert.equal(refresh.status, 200);

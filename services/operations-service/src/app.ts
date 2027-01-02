@@ -1,6 +1,7 @@
 import {
   ADMIN_ROLE_DISPLAY_NAMES,
   ADMIN_ROLES,
+  ADMIN_SESSION_MAX_TTL_SECONDS,
   adminAlertsQuerySchema,
   adminCreateGovernanceGrantBodySchema,
   adminCreateIncidentBodySchema,
@@ -44,6 +45,7 @@ import {
   requiredApproverCount,
   setFeatureFlagBodySchema,
   toggleWebhookBodySchema,
+  UnauthorizedError,
   ValidationError,
   type AdminPermission,
   type AdminRole,
@@ -71,6 +73,7 @@ export interface OperationsAppOptions {
 
 interface AdminLoginUpstreamResult {
   readonly token: string;
+  readonly refreshToken?: string;
   readonly expiresIn: number;
   readonly admin: {
     readonly id: string;
@@ -80,6 +83,12 @@ interface AdminLoginUpstreamResult {
     readonly mfaEnabled: boolean;
     readonly permissions: readonly AdminPermission[];
   };
+}
+
+interface AdminRefreshUpstreamResult {
+  readonly token: string;
+  readonly refreshToken: string;
+  readonly expiresIn: number;
 }
 
 interface AdminUserSummary {
@@ -109,7 +118,34 @@ function extractToken(headers: Record<string, string | string[] | undefined>): s
     if (token) return token;
   }
   const cookies = parseCookies(typeof headers.cookie === 'string' ? headers.cookie : undefined);
-  return cookies.sr_access ?? null;
+  return cookies.sr_admin_access ?? cookies.sr_access ?? null;
+}
+
+function extractAdminToken(headers: Record<string, string | string[] | undefined>): string | null {
+  const authHeader = headers.authorization;
+  if (typeof authHeader === 'string' && authHeader.toLowerCase().startsWith('bearer ')) {
+    const token = authHeader.slice(7).trim();
+    if (token) return token;
+  }
+  const cookies = parseCookies(typeof headers.cookie === 'string' ? headers.cookie : undefined);
+  return cookies.sr_admin_access ?? null;
+}
+
+function extractAdminRefreshCookie(headers: Record<string, string | string[] | undefined>): string | null {
+  const cookies = parseCookies(typeof headers.cookie === 'string' ? headers.cookie : undefined);
+  return cookies.sr_admin_refresh || null;
+}
+
+function formatAdminAccessCookie(token: string, maxAgeSec: number, secure: boolean): string {
+  return `sr_admin_access=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}; Max-Age=${maxAgeSec}`;
+}
+
+function formatAdminRefreshCookie(token: string, maxAgeSec: number, secure: boolean): string {
+  return `sr_admin_refresh=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}; Max-Age=${maxAgeSec}`;
+}
+
+function formatClearAdminCookie(name: string, secure: boolean): string {
+  return `${name}=; Path=/; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}; Max-Age=0`;
 }
 
 function escapeCsvCell(value: unknown): string {
@@ -134,6 +170,7 @@ export function createOperationsApp(options: OperationsAppOptions = {}) {
   const version = options.version ?? process.env.APP_VERSION ?? '2.0.0';
   const repository = options.repository ?? new InMemoryOperationsRepository();
   const useCases = new OperationsApplicationService(repository, { now: options.now });
+  const secureCookies = true;
   const upstreams = new OperationsUpstreamClients(options.upstreams, {
     internalAuthSecret: options.internalAuthSecret,
     timeoutMs: options.upstreamTimeoutMs,
@@ -209,10 +246,13 @@ export function createOperationsApp(options: OperationsAppOptions = {}) {
               ip: clientIp,
             },
           });
-          ctx.res.setHeader(
-            'Set-Cookie',
-            `sr_access=${encodeURIComponent(loginData.token)}; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=${loginData.expiresIn}`
-          );
+          const cookiesToSet = [formatAdminAccessCookie(loginData.token, loginData.expiresIn, secureCookies)];
+          if (loginData.refreshToken) {
+            cookiesToSet.push(
+              formatAdminRefreshCookie(loginData.refreshToken, ADMIN_SESSION_MAX_TTL_SECONDS, secureCookies)
+            );
+          }
+          ctx.res.setHeader('Set-Cookie', cookiesToSet);
           ctx.sendJson(200, {
             success: true,
             data: {
@@ -241,14 +281,46 @@ export function createOperationsApp(options: OperationsAppOptions = {}) {
         }
       }
 
+      if (ctx.method === 'POST' && ctx.pathname === '/admin/refresh') {
+        // Strict rule: NO fallback to sr_admin_access or sr_access. Must present HttpOnly sr_admin_refresh cookie.
+        const refreshToken = extractAdminRefreshCookie(ctx.req.headers);
+        if (!refreshToken) {
+          throw new UnauthorizedError('Admin refresh token required.');
+        }
+        const refreshed = await upstreams.call<AdminRefreshUpstreamResult>('identity', {
+          method: 'POST',
+          path: '/internal/v1/admin/refresh',
+          body: { refreshToken },
+          clientIp,
+          traceparent: ctx.traceparent,
+        });
+        const refreshData = refreshed.data!;
+        ctx.res.setHeader('Set-Cookie', [
+          formatAdminAccessCookie(refreshData.token, refreshData.expiresIn, secureCookies),
+          formatAdminRefreshCookie(refreshData.refreshToken, ADMIN_SESSION_MAX_TTL_SECONDS, secureCookies),
+        ]);
+        ctx.sendJson(200, {
+          success: true,
+          data: {
+            expiresIn: refreshData.expiresIn,
+          },
+        });
+        return true;
+      }
+
       if (ctx.method === 'POST' && ctx.pathname === '/admin/logout') {
-        const token = extractToken(ctx.req.headers);
-        if (token && upstreams.hasService('identity')) {
+        // Strict isolation: only revoke admin token/cookie (sr_admin_access / sr_admin_refresh), never web sr_access.
+        const token = extractAdminToken(ctx.req.headers);
+        const refreshToken = extractAdminRefreshCookie(ctx.req.headers);
+        if ((token || refreshToken) && upstreams.hasService('identity')) {
           await upstreams
             .call('identity', {
               method: 'POST',
               path: '/internal/v1/admin/logout',
-              body: { token },
+              body: {
+                ...(token ? { token } : {}),
+                ...(refreshToken ? { refreshToken } : {}),
+              },
               clientIp,
               traceparent: ctx.traceparent,
             })
@@ -263,7 +335,10 @@ export function createOperationsApp(options: OperationsAppOptions = {}) {
           outcome: 'success',
           metadata: { ip: clientIp },
         });
-        ctx.res.setHeader('Set-Cookie', 'sr_access=; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=0');
+        ctx.res.setHeader('Set-Cookie', [
+          formatClearAdminCookie('sr_admin_access', secureCookies),
+          formatClearAdminCookie('sr_admin_refresh', secureCookies),
+        ]);
         ctx.sendJson(200, { success: true, data: { ok: true } });
         return true;
       }

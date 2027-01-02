@@ -196,7 +196,7 @@ async function startFullMesh(t) {
     assert.match(setCookie, /HttpOnly/i);
     assert.match(setCookie, /SameSite=Strict/i);
     assert.match(setCookie, /Secure/i);
-    const cookie = extractCookieValue(setCookie, 'sr_access');
+    const cookie = extractCookieValue(setCookie, 'sr_admin_access');
     assert.ok(cookie);
 
     return { id, email, password, secret, cookie, loginBody: loginRes.body.data };
@@ -588,9 +588,13 @@ test('Admin RBAC E2E: login, MFA, role permissions, location redaction, CSV safe
   assert.equal(afterDeleteUsers.body.data.some((u) => u.id === citizenId), false);
 
   // ── 11. Logout revokes admin session ──
+  const adminHdrs = headers(superAdmin.cookie);
   const logoutRes = await jsonFetch(`${gwBase}/admin/logout`, {
     method: 'POST',
-    headers: headers(superAdmin.cookie),
+    headers: {
+      ...adminHdrs,
+      cookie: adminHdrs.cookie.replace('sr_access=', 'sr_admin_access='),
+    },
   });
   assert.equal(logoutRes.status, 200);
 

@@ -204,7 +204,7 @@ async function startMesh(t) {
       id,
       name,
       email,
-      cookie: extractCookieValue(loginRes.headers.get('set-cookie'), 'sr_access'),
+      cookie: extractCookieValue(loginRes.headers.get('set-cookie'), 'sr_admin_access'),
     };
   }
 

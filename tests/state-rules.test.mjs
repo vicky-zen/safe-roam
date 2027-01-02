@@ -130,6 +130,7 @@ async function createStateRulesStack(opts = {}) {
     port: 0,
     signingSecret: SIGNING_SECRET,
     internalAuthSecret: INTERNAL_SECRET,
+    now: clock.now,
     upstreams: {
       identity: `http://127.0.0.1:${idPort}`,
       journey: `http://127.0.0.1:${jrPort}`,
