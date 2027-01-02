@@ -10,15 +10,26 @@ import {
   Info,
   LoaderCircle,
   Lock,
+  Phone,
 } from 'lucide-react';
 import { api, ApiError, login } from '../../lib/api';
-import { validateEmail, validateFullName, validateLoginPassword, validatePhone, validateStrongPassword, type FieldErrors } from '../../lib/validation';
-import { LABEL_CLASS, inputClass, FieldError, BTN_PRIMARY, BTN_SECONDARY, message, BrandMark } from '../../lib/ui';
+import {
+  validateEmail,
+  validateFullName,
+  validateLoginPassword,
+  validatePhone,
+  validateStrongPassword,
+  type FieldErrors,
+} from '../../lib/validation';
+import { BTN_EMERGENCY, BrandMark, FieldError, message } from '../../lib/ui';
 import type { ClientConfig } from '../../types/app';
 import { QuantumCipherBadge, usePqcSession } from '../../components/QuantumCipherBadge';
-import { ThemeToggle } from '../../components/ui/ThemeToggle';
+import { Button } from '../../components/ui/Button';
+import { Card } from '../../components/ui/Card';
+import { InputField } from '../../components/ui/FormField';
 import { PasswordStrength } from '../../components/ui/PasswordStrength';
 import { SegmentedControl } from '../../components/ui/SegmentedControl';
+import { ThemeToggle } from '../../components/ui/ThemeToggle';
 import pwaLoginBgLight from '../../assets/login-bg-pwa-light.svg';
 import pwaLoginBgDark from '../../assets/login-bg-pwa-dark.svg';
 
@@ -67,8 +78,8 @@ export function Auth({
   const sessionProtectionLabel = isPqcActive
     ? 'Protected session'
     : pqc.status === 'negotiating'
-    ? 'Checking security…'
-    : 'Standard protection';
+      ? 'Checking security…'
+      : 'Standard protection';
 
   function handlePasswordKeyEvent(event: React.KeyboardEvent<HTMLInputElement>) {
     setCapsLockOn(event.getModifierState('CapsLock'));
@@ -229,7 +240,7 @@ export function Auth({
       tabIndex={-1}
       className="min-h-dvh bg-sr-canvas text-sr-ink transition-colors focus:outline-none lg:grid lg:grid-cols-12"
     >
-      {/* Desktop Red & Black Contour Panel */}
+      {/* Desktop Contour Panel */}
       <section className="relative hidden overflow-hidden border-r border-sr-border-subtle bg-sr-canvas lg:col-span-6 lg:flex lg:flex-col lg:justify-between lg:p-12 xl:col-span-7 xl:p-16">
         <img
           src={pwaLoginBgLight}
@@ -270,7 +281,7 @@ export function Auth({
             <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Passive protection · {sessionProtectionLabel}</span>
           </p>
-          <h1 className="text-balance text-4xl font-bold tracking-tight text-sr-ink leading-[1.12] xl:text-5xl">
+          <h1 className="text-balance text-4xl font-bold leading-[1.12] tracking-tight text-sr-ink xl:text-5xl">
             Move freely.
             <br />
             Stay quietly connected.
@@ -280,7 +291,7 @@ export function Auth({
             silence, then escalating calmly to your trusted circle.
           </p>
 
-          <div className="grid grid-cols-3 gap-6 border-t border-sr-border-card pt-6 text-sr-ink">
+          <div className="grid grid-cols-3 gap-6 border-t border-sr-border-subtle pt-6 text-sr-ink">
             <div>
               <p className="text-xs font-medium text-sr-ink-muted">Connection</p>
               <p className="mt-1 text-sm font-bold">{sessionProtectionLabel}</p>
@@ -298,61 +309,50 @@ export function Auth({
       </section>
 
       {/* Clean Authentication Column */}
-      <section className="flex min-h-dvh flex-col justify-between pt-[max(1.25rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] sm:pt-[max(1.5rem,env(safe-area-inset-top))] sm:pr-[max(2rem,env(safe-area-inset-right))] sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pl-[max(2rem,env(safe-area-inset-left))] lg:col-span-6 lg:px-14 xl:col-span-5">
-        <div className="mx-auto flex w-full max-w-md items-center justify-between gap-2.5">
-          <div className="flex min-w-0 items-center gap-2.5 lg:hidden">
+      <section className="flex min-h-dvh flex-col justify-between pt-[max(1rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] sm:pt-[max(1.5rem,env(safe-area-inset-top))] sm:pr-[max(2rem,env(safe-area-inset-right))] sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pl-[max(2rem,env(safe-area-inset-left))] lg:col-span-6 lg:px-14 xl:col-span-5">
+        {/* Top Utility Row — keeps Call 112 prominent & fits cleanly at 320px */}
+        <header className="mx-auto flex w-full max-w-md items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2 lg:hidden">
             <BrandMark size="sm" />
             <div className="min-w-0">
-              <p className="break-words text-base font-bold leading-snug tracking-tight text-sr-ink">SafeRoam</p>
-              <p className="break-words text-xs leading-snug text-sr-ink-muted">Personal safety</p>
+              <p className="text-sm font-bold leading-snug tracking-tight text-sr-ink [overflow-wrap:anywhere]">SafeRoam</p>
+              <p className="text-xs leading-snug text-sr-ink-muted [overflow-wrap:anywhere]">Personal safety</p>
             </div>
           </div>
-          <div className="ml-auto flex items-center gap-2">
-            <QuantumCipherBadge compact />
+          <div className="ml-auto flex shrink-0 items-center gap-2">
             <ThemeToggle compact />
+            <a
+              href={`tel:${config.market.emergencyNumber}`}
+              aria-label={`Call emergency number ${config.market.emergencyNumber}`}
+              className={`${BTN_EMERGENCY} shrink-0 px-2.5 text-xs sm:px-3.5 sm:text-sm`}
+            >
+              <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Call {config.market.emergencyNumber}</span>
+            </a>
           </div>
-        </div>
+        </header>
 
-        <div className="mx-auto my-5 w-full max-w-md space-y-5 animate-fade-up sm:my-6 lg:my-8">
-          {/* Mobile & Tablet Contour Welcome Banner */}
-          <div className="relative overflow-hidden rounded-2xl border border-sr-border-card bg-sr-canvas lg:hidden">
-            <img
-              src={pwaLoginBgLight}
-              alt=""
-              aria-hidden="true"
-              width={1200}
-              height={900}
-              decoding="async"
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover dark:hidden"
-            />
-            <img
-              src={pwaLoginBgDark}
-              alt=""
-              aria-hidden="true"
-              width={1200}
-              height={900}
-              decoding="async"
-              className="pointer-events-none absolute inset-0 hidden h-full w-full object-cover dark:block"
-            />
-            <div className="relative z-10 flex min-h-[124px] flex-col justify-end p-5">
-              <p className="inline-flex items-center gap-1.5 text-xs font-bold text-sr-brand-text">
-                <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{sessionProtectionLabel}</span>
-              </p>
-              <h1 className="mt-1 text-balance text-xl font-bold tracking-tight text-sr-ink">
-                Move freely. Stay quietly connected.
-              </h1>
-            </div>
+        <div className="mx-auto my-4 w-full max-w-md space-y-4 animate-fade-up sm:my-6 lg:my-8">
+          {/* Concise Mobile Welcome Heading — visible h1 without pushing the form below the fold */}
+          <div className="space-y-1.5 lg:hidden">
+            <h1 className="text-title-2 text-sr-ink [overflow-wrap:anywhere]">
+              Move freely. Stay quietly connected.
+            </h1>
+            <p className="text-subhead text-sr-ink-muted [overflow-wrap:anywhere]">
+              Share protected journeys and alert your trusted circle when you need help.
+            </p>
           </div>
 
-          <div className="rounded-2xl border border-sr-border-card bg-sr-surface p-6 shadow-sm sm:p-8">
+          <Card padding="lg" className="sm:p-8">
             {sessionExpired && (
               <div
                 role="status"
                 className="mb-5 flex items-start gap-2.5 rounded-[10px] border border-sr-warning bg-sr-warning-soft px-3.5 py-2.5 text-xs font-bold text-sr-warning-soft-ink"
               >
                 <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Your session expired for your security. Sign in again to continue.</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  Your session expired for your security. Sign in again to continue.
+                </span>
               </div>
             )}
             {statusNotice && (
@@ -361,7 +361,7 @@ export function Auth({
                 className="mb-5 flex items-start gap-2.5 rounded-[10px] border border-sr-success bg-sr-success-soft px-3.5 py-2.5 text-xs font-bold text-sr-success-soft-ink"
               >
                 <CircleCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{statusNotice}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{statusNotice}</span>
               </div>
             )}
 
@@ -385,84 +385,72 @@ export function Auth({
               />
             )}
 
-            <div className="mb-6">
-              <h2 className="text-2xl font-bold tracking-tight text-sr-ink">
+            <div className="mb-5">
+              <h2 className="text-title-2 text-sr-ink [overflow-wrap:anywhere]">
                 {mode === 'register'
                   ? 'Create your account'
                   : mode === 'forgot'
-                  ? 'Recover your account'
-                  : mode === 'mfa'
-                  ? 'Two-factor verification'
-                  : 'Welcome back'}
+                    ? 'Recover your account'
+                    : mode === 'mfa'
+                      ? 'Two-factor verification'
+                      : 'Welcome back'}
               </h2>
-              <p className="mt-1.5 text-sm text-sr-ink-muted">
+              <p className="mt-1 text-subhead text-sr-ink-muted [overflow-wrap:anywhere]">
                 {mode === 'register'
                   ? 'Set up your trusted circle and start protected journeys.'
                   : mode === 'forgot'
-                  ? 'Enter your email to generate a one-time reset code.'
-                  : mode === 'mfa'
-                  ? `Confirm it’s you for ${email || 'your account'}.`
-                  : 'Sign in with your password.'}
+                    ? 'Enter your email to generate a one-time reset code.'
+                    : mode === 'mfa'
+                      ? `Confirm it’s you for ${email || 'your account'}.`
+                      : 'Sign in with your email and password.'}
               </p>
             </div>
 
             <form className="space-y-4" onSubmit={submit} noValidate>
               {mode === 'register' && (
                 <>
-                  <label className={LABEL_CLASS}>
-                    Full name
-                    <input
-                      className={inputClass(fieldErrors.name)}
-                      autoComplete="name"
-                      aria-invalid={Boolean(fieldErrors.name)}
-                      placeholder="Asha Rao"
-                      value={name}
-                      onChange={(e) => {
-                        setName(e.target.value);
-                        clearFieldError('name');
-                      }}
-                    />
-                    <FieldError message={fieldErrors.name} />
-                  </label>
-                  <label className={LABEL_CLASS}>
-                    Mobile number
-                    <input
-                      className={inputClass(fieldErrors.phone)}
-                      type="tel"
-                      inputMode="tel"
-                      autoComplete="tel"
-                      aria-invalid={Boolean(fieldErrors.phone)}
-                      value={phone}
-                      onChange={(e) => {
-                        setPhone(e.target.value);
-                        clearFieldError('phone');
-                      }}
-                    />
-                    <FieldError message={fieldErrors.phone} />
-                  </label>
+                  <InputField
+                    label="Full name"
+                    autoComplete="name"
+                    placeholder="Asha Rao"
+                    value={name}
+                    error={fieldErrors.name}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      clearFieldError('name');
+                    }}
+                  />
+                  <InputField
+                    label="Phone number"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    value={phone}
+                    error={fieldErrors.phone}
+                    onChange={(e) => {
+                      setPhone(e.target.value);
+                      clearFieldError('phone');
+                    }}
+                  />
                 </>
               )}
 
               {mode !== 'mfa' && (
-                <label className={LABEL_CLASS}>
-                  Email address
-                  <input
-                    className={inputClass(fieldErrors.email)}
-                    type="email"
-                    inputMode="email"
-                    autoComplete="email"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    aria-invalid={Boolean(fieldErrors.email)}
-                    placeholder="you@example.com"
-                    value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value);
-                      clearFieldError('email');
-                    }}
-                  />
-                  <FieldError message={fieldErrors.email} />
-                </label>
+                <InputField
+                  label="Email address"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder="you@example.com"
+                  value={email}
+                  error={fieldErrors.email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    clearFieldError('email');
+                  }}
+                />
               )}
 
               {mode === 'mfa' && (
@@ -481,39 +469,72 @@ export function Auth({
                       { value: 'recovery', label: 'Recovery code' },
                     ]}
                   />
-                  <label className={LABEL_CLASS}>
-                    {mfaMethod === 'totp' ? '6-digit verification code' : 'Single-use recovery code'}
-                    <input
-                      className={inputClass(
-                        fieldErrors.mfaCode,
-                        `font-mono tracking-[0.2em] tabular${fieldErrors.mfaCode ? ' sr-shake' : ''}`
-                      )}
-                      inputMode={mfaMethod === 'totp' ? 'numeric' : 'text'}
-                      autoComplete={mfaMethod === 'totp' ? 'one-time-code' : 'off'}
-                      autoFocus
-                      aria-invalid={Boolean(fieldErrors.mfaCode)}
-                      placeholder={mfaMethod === 'totp' ? '123456' : 'A1B2-C3D4'}
-                      value={mfaCode}
-                      onChange={(e) => {
-                        setMfaCode(e.target.value);
-                        clearFieldError('mfaCode');
-                      }}
-                    />
-                    <span className="block text-xs font-normal text-sr-ink-muted">
-                      {mfaMethod === 'totp'
+                  <InputField
+                    label={mfaMethod === 'totp' ? '6-digit verification code' : 'Single-use recovery code'}
+                    className={`font-mono tracking-[0.2em] tabular${fieldErrors.mfaCode ? ' sr-shake' : ''}`}
+                    inputMode={mfaMethod === 'totp' ? 'numeric' : 'text'}
+                    autoComplete={mfaMethod === 'totp' ? 'one-time-code' : 'off'}
+                    autoFocus
+                    placeholder={mfaMethod === 'totp' ? '123456' : 'A1B2-C3D4'}
+                    value={mfaCode}
+                    error={fieldErrors.mfaCode}
+                    hint={
+                      mfaMethod === 'totp'
                         ? 'Open your authenticator app and enter the current 6-digit code.'
-                        : 'Each recovery code can only be used once.'}
-                    </span>
-                    <FieldError message={fieldErrors.mfaCode} />
-                  </label>
+                        : 'Each recovery code can only be used once.'
+                    }
+                    onChange={(e) => {
+                      setMfaCode(e.target.value);
+                      clearFieldError('mfaCode');
+                    }}
+                  />
                 </div>
               )}
 
               {mode !== 'forgot' && mode !== 'mfa' && (
-                <div className={LABEL_CLASS}>
-                  <span className="flex flex-wrap items-center justify-between gap-2">
-                    <label htmlFor="auth-password">Password</label>
-                    {mode === 'login' && (
+                <div className="space-y-1.5">
+                  <InputField
+                    id="auth-password"
+                    label="Password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                    placeholder="••••••••"
+                    value={password}
+                    error={fieldErrors.password}
+                    onKeyUp={handlePasswordKeyEvent}
+                    onKeyDown={handlePasswordKeyEvent}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      clearFieldError('password');
+                    }}
+                    endAdornment={
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        aria-pressed={showPassword}
+                        className="flex h-11 w-11 items-center justify-center rounded-[8px] text-sr-ink-secondary transition-colors hover:bg-sr-inset hover:text-sr-ink"
+                      >
+                        {showPassword ? (
+                          <EyeOff className="h-4 w-4" aria-hidden="true" />
+                        ) : (
+                          <Eye className="h-4 w-4" aria-hidden="true" />
+                        )}
+                      </button>
+                    }
+                  />
+                  {capsLockOn && (
+                    <p
+                      role="status"
+                      className="flex items-center gap-1.5 text-xs font-bold text-sr-warning-soft-ink"
+                    >
+                      <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Caps Lock is on.</span>
+                    </p>
+                  )}
+                  {mode === 'register' && <PasswordStrength value={password} />}
+                  {mode === 'login' && (
+                    <div className="flex justify-end">
                       <button
                         type="button"
                         onClick={() => {
@@ -525,53 +546,12 @@ export function Auth({
                           setFieldErrors({});
                           setResetStep('request');
                         }}
-                        className="inline-flex min-h-[44px] items-center rounded px-1 text-xs font-bold text-sr-brand-text hover:underline"
+                        className="inline-flex min-h-[44px] items-center rounded-[8px] px-1 text-xs font-bold text-sr-brand-text hover:underline"
                       >
                         Forgot password?
                       </button>
-                    )}
-                  </span>
-                  <div className="relative">
-                    <input
-                      id="auth-password"
-                      className={inputClass(fieldErrors.password, 'pr-12')}
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                      aria-invalid={Boolean(fieldErrors.password)}
-                      placeholder="••••••••"
-                      value={password}
-                      onKeyUp={handlePasswordKeyEvent}
-                      onKeyDown={handlePasswordKeyEvent}
-                      onChange={(e) => {
-                        setPassword(e.target.value);
-                        clearFieldError('password');
-                      }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      aria-pressed={showPassword}
-                      className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[8px] text-sr-ink-secondary transition-colors hover:bg-sr-inset hover:text-sr-ink"
-                    >
-                      {showPassword ? (
-                        <EyeOff className="h-4 w-4" aria-hidden="true" />
-                      ) : (
-                        <Eye className="h-4 w-4" aria-hidden="true" />
-                      )}
-                    </button>
-                  </div>
-                  {capsLockOn && (
-                    <p
-                      role="status"
-                      className="flex items-center gap-1.5 text-xs font-bold text-sr-warning-soft-ink"
-                    >
-                      <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>Caps Lock is on.</span>
-                    </p>
+                    </div>
                   )}
-                  {mode === 'register' && <PasswordStrength value={password} />}
-                  <FieldError message={fieldErrors.password} />
                 </div>
               )}
 
@@ -582,60 +562,55 @@ export function Auth({
                     className="flex items-start gap-2 rounded-[10px] border border-sr-warning bg-sr-warning-soft px-3.5 py-2.5 text-xs font-semibold text-sr-warning-soft-ink"
                   >
                     <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>
+                    <span className="min-w-0 [overflow-wrap:anywhere]">
                       Resetting your password clears your covert duress password for security. Set it again in
                       Settings afterward if you use one.
                     </span>
                   </div>
-                  <label className={LABEL_CLASS}>
-                    One-time reset code
-                    <input
-                      className={inputClass(fieldErrors.resetToken, 'font-mono')}
-                      autoComplete="one-time-code"
-                      aria-invalid={Boolean(fieldErrors.resetToken)}
-                      value={resetToken}
+                  <InputField
+                    label="One-time reset code"
+                    className="font-mono"
+                    autoComplete="one-time-code"
+                    placeholder="Paste reset code"
+                    value={resetToken}
+                    error={fieldErrors.resetToken}
+                    onChange={(e) => {
+                      setResetToken(e.target.value);
+                      clearFieldError('resetToken');
+                    }}
+                  />
+                  <div className="space-y-1.5">
+                    <InputField
+                      id="auth-new-password"
+                      label="New password"
+                      type={showNewPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      placeholder="8+ chars, uppercase & number"
+                      value={newPassword}
+                      error={fieldErrors.newPassword}
+                      onKeyUp={handlePasswordKeyEvent}
+                      onKeyDown={handlePasswordKeyEvent}
                       onChange={(e) => {
-                        setResetToken(e.target.value);
-                        clearFieldError('resetToken');
+                        setNewPassword(e.target.value);
+                        clearFieldError('newPassword');
                       }}
-                      placeholder="Paste reset code"
+                      endAdornment={
+                        <button
+                          type="button"
+                          onClick={() => setShowNewPassword((v) => !v)}
+                          aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
+                          aria-pressed={showNewPassword}
+                          className="flex h-11 w-11 items-center justify-center rounded-[8px] text-sr-ink-secondary transition-colors hover:bg-sr-inset hover:text-sr-ink"
+                        >
+                          {showNewPassword ? (
+                            <EyeOff className="h-4 w-4" aria-hidden="true" />
+                          ) : (
+                            <Eye className="h-4 w-4" aria-hidden="true" />
+                          )}
+                        </button>
+                      }
                     />
-                    <FieldError message={fieldErrors.resetToken} />
-                  </label>
-                  <div className={LABEL_CLASS}>
-                    <label htmlFor="auth-new-password">New password</label>
-                    <div className="relative">
-                      <input
-                        id="auth-new-password"
-                        className={inputClass(fieldErrors.newPassword, 'pr-12')}
-                        type={showNewPassword ? 'text' : 'password'}
-                        autoComplete="new-password"
-                        aria-invalid={Boolean(fieldErrors.newPassword)}
-                        placeholder="8+ chars, uppercase & number"
-                        value={newPassword}
-                        onKeyUp={handlePasswordKeyEvent}
-                        onKeyDown={handlePasswordKeyEvent}
-                        onChange={(e) => {
-                          setNewPassword(e.target.value);
-                          clearFieldError('newPassword');
-                        }}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowNewPassword((v) => !v)}
-                        aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
-                        aria-pressed={showNewPassword}
-                        className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[8px] text-sr-ink-secondary transition-colors hover:bg-sr-inset hover:text-sr-ink"
-                      >
-                        {showNewPassword ? (
-                          <EyeOff className="h-4 w-4" aria-hidden="true" />
-                        ) : (
-                          <Eye className="h-4 w-4" aria-hidden="true" />
-                        )}
-                      </button>
-                    </div>
                     <PasswordStrength value={newPassword} />
-                    <FieldError message={fieldErrors.newPassword} />
                   </div>
                 </>
               )}
@@ -654,7 +629,7 @@ export function Auth({
                         }}
                         className="h-5 w-5 shrink-0 rounded border-[1.5px] border-sr-border-control accent-sr-brand"
                       />
-                      <span>I accept the SafeRoam Terms of Service.</span>
+                      <span className="[overflow-wrap:anywhere]">I accept the SafeRoam Terms of Service.</span>
                     </label>
                     <FieldError message={fieldErrors.terms} />
                   </div>
@@ -670,7 +645,7 @@ export function Auth({
                         }}
                         className="h-5 w-5 shrink-0 rounded border-[1.5px] border-sr-border-control accent-sr-brand"
                       />
-                      <span>I accept the Privacy Policy &amp; zero-tracking pledge.</span>
+                      <span className="[overflow-wrap:anywhere]">I accept the Privacy Policy &amp; zero-tracking pledge.</span>
                     </label>
                     <FieldError message={fieldErrors.privacy} />
                   </div>
@@ -688,7 +663,7 @@ export function Auth({
                   role="status"
                 >
                   <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{info}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{info}</span>
                 </div>
               )}
               {error && (
@@ -698,23 +673,26 @@ export function Auth({
                   role="alert"
                 >
                   <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{error}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{error}</span>
                 </div>
               )}
 
-              <button type="submit" className={`${BTN_PRIMARY} w-full`} disabled={busy}>
+              <Button type="submit" variant="primary" size="lg" fullWidth loading={busy}>
                 {busy ? (
-                  <>
-                    <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> Please wait…
-                  </>
+                  <span className="inline-flex items-center gap-2">
+                    <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    <span>Please wait…</span>
+                  </span>
                 ) : mode === 'register' ? (
-                  <>
-                    Create secure account <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </>
+                  <span className="inline-flex items-center gap-2">
+                    <span>Create account</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </span>
                 ) : mode === 'mfa' ? (
-                  <>
-                    Verify &amp; sign in <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </>
+                  <span className="inline-flex items-center gap-2">
+                    <span>Verify &amp; sign in</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </span>
                 ) : mode === 'forgot' ? (
                   resetStep === 'request' ? (
                     'Send reset code'
@@ -722,15 +700,18 @@ export function Auth({
                     'Update password'
                   )
                 ) : (
-                  <>
-                    Sign in safely <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </>
+                  <span className="inline-flex items-center gap-2">
+                    <span>Sign in</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </span>
                 )}
-              </button>
+              </Button>
 
               {(mode === 'forgot' || mode === 'mfa') && (
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  fullWidth
                   onClick={() => {
                     setMode('login');
                     setMfaCode('');
@@ -739,10 +720,9 @@ export function Auth({
                     setInfo('');
                     setFieldErrors({});
                   }}
-                  className={`${BTN_SECONDARY} w-full`}
                 >
                   Back to sign in
-                </button>
+                </Button>
               )}
             </form>
 
@@ -752,15 +732,15 @@ export function Auth({
                   type="button"
                   disabled={busy}
                   onClick={() => void enterDemo()}
-                  className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-inset px-4 py-2.5 text-left transition-colors hover:bg-sr-surface disabled:opacity-50"
+                  className="sr-press flex min-h-[48px] w-full items-center justify-between gap-2 rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-inset px-4 py-2.5 text-left transition-colors hover:bg-sr-surface disabled:opacity-50"
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
                     <Compass className="h-4 w-4 shrink-0 text-sr-brand-text" aria-hidden="true" />
                     <span className="min-w-0">
-                      <strong className="block break-words text-xs font-bold leading-snug text-sr-ink">
+                      <strong className="block text-xs font-bold leading-snug text-sr-ink [overflow-wrap:anywhere]">
                         Explore Demo Workspace
                       </strong>
-                      <span className="block break-words text-xs leading-snug text-sr-ink-muted">
+                      <span className="block text-xs leading-snug text-sr-ink-muted [overflow-wrap:anywhere]">
                         Instant access with sample contacts &amp; routes
                       </span>
                     </span>
@@ -769,14 +749,18 @@ export function Auth({
                 </button>
               </div>
             )}
-          </div>
+          </Card>
 
-          <p className="mt-5 flex flex-wrap items-center justify-center gap-1.5 text-center text-xs text-sr-ink-muted">
-            <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>
-              HTTP-only secure cookies · {isPqcActive ? pqc.cipherLabel : 'Standard protection'}
+          {/* Security Footer — keeps QuantumCipherBadge accessible without crowding 320px headers */}
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1 text-center text-xs text-sr-ink-muted">
+            <QuantumCipherBadge compact />
+            <span className="inline-flex items-center gap-1.5 [overflow-wrap:anywhere]">
+              <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                HTTP-only secure cookies · {isPqcActive ? pqc.cipherLabel : 'Standard protection'}
+              </span>
             </span>
-          </p>
+          </div>
         </div>
         <div className="h-1" />
       </section>

@@ -14,7 +14,7 @@ export default function App() {
 
   if (config.loading) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-sr-canvas">
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-sr-canvas px-6 text-center">
         <BrandMark size="lg" />
         <p className="text-sm font-medium text-sr-ink-muted">Preparing your SafeRoam workspace…</p>
       </div>
@@ -23,7 +23,7 @@ export default function App() {
 
   if (config.error || !config.data) {
     return (
-      <main className="flex min-h-dvh items-center justify-center bg-sr-canvas p-6">
+      <main className="flex min-h-dvh items-center justify-center bg-sr-canvas p-4 sm:p-6">
         <div className="w-full max-w-md">
           <ResourceState
             kind="error"

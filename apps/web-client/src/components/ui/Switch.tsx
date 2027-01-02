@@ -26,12 +26,12 @@ export function Switch({
         <label
           id={labelId}
           htmlFor={controlId}
-          className="block cursor-pointer text-sm font-semibold text-sr-ink"
+          className="block cursor-pointer text-sm font-semibold text-sr-ink [overflow-wrap:anywhere]"
         >
           {label}
         </label>
         {description && (
-          <p id={descId} className="mt-0.5 text-xs leading-relaxed text-sr-ink-muted">
+          <p id={descId} className="mt-0.5 text-xs leading-relaxed text-sr-ink-muted [overflow-wrap:anywhere]">
             {description}
           </p>
         )}
@@ -49,13 +49,17 @@ export function Switch({
       >
         <span
           aria-hidden="true"
-          className={`flex h-7 w-12 items-center rounded-full p-0.5 transition-colors duration-[var(--motion-quick,160ms)] ${
-            checked ? 'bg-sr-brand' : 'bg-sr-border-subtle dark:bg-sr-border-card'
+          className={`flex h-7 w-12 items-center rounded-full border-[1.5px] p-0.5 transition-colors duration-[var(--motion-quick,160ms)] ${
+            checked
+              ? 'border-sr-brand bg-sr-brand'
+              : 'border-sr-border-control bg-sr-inset'
           }`}
         >
           <span
-            className={`h-6 w-6 rounded-full bg-sr-surface shadow-sm transition-transform duration-[var(--motion-quick,160ms)] ease-[var(--ease-spring,cubic-bezier(0.22,1,0.36,1))] ${
-              checked ? 'translate-x-5' : 'translate-x-0'
+            className={`h-5 w-5 rounded-full transition-transform duration-[var(--motion-quick,160ms)] ease-[var(--ease-spring,cubic-bezier(0.22,1,0.36,1))] ${
+              checked
+                ? 'translate-x-5 bg-sr-brand-ink'
+                : 'translate-x-0 bg-sr-ink-muted'
             }`}
           />
         </span>

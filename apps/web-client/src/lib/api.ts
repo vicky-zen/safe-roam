@@ -6,6 +6,7 @@ const configuredApiBase =
   !rawApiBase || rawApiBase.includes('api.saferoam.app') ? '/api' : rawApiBase;
 const API_BASE = configuredApiBase.replace(/\/$/, '');
 let csrfToken: string | null = null;
+let csrfPromise: Promise<string> | null = null;
 let refreshing: Promise<boolean> | null = null;
 
 export class ApiError extends Error {
@@ -19,14 +20,34 @@ export class ApiError extends Error {
   }
 }
 
-async function ensureCsrf(): Promise<string> {
+export function setCsrfToken(token: string | null): void {
+  csrfToken = token;
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('saferoam:csrf-updated', (event: Event) => {
+    const token = (event as CustomEvent<{ csrfToken?: string }>).detail?.csrfToken;
+    if (typeof token === 'string' && token) {
+      csrfToken = token;
+    }
+  });
+}
+
+export async function ensureCsrf(): Promise<string> {
   if (csrfToken) return csrfToken;
-  const response = await fetch(`${API_BASE}/auth/csrf`, { credentials: 'include' });
-  if (!response.ok) throw new ApiError(response.status, 'Unable to establish a secure session.');
-  const json = await response.json() as { data?: { csrfToken?: string } };
-  csrfToken = json.data?.csrfToken ?? null;
-  if (!csrfToken) throw new Error('CSRF token was not returned by the API.');
-  return csrfToken;
+  csrfPromise ??= (async () => {
+    try {
+      const response = await fetch(`${API_BASE}/auth/csrf`, { credentials: 'include' });
+      if (!response.ok) throw new ApiError(response.status, 'Unable to establish a secure session.');
+      const json = (await response.json()) as { data?: { csrfToken?: string } };
+      csrfToken = json.data?.csrfToken ?? null;
+      if (!csrfToken) throw new Error('CSRF token was not returned by the API.');
+      return csrfToken;
+    } finally {
+      csrfPromise = null;
+    }
+  })();
+  return csrfPromise;
 }
 
 async function refreshSession(): Promise<boolean> {
@@ -75,6 +96,16 @@ export async function api<T>(path: string, init: RequestInit = {}, retry = true)
           code?: string;
           details?: Record<string, unknown>;
         } | null;
+  if (
+    response.status === 403 &&
+    retry &&
+    !['GET', 'HEAD', 'OPTIONS'].includes(method) &&
+    (body?.code === 'CSRF_INVALID' || body?.code === 'CSRF_ERROR' || /csrf/i.test(body?.message ?? ''))
+  ) {
+    csrfToken = null;
+    await ensureCsrf();
+    return api<T>(path, init, false);
+  }
   if (!response.ok) {
     throw new ApiError(
       response.status,
@@ -83,7 +114,7 @@ export async function api<T>(path: string, init: RequestInit = {}, retry = true)
       body?.details
     );
   }
-  return (body?.data ?? body) as T;
+  return (body !== null && typeof body === 'object' && 'data' in body ? body.data : body) as T;
 }
 
 export async function apiPage<T>(path: string, init: RequestInit = {}, retry = true): Promise<CursorPageResponse<T>> {
@@ -109,6 +140,16 @@ export async function apiPage<T>(path: string, init: RequestInit = {}, retry = t
         code?: string;
         details?: Record<string, unknown>;
       } | null;
+  if (
+    response.status === 403 &&
+    retry &&
+    !['GET', 'HEAD', 'OPTIONS'].includes(method) &&
+    (body?.code === 'CSRF_INVALID' || body?.code === 'CSRF_ERROR' || /csrf/i.test(body?.message ?? ''))
+  ) {
+    csrfToken = null;
+    await ensureCsrf();
+    return apiPage<T>(path, init, false);
+  }
   if (!response.ok) {
     throw new ApiError(
       response.status,

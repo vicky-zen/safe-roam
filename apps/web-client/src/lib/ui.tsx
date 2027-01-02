@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import {
   BellRing,
   Bike,
@@ -21,10 +22,10 @@ import saferoamLogo from '../assets/safe-roam.svg';
 import illError from '../assets/ill-error.svg';
 import illOffline from '../assets/ill-offline.svg';
 
-export const NAV_ITEMS: Array<{ id: View; label: string; icon: LucideIcon }> = [
+export const NAV_ITEMS: Array<{ id: View; label: string; shortLabel?: string; icon: LucideIcon }> = [
   { id: 'home', label: 'Home', icon: House },
   { id: 'journeys', label: 'Journeys', icon: Route },
-  { id: 'contacts', label: 'Trusted Circle', icon: Users },
+  { id: 'contacts', label: 'Trusted Contacts', shortLabel: 'Contacts', icon: Users },
   { id: 'checkins', label: 'Check-ins', icon: CircleCheck },
   { id: 'zones', label: 'Community', icon: Map },
   { id: 'alerts', label: 'Alerts', icon: BellRing },
@@ -54,12 +55,12 @@ export const VIEW_META: Record<View, { eyebrow: string; title: string; descripti
   },
   zones: {
     eyebrow: 'Community Map',
-    title: 'Community Map',
+    title: 'Community',
     description: 'Anonymous peer-verified safety notices around your routes.',
   },
   alerts: {
     eyebrow: 'Safety Activity',
-    title: 'Alerts Center',
+    title: 'Alerts',
     description: 'Inspect, acknowledge, or resolve recorded safety events.',
   },
   tools: {
@@ -82,9 +83,9 @@ export const TRANSPORT_ICONS: Record<string, LucideIcon> = {
 };
 
 export const INPUT_CLASS =
-  'min-h-[44px] w-full rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-surface px-3.5 py-2.5 text-base text-sr-ink placeholder:text-sr-ink-muted transition-colors focus:border-sr-brand-text focus:outline-none';
+  'min-h-[48px] w-full rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-surface px-3.5 py-2.5 text-base text-sr-ink placeholder:text-sr-ink-muted transition-colors focus:border-sr-brand-text focus:outline-none';
 export const INPUT_ERROR_CLASS =
-  'min-h-[44px] w-full rounded-[10px] border-[1.5px] border-sr-emergency-ring bg-sr-emergency-soft px-3.5 py-2.5 text-base text-sr-ink placeholder:text-sr-ink-muted transition-colors focus:border-sr-emergency-ring focus:outline-none';
+  'min-h-[48px] w-full rounded-[10px] border-[1.5px] border-sr-emergency-ring bg-sr-emergency-soft px-3.5 py-2.5 text-base text-sr-ink placeholder:text-sr-ink-muted transition-colors focus:border-sr-emergency-ring focus:outline-none';
 export const LABEL_CLASS = 'block space-y-1.5 text-sm font-bold text-sr-ink';
 
 export function inputClass(hasError?: string, extra = ''): string {
@@ -92,7 +93,7 @@ export function inputClass(hasError?: string, extra = ''): string {
 }
 
 export function FieldError({ message: errorMessage }: { message?: string }) {
-  if (!errorMessage) return null;
+  if (!errorMessage || !errorMessage.trim()) return null;
   return (
     <p role="alert" className="mt-1 flex items-center gap-1.5 text-xs font-bold text-sr-emergency-text">
       <CircleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -160,7 +161,7 @@ export function StatusTag({ tone, label }: { tone: 'emerald' | 'crimson' | 'ambe
   return (
     <span className={`inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold leading-snug capitalize ${config.cls}`}>
       <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      <span className="min-w-0 break-words">{label}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
     </span>
   );
 }
@@ -172,6 +173,7 @@ export function ResourceState({
   illustrationSrc,
   skeletonVariant = 'list',
   onRetry,
+  action,
 }: {
   kind: 'loading' | 'empty' | 'error' | 'offline';
   title: string;
@@ -179,6 +181,7 @@ export function ResourceState({
   illustrationSrc?: string;
   skeletonVariant?: SkeletonVariant;
   onRetry?: () => void;
+  action?: ReactNode;
 }) {
   if (kind === 'loading') {
     return (
@@ -194,7 +197,7 @@ export function ResourceState({
 
   return (
     <div
-      className="flex flex-col items-center justify-center rounded-2xl border border-sr-border-card bg-sr-surface px-6 py-12 text-center"
+      className="flex flex-col items-center justify-center rounded-[14px] border border-sr-border-card bg-sr-surface px-6 py-12 text-center"
       role={kind === 'error' || kind === 'offline' ? 'alert' : 'status'}
       aria-live="polite"
     >
@@ -212,13 +215,18 @@ export function ResourceState({
           <Inbox className="h-5 w-5" aria-hidden="true" />
         </div>
       )}
-      <h3 className="text-base font-bold text-sr-ink">{title}</h3>
-      <p className="mt-1 max-w-sm text-sm text-sr-ink-muted">{detail}</p>
-      {(kind === 'error' || kind === 'offline') && onRetry && (
-        <button type="button" className={`${BTN_SECONDARY} mt-5`} onClick={onRetry}>
-          Try again
-        </button>
-      )}
+      <h3 className="text-base font-bold text-sr-ink [overflow-wrap:anywhere]">{title}</h3>
+      <p className="mt-1 max-w-sm text-sm text-sr-ink-muted [overflow-wrap:anywhere]">{detail}</p>
+      {((kind === 'error' || kind === 'offline') && onRetry) || action ? (
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+          {(kind === 'error' || kind === 'offline') && onRetry && (
+            <button type="button" className={BTN_SECONDARY} onClick={onRetry}>
+              Try again
+            </button>
+          )}
+          {action}
+        </div>
+      ) : null}
     </div>
   );
 }

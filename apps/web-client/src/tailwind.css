@@ -70,11 +70,11 @@
   --sr-inset: #F4F1EC;
   --sr-subtle: #F4F1EC;
   --sr-hairline: #E8E3DC;
-  --sr-hairline-strong: #857F77;
+  --sr-hairline-strong: #D5CFC7;
   --sr-ink: #111318;
   --sr-ink-secondary: #44403C;
   --sr-ink-muted: #57534E;
-  --sr-border-card: #857F77;
+  --sr-border-card: #D5CFC7;
   --sr-border-control: #6B655E;
   --sr-border-subtle: #E8E3DC;
 
@@ -132,14 +132,14 @@
   --sr-sheet-glass: rgba(29, 29, 33, 0.94);
   --sr-inset: #1C1C20;
   --sr-subtle: #1C1C20;
-  --sr-hairline: #27272C;
-  --sr-hairline-strong: #6A6A73;
+  --sr-hairline: #2C2C31;
+  --sr-hairline-strong: #323238;
   --sr-ink: #F5F3EF;
   --sr-ink-secondary: #D4D4D8;
-  --sr-ink-muted: #A1A1AA;
-  --sr-border-card: #6A6A73;
+  --sr-ink-muted: #B5B0AA;
+  --sr-border-card: #323238;
   --sr-border-control: #7A7A85;
-  --sr-border-subtle: #27272C;
+  --sr-border-subtle: #2C2C31;
 
   /* Everyday primary actions: off-white in dark mode, red accents only */
   --sr-brand: #F5F3EF;

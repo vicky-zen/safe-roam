@@ -46,18 +46,18 @@ export function PWABanners({
         <div
           role="alert"
           aria-live="assertive"
-          className="animate-fade-up rounded-xl border-2 border-sr-emergency-ring bg-sr-emergency-soft p-4 text-sr-emergency-soft-ink"
+          className="animate-fade-up rounded-[14px] border-2 border-sr-emergency-ring bg-sr-emergency-soft p-4 text-sr-emergency-soft-ink"
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 flex-1 items-start gap-2.5">
               <ShieldAlert className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
               <div className="min-w-0 space-y-1">
-                <p className="text-base font-bold tracking-tight">
+                <p className="text-base font-bold tracking-tight [overflow-wrap:anywhere]">
                   {pendingSos.length > 0
                     ? 'SOS has NOT been sent'
                     : 'SOS could NOT be delivered'}
                 </p>
-                <p className="text-sm leading-snug">
+                <p className="text-sm leading-snug [overflow-wrap:anywhere]">
                   {pendingSos.length > 0 && !isOnline
                     ? `You are offline. ${pendingSos.length === 1 ? 'Your SOS is' : `${pendingSos.length} SOS alerts are`} saved on this device and will send automatically when signal returns — trusted contacts have NOT been notified yet.`
                     : pendingSos.length > 0
@@ -88,7 +88,7 @@ export function PWABanners({
                     void dismissFailedSos(item.id);
                   }
                 }}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] text-sr-emergency-soft-ink hover:bg-black/5 dark:hover:bg-white/10"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border-[1.5px] border-sr-emergency-ring/40 text-sr-emergency-soft-ink hover:bg-sr-surface/60"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -134,11 +134,11 @@ export function PWABanners({
         <div
           role="status"
           aria-live="polite"
-          className="animate-fade-up flex flex-wrap items-center justify-between gap-3 rounded-xl border-[1.5px] border-sr-warning bg-sr-warning-soft px-4 py-3 text-sm text-sr-warning-soft-ink"
+          className="animate-fade-up flex flex-wrap items-center justify-between gap-3 rounded-[14px] border-[1.5px] border-sr-warning bg-sr-warning-soft px-4 py-3 text-sm text-sr-warning-soft-ink"
         >
           <div className="flex min-w-0 flex-1 items-start gap-2.5">
             <WifiOff className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-            <p className="leading-snug">
+            <p className="leading-snug [overflow-wrap:anywhere]">
               <strong className="font-bold">Offline mode — in-app SOS cannot be sent.</strong>{' '}
               {queuedCount > 0
                 ? `${queuedCount} location ping${queuedCount === 1 ? '' : 's'} queued for sync when signal returns.`
@@ -165,10 +165,10 @@ export function PWABanners({
         <div
           role="status"
           aria-live="polite"
-          className="animate-fade-up flex items-center gap-2.5 rounded-xl border border-sr-success bg-sr-success-soft px-4 py-3 text-sm font-medium text-sr-success-soft-ink"
+          className="animate-fade-up flex items-center gap-2.5 rounded-[14px] border border-sr-success bg-sr-success-soft px-4 py-3 text-sm font-medium text-sr-success-soft-ink"
         >
           <Wifi className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>
+          <span className="[overflow-wrap:anywhere]">
             Connection restored
             {queuedCount > 0 ? ` — syncing ${queuedCount} queued update${queuedCount === 1 ? '' : 's'}.` : ' — all updates are up to date.'}
           </span>
@@ -179,11 +179,11 @@ export function PWABanners({
         <div
           role="status"
           aria-live="polite"
-          className="animate-fade-up flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sr-border-card bg-sr-surface px-4 py-3 text-sm text-sr-ink"
+          className="animate-fade-up flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-sr-border-card bg-sr-surface px-4 py-3 text-sm text-sr-ink"
         >
-          <div className="flex items-center gap-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <RefreshCw className="h-4 w-4 shrink-0 text-sr-brand-text" aria-hidden="true" />
-            <span>
+            <span className="[overflow-wrap:anywhere]">
               <strong className="font-bold">Update available.</strong> A newer version of SafeRoam is ready.
             </span>
           </div>
@@ -199,7 +199,7 @@ export function PWABanners({
               type="button"
               aria-label="Dismiss update notification"
               onClick={dismissUpdate}
-              className="flex h-11 w-11 items-center justify-center rounded-[10px] text-sr-ink-muted hover:bg-sr-inset"
+              className="flex h-11 w-11 items-center justify-center rounded-[10px] border-[1.5px] border-sr-border-control text-sr-ink-muted hover:bg-sr-inset hover:text-sr-ink"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>

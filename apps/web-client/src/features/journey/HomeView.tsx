@@ -21,16 +21,16 @@ import { validateDestination } from '../../lib/validation';
 import { useResource } from '../../hooks/useResources';
 import {
   TRANSPORT_ICONS,
-  LABEL_CLASS,
-  inputClass,
-  FieldError,
-  BTN_PRIMARY,
   BTN_EMERGENCY,
-  BTN_SECONDARY,
   message,
   StatusTag,
 } from '../../lib/ui';
 import { SosCountdown } from '../../components/SosCountdown';
+import { Button } from '../../components/ui/Button';
+import { Card } from '../../components/ui/Card';
+import { InputField } from '../../components/ui/FormField';
+import { ListRow } from '../../components/ui/ListRow';
+import { SectionHeader } from '../../components/ui/SectionHeader';
 import { SegmentedControl } from '../../components/ui/SegmentedControl';
 import { ActionSheet } from '../../components/ui/ActionSheet';
 import { PermissionRecovery } from '../../components/ui/PermissionRecovery';
@@ -239,26 +239,47 @@ export function Home({
     ? new Date(active.lastPingAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     : 'No ping yet';
 
+  const pendingCheckinCount = checkinsSummary.data.filter(
+    (c) => c.status === 'pending' || c.status === 'reminded'
+  ).length;
+  const contactCount = contactsSummary.data.length;
+
+  const contactsTrailing = contactsSummary.loading
+    ? 'Checking…'
+    : contactsSummary.error
+      ? 'Unavailable'
+      : String(contactCount);
+  const checkinsTrailing = checkinsSummary.loading
+    ? 'Checking…'
+    : checkinsSummary.error
+      ? 'Unavailable'
+      : String(pendingCheckinCount);
+  const alertsTrailing = alertsSummary.loading
+    ? 'Checking…'
+    : alertsSummary.error
+      ? 'Unavailable'
+      : String(alertsSummary.data.length);
+
   return (
     <div className="space-y-6">
-      {/* Status Banner — SafeRoam warm light / neutral near-black */}
-      <section className="rounded-2xl border border-sr-border-card bg-sr-surface p-5 text-sr-ink sm:p-6">
+      {/* Status Banner */}
+      <Card as="section" padding="lg">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div className="min-w-0 max-w-xl space-y-2">
             <StatusTag
               tone={active ? 'emerald' : 'neutral'}
               label={active ? 'Journey monitoring active' : 'Ready to start'}
             />
-            <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
+            <h2 className="text-title-2 text-sr-ink [overflow-wrap:anywhere]">
               {active ? 'Active journey in progress' : 'Where are you headed?'}
             </h2>
-            <p className="text-sm leading-relaxed text-sr-ink-muted">
+            <p className="text-subhead text-sr-ink-muted [overflow-wrap:anywhere]">
               {active
                 ? `Started at ${new Date(active.startedAt).toLocaleTimeString([], {
                     hour: '2-digit',
                     minute: '2-digit',
                   })}. SafeRoam watches for prolonged stops, late arrival, and missed pings.`
-                : 'Call 112 right away in an emergency, or start a monitored journey to share updates with your trusted contacts.'}
+                : 'Send an SOS immediately if you need urgent help, or start a monitored journey.'}
             </p>
           </div>
 
@@ -275,37 +296,39 @@ export function Home({
           )}
         </div>
 
-        {/* 1-second glance bar when a journey is active */}
+        {/* 1-second glance strip when a journey is active */}
         {active && (
           <div
             role="region"
             aria-label="Active journey status at a glance"
-            className="mt-5 grid grid-cols-2 gap-3 rounded-xl border border-sr-border-control bg-sr-inset p-3.5 sm:grid-cols-4"
+            className="mt-5 grid grid-cols-2 gap-3 rounded-[12px] border border-sr-border-subtle bg-sr-inset p-3.5 sm:grid-cols-4"
           >
-            <div>
+            <div className="min-w-0">
               <p className="text-xs text-sr-ink-muted">Status</p>
               <p className="mt-0.5 inline-flex items-center gap-1.5 text-sm font-bold text-sr-success-soft-ink">
                 <Radio className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Active</span>
               </p>
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-xs text-sr-ink-muted">Last ping</p>
-              <p className="mt-0.5 font-mono text-sm font-bold text-sr-ink tabular">
+              <p className="mt-0.5 font-mono text-sm font-bold text-sr-ink tabular [overflow-wrap:anywhere]">
                 {lastPingLabel}
               </p>
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-xs text-sr-ink-muted">Location</p>
               <p className="mt-0.5 inline-flex items-center gap-1.5 text-sm font-bold text-sr-ink">
                 <ShieldCheck
                   className={`h-4 w-4 shrink-0 ${hasActiveCoords ? 'text-sr-brand-text' : 'text-sr-ink-muted'}`}
                   aria-hidden="true"
                 />
-                <span>{hasActiveCoords ? 'Sharing on' : 'Location not shared'}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  {hasActiveCoords ? 'Sharing on' : 'Location not shared'}
+                </span>
               </p>
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-xs text-sr-ink-muted">Connection</p>
               <p
                 className={`mt-0.5 inline-flex items-center gap-1.5 text-sm font-bold ${
@@ -324,7 +347,7 @@ export function Home({
             </div>
           </div>
         )}
-      </section>
+      </Card>
 
       {/* Truthful Peak-End card — shown only after server confirms end (never while queued/pending) */}
       {!active && endedSummary && (
@@ -343,163 +366,8 @@ export function Home({
       {/* Primary Action Grid */}
       {!active ? (
         <div className="grid gap-6 lg:grid-cols-12">
-          <form
-            onSubmit={start}
-            noValidate
-            className="space-y-5 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6 lg:col-span-7"
-          >
-            <div>
-              <h3 className="text-lg font-bold tracking-tight text-sr-ink">
-                Start journey
-              </h3>
-              <p className="mt-1 text-sm text-sr-ink-muted">
-                Choose your destination, expected travel time, and mode of transit.
-              </p>
-            </div>
-
-            <label className={LABEL_CLASS}>
-              Destination
-              <div className="relative">
-                <MapPin className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-sr-ink-muted" aria-hidden="true" />
-                <input
-                  value={destination}
-                  aria-invalid={Boolean(destinationError)}
-                  onChange={(e) => {
-                    setDestination(e.target.value);
-                    if (destinationError) setDestinationError(undefined);
-                  }}
-                  placeholder="e.g. Indiranagar Metro Station, Bengaluru"
-                  className={inputClass(destinationError, 'pl-10')}
-                />
-              </div>
-              <FieldError message={destinationError} />
-            </label>
-
-            {/* Segmented Duration Selector */}
-            <div className="space-y-2">
-              <span className="block text-sm font-bold text-sr-ink">
-                Expected duration
-              </span>
-              <SegmentedControl
-                ariaLabel="Expected journey duration"
-                value={duration}
-                onChange={setDuration}
-                options={config.journeyDurations}
-              />
-            </div>
-
-            {/* Transport Mode Cards — subtle red accent border/ink, never solid SOS red */}
-            <div className="space-y-2">
-              <span className="block text-sm font-bold text-sr-ink">
-                Travel mode
-              </span>
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                {config.transportModes.map((opt) => {
-                  const Icon = TRANSPORT_ICONS[opt.value] ?? Compass;
-                  const selected = transportMode === opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => setTransportMode(opt.value)}
-                      className={`flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-xl border-[1.5px] p-3 text-sm font-bold transition-colors ${
-                        selected
-                          ? 'border-sr-brand-text bg-sr-brand-soft text-sr-brand-soft-ink'
-                          : 'border-sr-border-control bg-sr-canvas text-sr-ink-secondary hover:bg-sr-inset'
-                      }`}
-                    >
-                      <Icon className="h-5 w-5" aria-hidden="true" />
-                      <span>{opt.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {locationAttempt !== 'idle' && (
-              <div className="space-y-3 rounded-xl border border-sr-border-card bg-sr-inset p-4 text-sm text-sr-ink" role="status" aria-live="polite">
-                <p className="font-bold">
-                  {locationAttempt === 'retrying' ? 'Still trying…' : 'Finding your location…'}
-                </p>
-                <p className="text-xs leading-relaxed text-sr-ink-secondary">
-                  {locationAttempt === 'retrying'
-                    ? 'High-accuracy GPS took too long. Trying a faster location search now — or you can start right away without live location.'
-                    : 'Waiting for your device location. You can also start right away without live location.'}
-                </p>
-                <p className="text-xs leading-relaxed text-sr-ink-secondary">
-                  Trusted contacts will not see where I am until live location turns on. Keep SafeRoam open so sharing can start when location turns on.
-                </p>
-                <button
-                  type="button"
-                  className={`${BTN_SECONDARY} w-full`}
-                  onClick={() => void launchSession(null)}
-                >
-                  Start without live location
-                </button>
-              </div>
-            )}
-
-            {locationFailure && locationAttempt === 'idle' && (
-              <div className="space-y-3" role="alert">
-                {locationFailure === 'denied' ? (
-                  <PermissionRecovery
-                    permission="location"
-                    onRetry={() => void beginLocationStart()}
-                    busy={busy}
-                    reason={formatLocationError(locationFailure)}
-                  />
-                ) : (
-                  <div className="space-y-3 rounded-xl border border-sr-warning bg-sr-warning-soft p-4 text-sm text-sr-warning-soft-ink">
-                    <p className="font-bold">Live location is unavailable</p>
-                    <p className="text-xs leading-relaxed">{formatLocationError(locationFailure)}</p>
-                    <button
-                      type="button"
-                      className={BTN_SECONDARY}
-                      disabled={busy}
-                      onClick={() => void beginLocationStart()}
-                    >
-                      Try again
-                    </button>
-                  </div>
-                )}
-
-                <div className="space-y-2.5 rounded-xl border border-sr-border-card bg-sr-inset p-4 text-sm text-sr-ink">
-                  <p className="font-bold">Start without live location?</p>
-                  <p className="text-xs leading-relaxed text-sr-ink-secondary">
-                    Trusted contacts will not see where I am until live location turns on. Keep SafeRoam open so sharing can start when location turns on. Journey timers and SOS stay available.
-                  </p>
-                  <button
-                    type="button"
-                    className={`${BTN_SECONDARY} w-full`}
-                    disabled={busy}
-                    onClick={() => void launchSession(null)}
-                  >
-                    Start without live location
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <button className={`${BTN_PRIMARY} min-h-[48px] w-full text-base`} disabled={busy}>
-              {locationAttempt === 'retrying' ? (
-                <>
-                  <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden="true" /> Still trying…
-                </>
-              ) : busy ? (
-                <>
-                  <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden="true" /> Starting journey…
-                </>
-              ) : (
-                <>
-                  Start journey <ArrowRight className="h-5 w-5" aria-hidden="true" />
-                </>
-              )}
-            </button>
-          </form>
-
-          {/* Right Summary Column */}
-          <div className="space-y-4 lg:col-span-5">
+          {/* SOS + Readiness Column: first in mobile order so Send SOS is above the fold; right column on desktop */}
+          <div className="order-first space-y-4 lg:order-last lg:col-span-5">
             <SosCountdown
               onSend={onSos}
               emergencyNumber={config.market.emergencyNumber}
@@ -507,91 +375,268 @@ export function Home({
               offlineHint={`Offline — SOS cannot be sent without a connection. Call ${config.market.emergencyNumber} for urgent help.`}
             />
 
-            <div className="rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6">
-              <p className="text-xs font-bold tracking-wide text-sr-ink-muted">
-                Safety readiness
-              </p>
-              <div className="mt-3 divide-y divide-sr-border-subtle">
-                <button
-                  type="button"
+            <Card padding="md" className="space-y-3">
+              <SectionHeader
+                as="h3"
+                eyebrow="Safety readiness"
+                title="Circle & activity"
+              />
+              <div className="space-y-2.5">
+                <ListRow
+                  chevron
                   onClick={() => onNavigate('contacts')}
-                  className="flex min-h-[56px] w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:text-sr-brand-text"
-                >
-                  <span className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-sr-border-subtle bg-sr-inset text-sr-ink">
-                      <Users className="h-4 w-4" aria-hidden="true" />
+                  icon={<Users className="h-4 w-4" aria-hidden="true" />}
+                  title="Trusted circle"
+                  subtitle={
+                    contactsSummary.loading
+                      ? 'Checking escalation contacts…'
+                      : contactsSummary.error
+                        ? 'Could not load contacts right now'
+                        : contactCount === 0
+                          ? 'No contacts added yet — tap to add'
+                          : 'Escalation contacts configured'
+                  }
+                  trailing={
+                    <span
+                      className={`font-mono text-sm font-bold tabular ${
+                        !contactsSummary.loading && !contactsSummary.error && contactCount === 0
+                          ? 'text-sr-warning-soft-ink'
+                          : 'text-sr-ink'
+                      }`}
+                    >
+                      {contactsTrailing}
                     </span>
-                    <span className="min-w-0">
-                      <strong className="block break-words text-sm font-bold leading-snug">Trusted circle</strong>
-                      <span className="block break-words text-xs leading-snug text-sr-ink-muted">
-                        Escalation contacts configured
-                      </span>
-                    </span>
-                  </span>
-                  <span className="shrink-0 font-mono text-lg font-bold tabular">{contactsSummary.data.length}</span>
-                </button>
+                  }
+                />
 
-                <button
-                  type="button"
+                <ListRow
+                  chevron
                   onClick={() => onNavigate('checkins')}
-                  className="flex min-h-[56px] w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:text-sr-brand-text"
-                >
-                  <span className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-sr-border-subtle bg-sr-inset text-sr-ink">
-                      <Clock className="h-4 w-4" aria-hidden="true" />
+                  icon={<Clock className="h-4 w-4" aria-hidden="true" />}
+                  title="Pending check-ins"
+                  subtitle={
+                    checkinsSummary.loading
+                      ? 'Checking arrival deadlines…'
+                      : checkinsSummary.error
+                        ? 'Could not load check-ins right now'
+                        : 'Active arrival deadlines'
+                  }
+                  trailing={
+                    <span className="font-mono text-sm font-bold text-sr-ink tabular">
+                      {checkinsTrailing}
                     </span>
-                    <span className="min-w-0">
-                      <strong className="block break-words text-sm font-bold leading-snug">Pending check-ins</strong>
-                      <span className="block break-words text-xs leading-snug text-sr-ink-muted">
-                        Active arrival deadlines
-                      </span>
-                    </span>
-                  </span>
-                  <span className="shrink-0 font-mono text-lg font-bold tabular">
-                    {checkinsSummary.data.filter((c) => c.status === 'pending').length}
-                  </span>
-                </button>
+                  }
+                />
 
-                <button
-                  type="button"
+                <ListRow
+                  chevron
                   onClick={() => onNavigate('alerts')}
-                  className="flex min-h-[56px] w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:text-sr-brand-text"
-                >
-                  <span className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-sr-border-subtle bg-sr-inset text-sr-ink">
-                      <BellRing className="h-4 w-4" aria-hidden="true" />
+                  icon={<BellRing className="h-4 w-4" aria-hidden="true" />}
+                  title="Safety alerts"
+                  subtitle={
+                    alertsSummary.loading
+                      ? 'Checking recorded activity…'
+                      : alertsSummary.error
+                        ? 'Could not load alerts right now'
+                        : 'Recorded activity and status'
+                  }
+                  trailing={
+                    <span className="font-mono text-sm font-bold text-sr-ink tabular">
+                      {alertsTrailing}
                     </span>
-                    <span className="min-w-0">
-                      <strong className="block break-words text-sm font-bold leading-snug">Safety alerts</strong>
-                      <span className="block break-words text-xs leading-snug text-sr-ink-muted">
-                        Recorded activity and status
-                      </span>
-                    </span>
-                  </span>
-                  <span className="shrink-0 font-mono text-lg font-bold tabular">{alertsSummary.data.length}</span>
-                </button>
+                  }
+                />
               </div>
-            </div>
+            </Card>
 
-            <div className="rounded-xl border border-sr-border-card bg-sr-inset p-4 text-sm leading-relaxed text-sr-ink-secondary">
-              <strong className="block font-bold text-sr-ink">Browser tracking note</strong>
+            <Card variant="inset" padding="sm">
+              <p className="text-sm font-bold text-sr-ink">Browser tracking note</p>
               <p className="mt-1 text-xs leading-relaxed text-sr-ink-muted">
                 SafeRoam sends a location ping every 30 seconds while active. Mobile browsers can pause
                 background tabs; pair with the Android app for continuous background tracking.
               </p>
-            </div>
+            </Card>
           </div>
+
+          <Card as="div" padding="lg" className="lg:col-span-7">
+            <form onSubmit={start} noValidate className="space-y-5">
+              <SectionHeader
+                as="h3"
+                title="Start journey"
+                description="Choose your destination, expected travel time, and mode of transit."
+              />
+
+              <InputField
+                label="Destination"
+                value={destination}
+                error={destinationError}
+                onChange={(e) => {
+                  setDestination(e.target.value);
+                  if (destinationError) setDestinationError(undefined);
+                }}
+                placeholder="e.g. Indiranagar Metro Station, Bengaluru"
+                endAdornment={
+                  <MapPin
+                    className="pointer-events-none mr-2 h-4 w-4 text-sr-ink-muted"
+                    aria-hidden="true"
+                  />
+                }
+              />
+
+              {/* Segmented Duration Selector */}
+              <div className="space-y-2">
+                <span className="block text-sm font-bold text-sr-ink">
+                  Expected duration
+                </span>
+                <SegmentedControl
+                  ariaLabel="Expected journey duration"
+                  value={duration}
+                  onChange={setDuration}
+                  options={config.journeyDurations}
+                />
+              </div>
+
+              {/* Transport Mode Cards */}
+              <div className="space-y-2">
+                <span className="block text-sm font-bold text-sr-ink">
+                  Travel mode
+                </span>
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  {config.transportModes.map((opt) => {
+                    const Icon = TRANSPORT_ICONS[opt.value] ?? Compass;
+                    const selected = transportMode === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setTransportMode(opt.value)}
+                        className={`sr-press flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-[12px] border-[1.5px] p-3 text-sm font-bold transition-colors ${
+                          selected
+                            ? 'border-sr-brand-text bg-sr-brand-soft text-sr-brand-soft-ink'
+                            : 'border-sr-border-control bg-sr-surface text-sr-ink-secondary hover:bg-sr-inset'
+                        }`}
+                      >
+                        <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {locationAttempt !== 'idle' && (
+                <div
+                  className="space-y-3 rounded-[12px] border border-sr-border-card bg-sr-inset p-4 text-sm text-sr-ink"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <p className="font-bold">
+                    {locationAttempt === 'retrying' ? 'Still trying…' : 'Finding your location…'}
+                  </p>
+                  <p className="text-xs leading-relaxed text-sr-ink-secondary">
+                    {locationAttempt === 'retrying'
+                      ? 'High-accuracy GPS took too long. Trying a faster location search now — or you can start right away without live location.'
+                      : 'Waiting for your device location. You can also start right away without live location.'}
+                  </p>
+                  <p className="text-xs leading-relaxed text-sr-ink-secondary">
+                    Trusted contacts will not see where I am until live location turns on. Keep SafeRoam open so sharing can start when location turns on.
+                  </p>
+                  <Button
+                    variant="secondary"
+                    fullWidth
+                    onClick={() => void launchSession(null)}
+                  >
+                    Start without live location
+                  </Button>
+                </div>
+              )}
+
+              {locationFailure && locationAttempt === 'idle' && (
+                <div className="space-y-3" role="alert">
+                  {locationFailure === 'denied' ? (
+                    <PermissionRecovery
+                      permission="location"
+                      onRetry={() => void beginLocationStart()}
+                      busy={busy}
+                      reason={formatLocationError(locationFailure)}
+                    />
+                  ) : (
+                    <Card variant="warning" padding="sm" className="space-y-3 text-sm">
+                      <p className="font-bold">Live location is unavailable</p>
+                      <p className="text-xs leading-relaxed">{formatLocationError(locationFailure)}</p>
+                      <Button
+                        variant="secondary"
+                        disabled={busy}
+                        onClick={() => void beginLocationStart()}
+                      >
+                        Try again
+                      </Button>
+                    </Card>
+                  )}
+
+                  <Card variant="inset" padding="sm" className="space-y-2.5 text-sm">
+                    <p className="font-bold text-sr-ink">Start without live location?</p>
+                    <p className="text-xs leading-relaxed text-sr-ink-secondary">
+                      Trusted contacts will not see where I am until live location turns on. Keep SafeRoam open so sharing can start when location turns on. Journey timers and SOS stay available.
+                    </p>
+                    <Button
+                      variant="secondary"
+                      fullWidth
+                      disabled={busy}
+                      onClick={() => void launchSession(null)}
+                    >
+                      Start without live location
+                    </Button>
+                  </Card>
+                </div>
+              )}
+
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                fullWidth
+                loading={busy}
+                icon={
+                  busy ? (
+                    <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden="true" />
+                  ) : undefined
+                }
+              >
+                {locationAttempt === 'retrying' ? (
+                  'Still trying…'
+                ) : busy ? (
+                  'Starting journey…'
+                ) : (
+                  <span className="inline-flex items-center gap-2">
+                    <span>Start journey</span>
+                    <ArrowRight className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  </span>
+                )}
+              </Button>
+            </form>
+          </Card>
         </div>
       ) : (
         <div className="grid gap-6 lg:grid-cols-12">
+          {/* Protected 3-second cancelable SOS countdown: first on mobile, right column on desktop */}
+          <div className="order-first lg:order-last lg:col-span-5">
+            <SosCountdown
+              onSend={onSos}
+              emergencyNumber={config.market.emergencyNumber}
+              isOffline={isOffline}
+            />
+          </div>
+
           {/* Active Journey Controls Card */}
-          <article className="flex flex-col justify-between gap-6 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6 lg:col-span-7">
+          <Card as="article" padding="lg" className="flex flex-col justify-between gap-6 lg:col-span-7">
             <div className="space-y-4">
               <div>
-                <p className="text-xs font-bold tracking-wide text-sr-ink-muted">
+                <p className="text-caption-1 font-bold uppercase tracking-wider text-sr-ink-muted">
                   Destination
                 </p>
-                <h3 className="mt-1 text-xl font-bold text-sr-ink">
+                <h3 className="mt-1 text-title-3 text-sr-ink [overflow-wrap:anywhere]">
                   {active.destAddress ?? 'Monitored route'}
                 </h3>
               </div>
@@ -602,37 +647,40 @@ export function Home({
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {config.snoozeDurations.map((opt) => (
-                    <button
+                    <Button
                       key={opt.value}
-                      type="button"
-                      className={BTN_SECONDARY}
+                      variant="secondary"
                       onClick={() => void snooze(opt.value)}
                     >
                       Snooze {opt.label}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-3 border-t border-sr-border-subtle pt-5">
-              <button type="button" className={`${BTN_PRIMARY} flex-1`} disabled={busy} onClick={() => void end()}>
-                <Check className="h-4 w-4" aria-hidden="true" /> I arrived safely · End journey
-              </button>
-              <button type="button" className={BTN_SECONDARY} onClick={() => onNavigate('tools')}>
-                <Share2 className="h-4 w-4" aria-hidden="true" /> Share live link
-              </button>
+              <Button
+                variant="primary"
+                size="lg"
+                className="w-full sm:w-auto sm:flex-1"
+                disabled={busy}
+                icon={<Check className="h-4 w-4" aria-hidden="true" />}
+                onClick={() => void end()}
+              >
+                I arrived safely · End journey
+              </Button>
+              <Button
+                variant="secondary"
+                size="lg"
+                className="w-full sm:w-auto"
+                icon={<Share2 className="h-4 w-4" aria-hidden="true" />}
+                onClick={() => onNavigate('tools')}
+              >
+                Share live link
+              </Button>
             </div>
-          </article>
-
-          {/* Protected 3-second cancelable SOS countdown */}
-          <div className="lg:col-span-5">
-            <SosCountdown
-              onSend={onSos}
-              emergencyNumber={config.market.emergencyNumber}
-              isOffline={isOffline}
-            />
-          </div>
+          </Card>
         </div>
       )}
 
@@ -677,10 +725,13 @@ export function PeakEndCard({
   }`;
 
   return (
-    <section
+    <Card
+      as="section"
+      variant="success"
+      padding="lg"
       role="status"
       aria-live="polite"
-      className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-sr-success bg-sr-success-soft p-5 text-sr-success-soft-ink sm:flex-row sm:items-center sm:p-6"
+      className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center"
     >
       <div className="flex min-w-0 items-start gap-3.5">
         <span
@@ -690,19 +741,23 @@ export function PeakEndCard({
           <Check className="h-5 w-5" aria-hidden="true" />
         </span>
         <div className="min-w-0 space-y-1">
-          <h3 className="text-base font-bold tracking-tight text-sr-ink sm:text-lg">{heading}</h3>
-          <p className="text-sm leading-relaxed text-sr-ink-secondary">{detail}</p>
+          <h3 className="text-base font-bold tracking-tight text-sr-ink [overflow-wrap:anywhere] sm:text-lg">
+            {heading}
+          </h3>
+          <p className="text-sm leading-relaxed text-sr-ink-secondary [overflow-wrap:anywhere]">
+            {detail}
+          </p>
         </div>
       </div>
       <div className="flex w-full shrink-0 flex-wrap gap-2.5 sm:w-auto">
-        <button type="button" className={`${BTN_PRIMARY} flex-1 sm:flex-initial`} onClick={onDone}>
+        <Button variant="primary" className="w-full sm:w-auto sm:flex-initial" onClick={onDone}>
           Done
-        </button>
-        <button type="button" className={`${BTN_SECONDARY} flex-1 sm:flex-initial`} onClick={onViewHistory}>
+        </Button>
+        <Button variant="secondary" className="w-full sm:w-auto sm:flex-initial" onClick={onViewHistory}>
           View journey history
-        </button>
+        </Button>
       </div>
-    </section>
+    </Card>
   );
 }
 

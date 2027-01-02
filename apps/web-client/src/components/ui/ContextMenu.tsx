@@ -137,7 +137,7 @@ export function ContextMenu({
               transformOrigin: pos.placeAbove ? 'bottom right' : 'top right',
               width: '196px',
             }}
-            className="sr-menu-enter z-50 overflow-hidden rounded-xl border border-sr-border-card bg-sr-surface-elevated p-1 shadow-xl"
+            className="sr-menu-enter z-50 overflow-hidden rounded-[14px] border border-sr-border-card bg-sr-surface-elevated p-1 shadow-xl"
           >
             {items.map((item, idx) => {
               const Icon = item.icon;
@@ -155,10 +155,10 @@ export function ContextMenu({
                     setOpen(false);
                     item.onSelect();
                   }}
-                  className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold text-sr-ink transition-colors hover:bg-sr-inset disabled:cursor-not-allowed disabled:opacity-45"
+                  className="flex min-h-[44px] w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-sm font-semibold text-sr-ink transition-colors hover:bg-sr-inset disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   {Icon && <Icon className="h-4 w-4 shrink-0 text-sr-ink-secondary" aria-hidden="true" />}
-                  <span>{item.label}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{item.label}</span>
                 </button>
               );
             })}

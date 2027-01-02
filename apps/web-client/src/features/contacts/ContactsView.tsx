@@ -4,20 +4,16 @@ import { api } from '../../lib/api';
 import { cacheEmergencyContacts } from '../../lib/pingQueue';
 import { validateContactForm, type FieldErrors } from '../../lib/validation';
 import { useResource } from '../../hooks/useResources';
-import {
-  BTN_PRIMARY,
-  BTN_SECONDARY,
-  FieldError,
-  LABEL_CLASS,
-  ResourceState,
-  inputClass,
-  message,
-} from '../../lib/ui';
+import { BTN_SECONDARY, ResourceState, message } from '../../lib/ui';
 import { useOnlineStatus } from '../../components/pwa/usePWA';
 import { ActionSheet } from '../../components/ui/ActionSheet';
-import { SwipeRow } from '../../components/ui/SwipeRow';
+import { Button } from '../../components/ui/Button';
+import { Card } from '../../components/ui/Card';
 import { ContextMenu } from '../../components/ui/ContextMenu';
+import { InputField } from '../../components/ui/FormField';
 import { PullToRefresh } from '../../components/ui/PullToRefresh';
+import { SectionHeader } from '../../components/ui/SectionHeader';
+import { SwipeRow } from '../../components/ui/SwipeRow';
 import type { Contact } from '../../types/app';
 import illEmptyContacts from '../../assets/ill-empty-contacts.svg';
 
@@ -29,6 +25,7 @@ export function Contacts({ setNotice }: { setNotice: (value: string) => void }) 
       cacheEmergencyContacts(resource.data);
     }
   }, [resource.data]);
+
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('+91');
   const [email, setEmail] = useState('');
@@ -151,310 +148,279 @@ export function Contacts({ setNotice }: { setNotice: (value: string) => void }) 
 
   return (
     <div className="grid gap-6 lg:grid-cols-12">
-      <section className="space-y-3.5 lg:col-span-7" aria-label="Escalation priority list">
+      <section className="space-y-4 lg:col-span-7" aria-label="Escalation priority list">
+        <SectionHeader
+          title="Escalation order"
+          description="Contact #1 is notified first, then each person below in order."
+        />
         <PullToRefresh onRefresh={() => resource.reload()}>
-        <div className="space-y-3.5">
-        {resource.loading ? (
-          <ResourceState kind="loading" title="Loading trusted circle" detail="Retrieving your emergency contacts." />
-        ) : resource.error && !resource.data.length ? (
-          <ResourceState
-            kind={isOnline ? 'error' : 'offline'}
-            title={isOnline ? 'Contacts unavailable' : 'You are offline'}
-            detail={
-              isOnline
-                ? resource.error
-                : 'Cannot load your trusted circle while offline. Reconnect to view or edit contacts.'
-            }
-            onRetry={() => void resource.reload()}
-          />
-        ) : resource.data.length ? (
-          <>
-            <div className="flex items-start gap-2.5 rounded-xl border border-sr-border-card bg-sr-inset px-4 py-3 text-xs text-sr-ink-secondary">
-              <BellRing className="mt-0.5 h-4 w-4 shrink-0 text-sr-brand-text" aria-hidden="true" />
-              <p>
-                <strong className="font-bold text-sr-ink">Escalation order:</strong> contact #1 is notified first, then each person below in order. Use the Up and Down buttons (or Tab + Enter) to reorder.
-              </p>
-            </div>
-            <ol className="space-y-3.5">
-              {resource.data.map((contact, idx) => {
-                const isFirst = idx === 0;
-                return (
-                  <li
-                    key={contact.id}
-                    style={idx < 9 ? ({ '--sr-stagger-index': idx } as React.CSSProperties) : undefined}
-                    className={`overflow-hidden rounded-2xl border bg-sr-surface ${
-                      isFirst ? 'border-sr-brand' : 'border-sr-border-card'
-                    } ${idx < 9 ? 'sr-stagger-item' : ''}`}
-                  >
-                    <SwipeRow
-                      disabled={editingId === contact.id}
-                      actions={[
-                        {
-                          label: 'Edit',
-                          ariaLabel: `Edit ${contact.contactName}`,
-                          onAction: () => startEdit(contact),
-                        },
-                        {
-                          label: 'Remove',
-                          ariaLabel: `Remove ${contact.contactName}`,
-                          onAction: () => setConfirmDeleteId(contact.id),
-                        },
-                      ]}
-                    >
-                    <div className="p-5">
-                    {editingId === contact.id ? (
-                      <form className="space-y-3" onSubmit={(e) => void saveEdit(e, contact.id)} noValidate>
-                        <label className={LABEL_CLASS}>
-                          Name
-                          <input
-                            className={inputClass(editErrors.name)}
-                            autoComplete="name"
-                            aria-invalid={Boolean(editErrors.name)}
-                            value={editName}
-                            onChange={(e) => {
-                              setEditName(e.target.value);
-                              setEditErrors((cur) => ({ ...cur, name: undefined }));
-                            }}
-                          />
-                          <FieldError message={editErrors.name} />
-                        </label>
-                        <div className="grid gap-3 sm:grid-cols-2">
-                          <label className={LABEL_CLASS}>
-                            Mobile number
-                            <input
-                              className={inputClass(editErrors.phone)}
-                              type="tel"
-                              inputMode="tel"
-                              autoComplete="tel"
-                              aria-invalid={Boolean(editErrors.phone)}
-                              value={editPhone}
-                              onChange={(e) => {
-                                setEditPhone(e.target.value);
-                                setEditErrors((cur) => ({ ...cur, phone: undefined }));
-                              }}
-                            />
-                            <FieldError message={editErrors.phone} />
-                          </label>
-                          <label className={LABEL_CLASS}>
-                            Email (optional)
-                            <input
-                              className={inputClass(editErrors.email)}
-                              type="email"
-                              inputMode="email"
-                              autoComplete="email"
-                              aria-invalid={Boolean(editErrors.email)}
-                              value={editEmail}
-                              onChange={(e) => {
-                                setEditEmail(e.target.value);
-                                setEditErrors((cur) => ({ ...cur, email: undefined }));
-                              }}
-                            />
-                            <FieldError message={editErrors.email} />
-                          </label>
-                        </div>
-                        <div className="flex flex-wrap gap-2 pt-1">
-                          <button className={BTN_PRIMARY} type="submit" disabled={busy}>
-                            Save changes
-                          </button>
-                          <button
-                            className={BTN_SECONDARY}
-                            type="button"
-                            onClick={() => {
-                              setEditingId(null);
-                              setEditErrors({});
-                            }}
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      </form>
-                    ) : (
-                      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex min-w-0 items-center gap-3.5">
-                          <span
-                            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl font-mono text-sm font-bold tabular ${
-                              isFirst
-                                ? 'bg-sr-brand text-sr-brand-ink'
-                                : 'border border-sr-border-control bg-sr-inset text-sr-ink'
-                            }`}
-                            aria-hidden="true"
-                          >
-                            #{idx + 1}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="break-words text-base font-bold leading-snug text-sr-ink">
-                                {contact.contactName}
-                              </h3>
-                              {isFirst ? (
-                                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sr-brand-text bg-sr-brand-soft px-2.5 py-0.5 text-xs font-bold text-sr-brand-soft-ink">
-                                  <BellRing className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                  <span>Notified first</span>
-                                </span>
-                              ) : (
-                                <span className="shrink-0 text-xs font-semibold text-sr-ink-muted tabular">
-                                  Priority #{idx + 1}
-                                </span>
-                              )}
-                            </div>
-                            <p className="mt-0.5 font-mono text-xs leading-snug text-sr-ink-secondary tabular [overflow-wrap:anywhere]">
-                              {contact.contactPhone ?? contact.contactEmail ?? 'No phone or email'}
-                            </p>
-                          </div>
-                        </div>
+          <div className="space-y-3.5">
+            {resource.loading ? (
+              <ResourceState kind="loading" title="Loading trusted circle" detail="Retrieving your emergency contacts." />
+            ) : resource.error && !resource.data.length ? (
+              <ResourceState
+                kind={isOnline ? 'error' : 'offline'}
+                title={isOnline ? 'Contacts unavailable' : 'You are offline'}
+                detail={
+                  isOnline
+                    ? resource.error
+                    : 'Cannot load your trusted circle while offline. Reconnect to view or edit contacts.'
+                }
+                onRetry={() => void resource.reload()}
+              />
+            ) : resource.data.length ? (
+              <>
+                <Card variant="inset" padding="sm" className="flex items-start gap-2.5 text-xs text-sr-ink-secondary">
+                  <BellRing className="mt-0.5 h-4 w-4 shrink-0 text-sr-brand-text" aria-hidden="true" />
+                  <p className="[overflow-wrap:anywhere]">
+                    Use <strong className="font-bold text-sr-ink">Up</strong> and <strong className="font-bold text-sr-ink">Down</strong> to reorder priority, or open the menu to edit or remove a contact.
+                  </p>
+                </Card>
 
-                        <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            aria-label={`Move ${contact.contactName} up in priority`}
-                            disabled={busy || idx === 0}
-                            onClick={() => void move(idx, -1)}
-                            className={`${BTN_SECONDARY} min-w-[44px] px-3`}
-                          >
-                            <ArrowUp className="h-4 w-4 shrink-0" aria-hidden="true" />
-                            <span className="sr-only sm:not-sr-only">Up</span>
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Move ${contact.contactName} down in priority`}
-                            disabled={busy || idx === resource.data.length - 1}
-                            onClick={() => void move(idx, 1)}
-                            className={`${BTN_SECONDARY} min-w-[44px] px-3`}
-                          >
-                            <ArrowDown className="h-4 w-4 shrink-0" aria-hidden="true" />
-                            <span className="sr-only sm:not-sr-only">Down</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => startEdit(contact)}
-                            className={BTN_SECONDARY}
-                          >
-                            <Pencil className="h-4 w-4 shrink-0" aria-hidden="true" /> Edit
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Remove ${contact.contactName}`}
-                            disabled={busy}
-                            onClick={() => setConfirmDeleteId(contact.id)}
-                            className={`${BTN_SECONDARY} min-w-[44px] px-3`}
-                          >
-                            <Trash2 className="h-4 w-4 shrink-0 text-sr-ink-secondary" aria-hidden="true" />
-                          </button>
-                          <ContextMenu
-                            ariaLabel={`More actions for ${contact.contactName}`}
-                            disabled={busy}
-                            items={[
-                              {
-                                label: 'Move up',
-                                icon: ArrowUp,
-                                disabled: idx === 0,
-                                onSelect: () => void move(idx, -1),
-                              },
-                              {
-                                label: 'Move down',
-                                icon: ArrowDown,
-                                disabled: idx === resource.data.length - 1,
-                                onSelect: () => void move(idx, 1),
-                              },
-                              {
-                                label: 'Edit contact',
-                                icon: Pencil,
-                                onSelect: () => startEdit(contact),
-                              },
-                              {
-                                label: 'Remove contact',
-                                icon: Trash2,
-                                onSelect: () => setConfirmDeleteId(contact.id),
-                              },
-                            ]}
-                          />
-                        </div>
-                      </div>
-                    )}
-                    </div>
-                    </SwipeRow>
-                  </li>
-                );
-              })}
-            </ol>
-          </>
-        ) : (
-          <ResourceState
-            kind="empty"
-            illustrationSrc={illEmptyContacts}
-            title="No trusted contacts yet"
-            detail="Add family or close friends who can respond quickly in an emergency."
-          />
-        )}
-        </div>
+                <ol className="space-y-3">
+                  {resource.data.map((contact, idx) => {
+                    const isFirst = idx === 0;
+                    const isEditing = editingId === contact.id;
+                    return (
+                      <li
+                        key={contact.id}
+                        style={idx < 9 ? ({ '--sr-stagger-index': idx } as React.CSSProperties) : undefined}
+                        className={`overflow-hidden rounded-[14px] border bg-sr-surface ${
+                          isFirst ? 'border-sr-brand' : 'border-sr-border-card'
+                        } ${idx < 9 ? 'sr-stagger-item' : ''}`}
+                      >
+                        <SwipeRow
+                          disabled={isEditing}
+                          actions={[
+                            {
+                              label: 'Edit',
+                              ariaLabel: `Edit ${contact.contactName}`,
+                              onAction: () => startEdit(contact),
+                            },
+                            {
+                              label: 'Remove',
+                              ariaLabel: `Remove ${contact.contactName}`,
+                              onAction: () => setConfirmDeleteId(contact.id),
+                            },
+                          ]}
+                        >
+                          <div className="p-4 sm:p-5">
+                            {isEditing ? (
+                              <form className="space-y-3.5" onSubmit={(e) => void saveEdit(e, contact.id)} noValidate>
+                                <InputField
+                                  label="Full name"
+                                  autoComplete="name"
+                                  error={editErrors.name}
+                                  value={editName}
+                                  onChange={(e) => {
+                                    setEditName(e.target.value);
+                                    setEditErrors((cur) => ({ ...cur, name: undefined }));
+                                  }}
+                                />
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                  <InputField
+                                    label="Mobile number"
+                                    type="tel"
+                                    inputMode="tel"
+                                    autoComplete="tel"
+                                    error={editErrors.phone}
+                                    value={editPhone}
+                                    onChange={(e) => {
+                                      setEditPhone(e.target.value);
+                                      setEditErrors((cur) => ({ ...cur, phone: undefined }));
+                                    }}
+                                  />
+                                  <InputField
+                                    label="Email (optional)"
+                                    type="email"
+                                    inputMode="email"
+                                    autoComplete="email"
+                                    error={editErrors.email}
+                                    value={editEmail}
+                                    onChange={(e) => {
+                                      setEditEmail(e.target.value);
+                                      setEditErrors((cur) => ({ ...cur, email: undefined }));
+                                    }}
+                                  />
+                                </div>
+                                <div className="flex flex-wrap gap-2 pt-1">
+                                  <Button type="submit" variant="primary" loading={busy}>
+                                    Save changes
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="secondary"
+                                    disabled={busy}
+                                    onClick={() => {
+                                      setEditingId(null);
+                                      setEditErrors({});
+                                    }}
+                                  >
+                                    Cancel
+                                  </Button>
+                                </div>
+                              </form>
+                            ) : (
+                              <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
+                                <div className="flex min-w-0 items-center gap-3.5">
+                                  <span
+                                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] font-mono text-sm font-bold tabular ${
+                                      isFirst
+                                        ? 'bg-sr-brand text-sr-brand-ink'
+                                        : 'border border-sr-border-subtle bg-sr-inset text-sr-ink'
+                                    }`}
+                                    aria-hidden="true"
+                                  >
+                                    #{idx + 1}
+                                  </span>
+                                  <div className="min-w-0 space-y-0.5">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <h3 className="text-base font-bold leading-snug text-sr-ink [overflow-wrap:anywhere]">
+                                        {contact.contactName}
+                                      </h3>
+                                      {isFirst ? (
+                                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sr-brand-text bg-sr-brand-soft px-2.5 py-0.5 text-xs font-bold text-sr-brand-soft-ink">
+                                          <BellRing className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                          <span>Notified first</span>
+                                        </span>
+                                      ) : (
+                                        <span className="shrink-0 text-xs font-semibold text-sr-ink-muted tabular">
+                                          Priority #{idx + 1}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {contact.contactPhone && (
+                                      <p className="font-mono text-xs leading-snug text-sr-ink-secondary tabular [overflow-wrap:anywhere]">
+                                        {contact.contactPhone}
+                                      </p>
+                                    )}
+                                    {contact.contactEmail && (
+                                      <p className="text-xs leading-snug text-sr-ink-muted [overflow-wrap:anywhere]">
+                                        {contact.contactEmail}
+                                      </p>
+                                    )}
+                                    {!contact.contactPhone && !contact.contactEmail && (
+                                      <p className="text-xs leading-snug text-sr-ink-muted">No phone or email</p>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <button
+                                    type="button"
+                                    aria-label={`Move ${contact.contactName} up in priority`}
+                                    disabled={busy || idx === 0}
+                                    onClick={() => void move(idx, -1)}
+                                    className={`${BTN_SECONDARY} min-h-[44px] min-w-[44px] px-3`}
+                                  >
+                                    <ArrowUp className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                    <span className="sr-only sm:not-sr-only">Up</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label={`Move ${contact.contactName} down in priority`}
+                                    disabled={busy || idx === resource.data.length - 1}
+                                    onClick={() => void move(idx, 1)}
+                                    className={`${BTN_SECONDARY} min-h-[44px] min-w-[44px] px-3`}
+                                  >
+                                    <ArrowDown className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                    <span className="sr-only sm:not-sr-only">Down</span>
+                                  </button>
+                                  <ContextMenu
+                                    ariaLabel={`Actions for ${contact.contactName}`}
+                                    disabled={busy}
+                                    items={[
+                                      {
+                                        label: 'Edit contact',
+                                        icon: Pencil,
+                                        onSelect: () => startEdit(contact),
+                                      },
+                                      {
+                                        label: 'Remove contact',
+                                        icon: Trash2,
+                                        onSelect: () => setConfirmDeleteId(contact.id),
+                                      },
+                                    ]}
+                                  />
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </SwipeRow>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </>
+            ) : (
+              <ResourceState
+                kind="empty"
+                illustrationSrc={illEmptyContacts}
+                title="No trusted contacts yet"
+                detail="Add family or close friends who can respond quickly in an emergency."
+              />
+            )}
+          </div>
         </PullToRefresh>
       </section>
 
-      <form
-        className="h-fit space-y-4 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6 lg:col-span-5"
-        onSubmit={add}
-        noValidate
-      >
-        <div>
-          <h2 className="text-base font-bold text-sr-ink">Add a trusted person</h2>
-          <p className="mt-0.5 text-xs text-sr-ink-muted">
-            New contacts join the end of your escalation order. Move anyone up to notify them first.
-          </p>
-        </div>
-        <label className={LABEL_CLASS}>
-          Full name
-          <input
-            className={inputClass(addErrors.name)}
-            autoComplete="name"
-            aria-invalid={Boolean(addErrors.name)}
-            placeholder="e.g. Meera Rao"
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              setAddErrors((cur) => ({ ...cur, name: undefined }));
-            }}
-          />
-          <FieldError message={addErrors.name} />
-        </label>
-        <label className={LABEL_CLASS}>
-          Mobile number
-          <input
-            className={inputClass(addErrors.phone)}
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            aria-invalid={Boolean(addErrors.phone)}
-            value={phone}
-            onChange={(e) => {
-              setPhone(e.target.value);
-              setAddErrors((cur) => ({ ...cur, phone: undefined }));
-            }}
-          />
-          <FieldError message={addErrors.phone} />
-        </label>
-        <label className={LABEL_CLASS}>
-          Email (optional)
-          <input
-            className={inputClass(addErrors.email)}
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            aria-invalid={Boolean(addErrors.email)}
-            placeholder="name@example.com"
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value);
-              setAddErrors((cur) => ({ ...cur, email: undefined }));
-            }}
-          />
-          <FieldError message={addErrors.email} />
-        </label>
-        <button type="submit" className={`${BTN_PRIMARY} w-full`} disabled={busy}>
-          <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {busy ? 'Saving…' : 'Add to trusted circle'}
-        </button>
-      </form>
+      <div className="lg:col-span-5">
+        <Card padding="lg" className="h-fit">
+          <form className="space-y-4" onSubmit={add} noValidate>
+            <SectionHeader
+              as="h2"
+              title="Add a trusted person"
+              description="New contacts join the end of your escalation order. Move anyone up to notify them first."
+            />
+            <InputField
+              label="Full name"
+              autoComplete="name"
+              placeholder="e.g. Meera Rao"
+              error={addErrors.name}
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setAddErrors((cur) => ({ ...cur, name: undefined }));
+              }}
+            />
+            <InputField
+              label="Mobile number"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              error={addErrors.phone}
+              value={phone}
+              onChange={(e) => {
+                setPhone(e.target.value);
+                setAddErrors((cur) => ({ ...cur, phone: undefined }));
+              }}
+            />
+            <InputField
+              label="Email (optional)"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              placeholder="name@example.com"
+              error={addErrors.email}
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setAddErrors((cur) => ({ ...cur, email: undefined }));
+              }}
+            />
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              fullWidth
+              loading={busy}
+              icon={<Plus className="h-4 w-4" />}
+            >
+              {busy ? 'Saving…' : 'Add to trusted circle'}
+            </Button>
+          </form>
+        </Card>
+      </div>
 
       <ActionSheet
         open={contactToDelete !== null}

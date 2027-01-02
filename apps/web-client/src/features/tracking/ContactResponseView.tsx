@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { ExternalLink, Phone } from 'lucide-react';
 import { api } from '../../lib/api';
-import { BTN_PRIMARY, BTN_EMERGENCY, BTN_SECONDARY, message, BrandMark, StatusTag } from '../../lib/ui';
+import { BTN_EMERGENCY, BTN_PRIMARY, BTN_SECONDARY, BrandMark, StatusTag, message } from '../../lib/ui';
 import { formatCoords, hasFiniteCoords } from '../../lib/location';
-import type { EmergencyPage, ClientConfig } from '../../types/app';
+import type { ClientConfig, EmergencyPage } from '../../types/app';
+import { Card } from '../../components/ui/Card';
 import { ThemeToggle } from '../../components/ui/ThemeToggle';
 
 export function ContactResponse({ token, config }: { token: string; config: ClientConfig }) {
@@ -29,13 +30,21 @@ export function ContactResponse({ token, config }: { token: string; config: Clie
     }
   }
 
+  const shellPadding =
+    'flex min-h-dvh items-center justify-center bg-sr-canvas pt-[max(1rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] sm:pt-[max(1.5rem,env(safe-area-inset-top))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pl-[max(1.5rem,env(safe-area-inset-left))]';
+
   if (error) {
     return (
-      <main className="flex min-h-dvh items-center justify-center bg-sr-canvas pt-[max(1.5rem,env(safe-area-inset-top))] pr-[max(1.5rem,env(safe-area-inset-right))] pb-[max(1.5rem,env(safe-area-inset-bottom))] pl-[max(1.5rem,env(safe-area-inset-left))]">
-        <div className="w-full max-w-md space-y-4 rounded-2xl border border-sr-border-card bg-sr-surface p-8 text-center">
-          <BrandMark size="lg" />
-          <h2 className="text-xl font-bold text-sr-ink">Response link unavailable</h2>
-          <p className="text-sm text-sr-emergency-text">{error}</p>
+      <main className={shellPadding}>
+        <Card as="section" padding="lg" className="w-full max-w-lg space-y-5 text-center sm:p-8">
+          <div className="flex items-center justify-between">
+            <BrandMark size="md" />
+            <ThemeToggle compact />
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-xl font-bold text-sr-ink">Response link unavailable</h1>
+            <p className="text-sm text-sr-emergency-text [overflow-wrap:anywhere]">{error}</p>
+          </div>
           <div className="border-t border-sr-border-subtle pt-4">
             <a
               href={`tel:${config.market.emergencyNumber}`}
@@ -45,10 +54,11 @@ export function ContactResponse({ token, config }: { token: string; config: Clie
               <span>Call {config.market.emergencyNumber}</span>
             </a>
           </div>
-        </div>
+        </Card>
       </main>
     );
   }
+
   if (!alert) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-sr-canvas">
@@ -57,46 +67,70 @@ export function ContactResponse({ token, config }: { token: string; config: Clie
       </div>
     );
   }
+
   const formattedCoords = formatCoords(alert.lastLat, alert.lastLng);
   const mapsUrl = hasFiniteCoords(alert.lastLat, alert.lastLng)
     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${alert.lastLat},${alert.lastLng}`)}`
     : null;
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-sr-canvas pt-[max(1rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] sm:pt-[max(1.5rem,env(safe-area-inset-top))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pl-[max(1.5rem,env(safe-area-inset-left))]">
-      <section className="w-full max-w-lg space-y-6 rounded-2xl border-2 border-sr-emergency-ring bg-sr-surface p-6 shadow-lg sm:p-8">
-        <div className="flex items-center justify-between">
+    <main className={shellPadding}>
+      <Card
+        as="section"
+        padding="lg"
+        className="w-full max-w-lg space-y-6 border-2 border-sr-emergency-ring sm:p-8"
+      >
+        <div className="flex items-center justify-between gap-2">
           <BrandMark size="md" />
           <div className="flex items-center gap-2">
             <StatusTag tone="crimson" label={alert.severity} />
             <ThemeToggle compact />
           </div>
         </div>
-        <div>
-          <p className="text-xs font-bold text-sr-emergency-text">
-            Trusted Contact Alert
-          </p>
-          <h1 className="mt-1 text-2xl font-bold text-sr-ink">
+
+        <div className="space-y-1">
+          <p className="text-xs font-bold text-sr-emergency-text">Trusted Contact Alert</p>
+          <h1 className="text-2xl font-bold text-sr-ink [overflow-wrap:anywhere]">
             {alert.userName} may need you.
           </h1>
-          <p className="mt-1 text-sm text-sr-ink-muted">
-            {alert.alertType.replace(/_/g, ' ')} · triggered{' '}
-            <span className="font-mono tabular">{new Date(alert.triggeredAt).toLocaleString()}</span>
-          </p>
         </div>
+
+        <dl className="divide-y divide-sr-border-subtle rounded-[12px] border border-sr-border-subtle bg-sr-inset px-4 text-sm">
+          <div className="flex flex-wrap justify-between gap-2 py-3">
+            <dt className="text-sr-ink-muted">Alert type</dt>
+            <dd className="font-semibold capitalize text-sr-ink [overflow-wrap:anywhere]">
+              {alert.alertType.replace(/_/g, ' ')}
+            </dd>
+          </div>
+          <div className="flex flex-wrap justify-between gap-2 py-3">
+            <dt className="text-sr-ink-muted">Triggered</dt>
+            <dd className="font-mono text-xs font-semibold text-sr-ink tabular [overflow-wrap:anywhere]">
+              {new Date(alert.triggeredAt).toLocaleString()}
+            </dd>
+          </div>
+          <div className="flex flex-wrap justify-between gap-2 py-3">
+            <dt className="text-sr-ink-muted">Coordinates</dt>
+            <dd className="font-mono text-xs font-semibold text-sr-ink tabular [overflow-wrap:anywhere]">
+              {formattedCoords ?? 'Not attached'}
+            </dd>
+          </div>
+        </dl>
+
         {mapsUrl ? (
           <a href={mapsUrl} target="_blank" rel="noreferrer" className={`${BTN_SECONDARY} w-full`}>
-            <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" /> Open last known coordinates ({formattedCoords})
+            <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Open last known coordinates ({formattedCoords})</span>
           </a>
         ) : (
-          <p className="rounded-xl border border-sr-border-card bg-sr-inset px-4 py-3 text-sm text-sr-ink-secondary">
+          <Card variant="inset" padding="sm" className="text-sm text-sr-ink-secondary">
             Location unknown — no coordinates were attached to this alert.
-          </p>
+          </Card>
         )}
+
         {done ? (
-          <div className="rounded-xl border border-sr-success bg-sr-success-soft p-4 text-sm font-bold text-sr-success-soft-ink">
+          <Card variant="success" padding="sm" className="text-sm font-bold">
             Response recorded. Further automated escalation levels have been paused.
-          </div>
+          </Card>
         ) : (
           <div className="flex flex-col gap-2.5 sm:flex-row">
             <button type="button" className={`${BTN_PRIMARY} flex-1`} onClick={() => void acknowledge()}>
@@ -107,6 +141,7 @@ export function ContactResponse({ token, config }: { token: string; config: Clie
             </button>
           </div>
         )}
+
         <div className="border-t border-sr-border-subtle pt-4">
           <a
             href={`tel:${config.market.emergencyNumber}`}
@@ -116,7 +151,7 @@ export function ContactResponse({ token, config }: { token: string; config: Clie
             <span>Call {config.market.emergencyNumber}</span>
           </a>
         </div>
-      </section>
+      </Card>
     </main>
   );
 }

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   Check,
-  CircleAlert,
   Copy,
   Download,
   KeyRound,
@@ -11,16 +10,13 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { api } from '../lib/api';
-import {
-  BTN_PRIMARY,
-  BTN_SECONDARY,
-  FieldError,
-  INPUT_CLASS,
-  INPUT_ERROR_CLASS,
-  LABEL_CLASS,
-} from '../lib/ui';
-import { SegmentedControl } from './ui/SegmentedControl';
+import { FieldError, StatusTag } from '../lib/ui';
 import { ActionSheet } from './ui/ActionSheet';
+import { Button } from './ui/Button';
+import { Card } from './ui/Card';
+import { InputField } from './ui/FormField';
+import { SectionHeader } from './ui/SectionHeader';
+import { SegmentedControl } from './ui/SegmentedControl';
 
 export interface MfaUserSummary {
   id: string;
@@ -210,16 +206,16 @@ export function MfaSettingsCard({
   const activeCodes = enrollment?.recoveryCodes ?? confirmedCodes;
 
   return (
-    <section className="space-y-4 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6">
+    <Card as="section" padding="lg" className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-3">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
           <span
-            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border ${
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border ${
               mfaEnabled
                 ? 'border-sr-success bg-sr-success-soft text-sr-success-soft-ink'
                 : isAdmin
                 ? 'border-sr-emergency-ring bg-sr-emergency-soft text-sr-emergency-soft-ink'
-                : 'border-sr-border-control bg-sr-inset text-sr-ink'
+                : 'border-sr-border-subtle bg-sr-inset text-sr-ink'
             }`}
           >
             {mfaEnabled ? (
@@ -230,56 +226,38 @@ export function MfaSettingsCard({
               <Lock className="h-5 w-5" aria-hidden="true" />
             )}
           </span>
-          <div>
-            <h3 className="text-base font-bold text-sr-ink">Two-factor authentication (MFA)</h3>
-            <p className="mt-0.5 text-sm leading-relaxed text-sr-ink-muted">
-              Protect your account with a time-based authenticator app and single-use backup recovery codes.
-            </p>
-          </div>
+          <SectionHeader
+            as="h3"
+            title="Two-factor authentication (MFA)"
+            description="Protect your account with a time-based authenticator app and single-use backup recovery codes."
+          />
         </div>
-        <span
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold ${
-            mfaEnabled
-              ? 'border-sr-success bg-sr-success-soft text-sr-success-soft-ink'
-              : isAdmin
-              ? 'border-sr-emergency-ring bg-sr-emergency-soft text-sr-emergency-soft-ink'
-              : 'border-sr-border-control bg-sr-inset text-sr-ink-secondary'
-          }`}
-        >
-          {mfaEnabled ? (
-            <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          ) : isAdmin ? (
-            <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          ) : (
-            <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          )}
-          <span>{mfaEnabled ? 'Enabled' : isAdmin ? 'Required for admin' : 'Not enabled'}</span>
-        </span>
+        <StatusTag
+          tone={mfaEnabled ? 'emerald' : isAdmin ? 'crimson' : 'neutral'}
+          label={mfaEnabled ? 'Enabled' : isAdmin ? 'Required for admin' : 'Not enabled'}
+        />
       </div>
 
       {isAdmin && !mfaEnabled && !enrollment && (
-        <div
-          role="alert"
-          className="flex items-start gap-2.5 rounded-[10px] border-[1.5px] border-sr-emergency-ring bg-sr-emergency-soft px-3.5 py-2.5 text-xs font-bold text-sr-emergency-soft-ink"
-        >
+        <Card variant="emergency" padding="sm" role="alert" className="flex items-start gap-2.5 text-xs font-bold">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Administrator endpoints remain blocked until you enroll and verify an authenticator app.</span>
-        </div>
+        </Card>
       )}
 
       {/* Not enrolled & not enrolling */}
       {!mfaEnabled && !enrollment && (
         <div className="space-y-3">
           <FieldError message={verifyError} />
-          <button
+          <Button
             type="button"
-            className={BTN_PRIMARY}
-            disabled={busy}
+            variant="primary"
+            loading={busy}
+            icon={<KeyRound className="h-4 w-4" />}
             onClick={() => void startEnrollment()}
           >
-            <KeyRound className="h-4 w-4" aria-hidden="true" />
             {busy ? 'Preparing setup…' : 'Set up authenticator app'}
-          </button>
+          </Button>
         </div>
       )}
 
@@ -287,7 +265,7 @@ export function MfaSettingsCard({
       {enrollment && (
         <div className="space-y-5 border-t border-sr-border-subtle pt-4">
           <div className="grid gap-5 sm:grid-cols-[auto_1fr] sm:items-start">
-            <div className="flex flex-col items-center gap-2 rounded-xl border-[1.5px] border-sr-border-card bg-white p-3.5">
+            <div className="flex flex-col items-center gap-2 rounded-[14px] border border-sr-border-card bg-white p-3.5">
               <canvas
                 ref={qrCanvasRef}
                 width={224}
@@ -298,7 +276,7 @@ export function MfaSettingsCard({
               <span className="text-xs font-bold text-stone-700">Scan in your authenticator app</span>
             </div>
 
-            <div className="space-y-3">
+            <div className="min-w-0 space-y-3">
               <p className="text-sm font-bold text-sr-ink">
                 Step 1: Scan the QR code or enter the setup key manually
               </p>
@@ -306,53 +284,44 @@ export function MfaSettingsCard({
                 Generated locally on this device. Your setup key is never sent to any external QR service.
               </p>
               <div className="flex flex-wrap items-center gap-2">
-                <code className="break-all rounded-[10px] border border-sr-border-control bg-sr-inset px-3 py-2.5 font-mono text-sm font-semibold tracking-wider text-sr-ink">
+                <code className="break-all rounded-[10px] border border-sr-border-subtle bg-sr-inset px-3 py-2.5 font-mono text-sm font-semibold tracking-wider text-sr-ink [overflow-wrap:anywhere]">
                   {formatSecret(enrollment.secret)}
                 </code>
-                <button
+                <Button
                   type="button"
-                  className={BTN_SECONDARY}
+                  variant="secondary"
+                  icon={copiedSecret ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                   onClick={() => void copyText(enrollment.secret, 'secret')}
                 >
-                  {copiedSecret ? (
-                    <Check className="h-4 w-4" aria-hidden="true" />
-                  ) : (
-                    <Copy className="h-4 w-4" aria-hidden="true" />
-                  )}
                   {copiedSecret ? 'Copied' : 'Copy key'}
-                </button>
+                </Button>
               </div>
             </div>
           </div>
 
-          <div className="space-y-3 rounded-xl border border-sr-warning bg-sr-warning-soft p-4">
+          <Card variant="warning" padding="sm" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-bold text-sr-warning-soft-ink">
-                Save your 8 one-time recovery codes
-              </p>
+              <p className="text-sm font-bold">Save your 8 one-time recovery codes</p>
               <div className="flex flex-wrap gap-2">
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  icon={copiedCodes ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                   onClick={() => void copyText(enrollment.recoveryCodes.join('\n'), 'codes')}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border-[1.5px] border-sr-warning bg-sr-surface px-3 py-2 text-xs font-bold text-sr-warning-soft-ink hover:opacity-90"
                 >
-                  {copiedCodes ? (
-                    <Check className="h-4 w-4" aria-hidden="true" />
-                  ) : (
-                    <Copy className="h-4 w-4" aria-hidden="true" />
-                  )}
                   {copiedCodes ? 'Copied' : 'Copy'}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="secondary"
+                  icon={<Download className="h-4 w-4" />}
                   onClick={() => downloadCodes(enrollment.recoveryCodes)}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border-[1.5px] border-sr-warning bg-sr-surface px-3 py-2 text-xs font-bold text-sr-warning-soft-ink hover:opacity-90"
                 >
-                  <Download className="h-4 w-4" aria-hidden="true" /> Download
-                </button>
+                  Download
+                </Button>
               </div>
             </div>
-            <p className="text-xs leading-relaxed text-sr-warning-soft-ink">
+            <p className="text-xs leading-relaxed">
               Store these offline. Each code works once if you lose access to your authenticator app. They will not be shown again after setup.
             </p>
             <div className="grid grid-cols-2 gap-2 pt-1 font-mono text-xs font-semibold text-sr-ink sm:grid-cols-4">
@@ -365,34 +334,35 @@ export function MfaSettingsCard({
                 </div>
               ))}
             </div>
-          </div>
+          </Card>
 
           <form onSubmit={(e) => void confirmEnrollment(e)} className="space-y-3" noValidate>
-            <label className={LABEL_CLASS}>
-              Step 2: Enter the 6-digit code from your authenticator app
-              <input
-                className={`${verifyError ? INPUT_ERROR_CLASS : INPUT_CLASS} max-w-xs font-mono tracking-[0.2em] tabular`}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={8}
-                placeholder="123456"
-                value={verifyCode}
-                aria-invalid={Boolean(verifyError)}
-                onChange={(e) => {
-                  setVerifyCode(e.target.value);
-                  if (verifyError) setVerifyError('');
-                }}
-              />
-              <FieldError message={verifyError} />
-            </label>
+            <InputField
+              label="Step 2: Enter the 6-digit code from your authenticator app"
+              className="max-w-xs font-mono tracking-[0.2em] tabular"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={8}
+              placeholder="123456"
+              value={verifyCode}
+              error={verifyError}
+              onChange={(e) => {
+                setVerifyCode(e.target.value);
+                if (verifyError) setVerifyError('');
+              }}
+            />
             <div className="flex flex-wrap gap-2">
-              <button type="submit" className={BTN_PRIMARY} disabled={busy}>
-                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              <Button
+                type="submit"
+                variant="primary"
+                loading={busy}
+                icon={<ShieldCheck className="h-4 w-4" />}
+              >
                 {busy ? 'Verifying…' : 'Verify & enable MFA'}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className={BTN_SECONDARY}
+                variant="secondary"
                 disabled={busy}
                 onClick={() => {
                   setEnrollment(null);
@@ -401,7 +371,7 @@ export function MfaSettingsCard({
                 }}
               >
                 Cancel
-              </button>
+              </Button>
             </div>
           </form>
         </div>
@@ -409,26 +379,26 @@ export function MfaSettingsCard({
 
       {/* Post-confirmation recovery code reminder */}
       {mfaEnabled && confirmedCodes && activeCodes && (
-        <div className="space-y-3 rounded-xl border border-sr-success bg-sr-success-soft p-4">
+        <Card variant="success" padding="sm" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-bold text-sr-success-soft-ink">
-              MFA enabled — keep your recovery codes safe
-            </p>
+            <p className="text-sm font-bold">MFA enabled — keep your recovery codes safe</p>
             <div className="flex flex-wrap gap-2">
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                icon={<Copy className="h-4 w-4" />}
                 onClick={() => void copyText(activeCodes.join('\n'), 'codes')}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border-[1.5px] border-sr-success bg-sr-surface px-3 py-2 text-xs font-bold text-sr-success-soft-ink hover:opacity-90"
               >
-                <Copy className="h-4 w-4" aria-hidden="true" /> Copy
-              </button>
-              <button
+                Copy
+              </Button>
+              <Button
                 type="button"
+                variant="secondary"
+                icon={<Download className="h-4 w-4" />}
                 onClick={() => downloadCodes(activeCodes)}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border-[1.5px] border-sr-success bg-sr-surface px-3 py-2 text-xs font-bold text-sr-success-soft-ink hover:opacity-90"
               >
-                <Download className="h-4 w-4" aria-hidden="true" /> Download
-              </button>
+                Download
+              </Button>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2 font-mono text-xs font-semibold text-sr-ink sm:grid-cols-4">
@@ -441,10 +411,10 @@ export function MfaSettingsCard({
               </div>
             ))}
           </div>
-          <button type="button" className={BTN_SECONDARY} onClick={() => setConfirmedCodes(null)}>
+          <Button type="button" variant="secondary" onClick={() => setConfirmedCodes(null)}>
             Done, I saved my codes
-          </button>
-        </div>
+          </Button>
+        </Card>
       )}
 
       {/* Enrolled state: remaining recovery count + disable with re-authentication */}
@@ -458,9 +428,9 @@ export function MfaSettingsCard({
           </p>
 
           {isAdmin ? (
-            <div className="rounded-[10px] border border-sr-border-card bg-sr-inset px-3.5 py-2.5 text-xs text-sr-ink-secondary">
+            <Card variant="inset" padding="sm" className="text-xs text-sr-ink-secondary">
               Administrator policy requires two-factor authentication to remain enabled on this account.
-            </div>
+            </Card>
           ) : (
             <form onSubmit={requestDisableMfa} className="space-y-3" noValidate>
               <p className="text-sm font-bold text-sr-ink">Disable two-factor authentication</p>
@@ -478,40 +448,35 @@ export function MfaSettingsCard({
                 ]}
               />
               <div className="grid gap-3.5 sm:grid-cols-2">
-                <label className={LABEL_CLASS}>
-                  Current primary password
-                  <input
-                    className={disableError ? INPUT_ERROR_CLASS : INPUT_CLASS}
-                    type="password"
-                    autoComplete="current-password"
-                    aria-invalid={Boolean(disableError)}
-                    value={disablePassword}
-                    onChange={(e) => {
-                      setDisablePassword(e.target.value);
-                      if (disableError) setDisableError('');
-                    }}
-                  />
-                </label>
-                <label className={LABEL_CLASS}>
-                  {disableMode === 'totp' ? '6-digit authenticator code' : 'Unused recovery code'}
-                  <input
-                    className={`${disableError ? INPUT_ERROR_CLASS : INPUT_CLASS} font-mono tracking-wider tabular`}
-                    inputMode={disableMode === 'totp' ? 'numeric' : 'text'}
-                    autoComplete={disableMode === 'totp' ? 'one-time-code' : 'off'}
-                    aria-invalid={Boolean(disableError)}
-                    placeholder={disableMode === 'totp' ? '123456' : 'A1B2-C3D4'}
-                    value={disableCode}
-                    onChange={(e) => {
-                      setDisableCode(e.target.value);
-                      if (disableError) setDisableError('');
-                    }}
-                  />
-                </label>
+                <InputField
+                  label="Current primary password"
+                  type="password"
+                  autoComplete="current-password"
+                  invalid={Boolean(disableError)}
+                  value={disablePassword}
+                  onChange={(e) => {
+                    setDisablePassword(e.target.value);
+                    if (disableError) setDisableError('');
+                  }}
+                />
+                <InputField
+                  label={disableMode === 'totp' ? '6-digit authenticator code' : 'Unused recovery code'}
+                  className="font-mono tracking-wider tabular"
+                  inputMode={disableMode === 'totp' ? 'numeric' : 'text'}
+                  autoComplete={disableMode === 'totp' ? 'one-time-code' : 'off'}
+                  placeholder={disableMode === 'totp' ? '123456' : 'A1B2-C3D4'}
+                  invalid={Boolean(disableError)}
+                  value={disableCode}
+                  onChange={(e) => {
+                    setDisableCode(e.target.value);
+                    if (disableError) setDisableError('');
+                  }}
+                />
               </div>
               <FieldError message={disableError} />
-              <button type="submit" className={BTN_SECONDARY} disabled={busy}>
+              <Button type="submit" variant="secondary" loading={busy}>
                 {busy ? 'Disabling…' : 'Disable MFA'}
-              </button>
+              </Button>
             </form>
           )}
         </div>
@@ -527,6 +492,6 @@ export function MfaSettingsCard({
         onConfirm={() => void confirmDisableMfa()}
         onCancel={() => setConfirmDisableOpen(false)}
       />
-    </section>
+    </Card>
   );
 }

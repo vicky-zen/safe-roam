@@ -17,21 +17,16 @@ import { api } from '../../lib/api';
 import { encryptWithPqc } from '../../lib/quantumCrypto';
 import { validateEvidenceNote } from '../../lib/validation';
 import { useCursorList } from '../../hooks/useResources';
-import {
-  INPUT_CLASS,
-  inputClass,
-  FieldError,
-  BTN_PRIMARY,
-  BTN_SECONDARY,
-  ResourceState,
-  StatusTag,
-  message,
-} from '../../lib/ui';
+import { BTN_SECONDARY, ResourceState, StatusTag, message } from '../../lib/ui';
 import { useOnlineStatus } from '../../components/pwa/usePWA';
-import type { Session, Evidence, ClientConfig } from '../../types/app';
+import type { ClientConfig, Evidence, Session } from '../../types/app';
 import { usePqcSession } from '../../components/QuantumCipherBadge';
 import { ActionSheet } from '../../components/ui/ActionSheet';
+import { Button } from '../../components/ui/Button';
+import { Card } from '../../components/ui/Card';
+import { SelectField, TextareaField } from '../../components/ui/FormField';
 import { PermissionRecovery } from '../../components/ui/PermissionRecovery';
+import { SectionHeader } from '../../components/ui/SectionHeader';
 import illEmptyJourneys from '../../assets/ill-empty-journeys.svg';
 
 interface PendingUpload {
@@ -348,37 +343,35 @@ export function Tools({
   }
 
   return (
-    <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-      {/* Shake SOS */}
-      <article className="flex flex-col justify-between gap-4 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6">
-        <div className="space-y-2">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-sr-border-control bg-sr-inset text-sr-brand-text">
-            <ShieldAlert className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <h3 className="text-base font-bold text-sr-ink">Shake SOS gesture</h3>
-          <p className="text-sm leading-relaxed text-sr-ink-muted">
-            Three firm shakes in 1.5 seconds triggers a 3-second cancellable SOS countdown.
-          </p>
-        </div>
-        <button type="button" className={BTN_SECONDARY} onClick={requestEnableShake}>
-          Arm shake sensor
-        </button>
-      </article>
+    <div className="space-y-6">
+      {/* Quick Tools Strip */}
+      <section aria-label="Quick safety tools" className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+        <Card as="article" padding="lg" className="flex flex-col justify-between gap-4">
+          <div className="space-y-2">
+            <span className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-sr-border-subtle bg-sr-inset text-sr-brand-text">
+              <ShieldAlert className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <h2 className="text-base font-bold text-sr-ink">Shake SOS gesture</h2>
+            <p className="text-sm leading-relaxed text-sr-ink-muted">
+              Three firm shakes in 1.5 seconds triggers a 3-second cancellable SOS countdown.
+            </p>
+          </div>
+          <Button type="button" variant="secondary" fullWidth onClick={requestEnableShake}>
+            Arm shake sensor
+          </Button>
+        </Card>
 
-      {/* Fake Call */}
-      <article className="flex flex-col justify-between gap-4 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6">
-        <div className="space-y-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-sr-success bg-sr-success-soft text-sr-success-soft-ink">
-            <PhoneCall className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <h3 className="text-base font-bold text-sr-ink">Discreet fake call</h3>
-          <p className="text-sm leading-relaxed text-sr-ink-muted">
-            Simulate an incoming phone call locally on this device to step away calmly.
-          </p>
-          <label className="block space-y-1">
-            <span className="sr-only">Fake call delay</span>
-            <select
-              className={INPUT_CLASS}
+        <Card as="article" padding="lg" className="flex flex-col justify-between gap-4">
+          <div className="space-y-3">
+            <span className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-sr-success bg-sr-success-soft text-sr-success-soft-ink">
+              <PhoneCall className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <h2 className="text-base font-bold text-sr-ink">Discreet fake call</h2>
+            <p className="text-sm leading-relaxed text-sr-ink-muted">
+              Simulate an incoming phone call locally on this device to step away calmly.
+            </p>
+            <SelectField
+              label="Fake call delay"
               value={callDelay}
               onChange={(e) => setCallDelay(Number(e.target.value))}
             >
@@ -387,116 +380,95 @@ export function Tools({
                   {opt.label}
                 </option>
               ))}
-            </select>
-          </label>
-        </div>
-        <button type="button" className={BTN_PRIMARY} onClick={scheduleCall}>
-          Trigger fake call
-        </button>
-      </article>
+            </SelectField>
+          </div>
+          <Button type="button" variant="primary" fullWidth onClick={scheduleCall}>
+            Trigger fake call
+          </Button>
+        </Card>
 
-      {/* Live Share */}
-      <article className="flex flex-col justify-between gap-4 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6">
-        <div className="space-y-2">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-sr-border-control bg-sr-inset text-sr-ink">
-            <Share2 className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <h3 className="text-base font-bold text-sr-ink">One-session live link</h3>
-          <p className="text-sm leading-relaxed text-sr-ink-muted">
-            {active
-              ? 'Share a read-only link that expires the moment you end your journey.'
-              : 'Start a monitored journey from Home to generate a live link.'}
-          </p>
-        </div>
-        <button
-          type="button"
-          className={BTN_SECONDARY}
-          disabled={!active || sharingLink}
-          aria-busy={sharingLink}
-          onClick={() => void shareJourney()}
-        >
-          {sharingLink ? (
-            <>
-              <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-              <span>Preparing link…</span>
-            </>
-          ) : typeof navigator.share === 'function' ? (
-            'Share live link'
-          ) : (
-            'Copy live link'
-          )}
-        </button>
-      </article>
-
-      {/* Evidence Vault (Full-width span) */}
-      <article className="space-y-4 rounded-2xl border border-sr-border-card bg-sr-surface p-5 sm:p-6 md:col-span-2 lg:col-span-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <h3 className="text-base font-bold text-sr-ink">Evidence vault</h3>
-            <p className="text-sm text-sr-ink-muted">
-              {isPqcActive ? (
-                <>
-                  Quantum encrypted with{' '}
-                  <span className="font-mono font-semibold text-sr-success-soft-ink">
-                    {pqc.cipherLabel}
-                  </span>{' '}
-                  after verified handshake.
-                </>
-              ) : (
-                <>
-                  Protection status:{' '}
-                  <span className="font-mono font-semibold text-sr-warning-soft-ink">
-                    Standard protection
-                  </span>
-                  . Notes refuse to save without an active verified handshake.
-                </>
-              )}
+        <Card as="article" padding="lg" className="flex flex-col justify-between gap-4 md:col-span-2 lg:col-span-1">
+          <div className="space-y-2">
+            <span className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-sr-border-subtle bg-sr-inset text-sr-ink">
+              <Share2 className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <h2 className="text-base font-bold text-sr-ink">One-session live link</h2>
+            <p className="text-sm leading-relaxed text-sr-ink-muted">
+              {active
+                ? 'Share a read-only link that expires the moment you end your journey.'
+                : 'Start a monitored journey from Home to generate a live link.'}
             </p>
           </div>
-          <span className="font-mono text-xs font-semibold text-sr-ink-muted tabular">
-            {evidenceEntries.data.length} stored
-            {pendingUploads.length > 0 ? ` · ${pendingUploads.length} pending` : ''}
-          </span>
-        </div>
+          <Button
+            type="button"
+            variant="secondary"
+            fullWidth
+            disabled={!active || sharingLink}
+            loading={sharingLink}
+            icon={sharingLink ? <LoaderCircle className="h-4 w-4 animate-spin" /> : undefined}
+            onClick={() => void shareJourney()}
+          >
+            {sharingLink
+              ? 'Preparing link…'
+              : typeof navigator.share === 'function'
+              ? 'Share live link'
+              : 'Copy live link'}
+          </Button>
+        </Card>
+      </section>
 
-        <div>
-          <label className="sr-only" htmlFor="evidence-note-input">
-            Evidence note
-          </label>
-          <textarea
-            id="evidence-note-input"
-            rows={3}
-            value={evidence}
-            aria-invalid={Boolean(evidenceError)}
-            onChange={(e) => {
-              setEvidence(e.target.value);
-              if (evidenceError) setEvidenceError(undefined);
-            }}
-            placeholder="Record vehicle numbers, locations, timestamps, or details you may need later…"
-            className={inputClass(evidenceError)}
-          />
-          <FieldError message={evidenceError} />
-        </div>
+      {/* Evidence Vault */}
+      <Card as="section" padding="lg" className="space-y-5" aria-label="Evidence vault">
+        <SectionHeader
+          as="h2"
+          title="Evidence vault"
+          description={
+            isPqcActive
+              ? `Quantum encrypted with ${pqc.cipherLabel} after verified handshake.`
+              : 'Standard protection. Notes refuse to save without an active verified handshake.'
+          }
+          action={
+            <span className="rounded-full border border-sr-border-subtle bg-sr-inset px-3 py-1 font-mono text-xs font-semibold text-sr-ink-muted tabular">
+              {evidenceEntries.data.length} stored
+              {pendingUploads.length > 0 ? ` · ${pendingUploads.length} pending` : ''}
+            </span>
+          }
+        />
+
+        <TextareaField
+          id="evidence-note-input"
+          label="Evidence note"
+          rows={3}
+          value={evidence}
+          error={evidenceError}
+          onChange={(e) => {
+            setEvidence(e.target.value);
+            if (evidenceError) setEvidenceError(undefined);
+          }}
+          placeholder="Record vehicle numbers, locations, timestamps, or details you may need later…"
+        />
 
         <div className="flex flex-wrap gap-2.5">
-          <button
+          <Button
             type="button"
-            className={BTN_PRIMARY}
+            variant="primary"
             disabled={evidenceBusy}
-            aria-busy={evidenceBusy}
+            loading={evidenceBusy}
+            icon={<Lock className="h-4 w-4" />}
             onClick={() => void saveEvidence()}
           >
-            <Lock className="h-4 w-4" aria-hidden="true" />
-            <span>{evidenceBusy ? 'Saving…' : isPqcActive ? 'Save protected note' : 'Save note'}</span>
-          </button>
-          <label className={`${BTN_SECONDARY} cursor-pointer ${evidenceBusy ? 'pointer-events-none opacity-50' : ''}`}>
-            <Camera className="h-4 w-4" aria-hidden="true" />
+            {evidenceBusy ? 'Saving…' : isPqcActive ? 'Save protected note' : 'Save note'}
+          </Button>
+          <label
+            className={`${BTN_SECONDARY} cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-sr-focus ${evidenceBusy ? 'pointer-events-none opacity-50' : ''}`}
+          >
+            <Camera className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Add photo</span>
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
               capture="environment"
-              className="hidden"
+              className="sr-only"
               disabled={evidenceBusy}
               onChange={(e) => {
                 const file = e.target.files?.[0];
@@ -515,29 +487,33 @@ export function Tools({
             disabled={evidenceBusy}
             onClick={recording ? stopAudio : requestStartAudio}
           >
-            <Mic className="h-4 w-4" aria-hidden="true" />
+            <Mic className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{recording ? 'Stop recording' : 'Record audio'}</span>
           </button>
-          <button
+          <Button
             type="button"
-            className={BTN_SECONDARY}
+            variant="secondary"
             disabled={exportingPdf}
-            aria-busy={exportingPdf}
+            loading={exportingPdf}
+            icon={
+              exportingPdf ? (
+                <LoaderCircle className="h-4 w-4 animate-spin" />
+              ) : (
+                <FileText className="h-4 w-4" />
+              )
+            }
             onClick={() => void exportEvidence()}
           >
-            {exportingPdf ? (
-              <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <FileText className="h-4 w-4" aria-hidden="true" />
-            )}
-            <span>{exportingPdf ? 'Preparing PDF…' : 'Export PDF'}</span>
-          </button>
+            {exportingPdf ? 'Preparing PDF…' : 'Export PDF'}
+          </Button>
         </div>
+
         {exportingPdf && (
           <p role="status" className="text-xs text-sr-ink-muted">
             Generating your evidence PDF on this device. Your download will start shortly.
           </p>
         )}
+
         {micDenied && (
           <PermissionRecovery
             permission="microphone"
@@ -555,7 +531,7 @@ export function Tools({
               {pendingUploads.map((item) => (
                 <li
                   key={item.id}
-                  className={`rounded-xl border p-3.5 ${
+                  className={`rounded-[12px] border p-3.5 ${
                     item.status === 'failed'
                       ? 'border-sr-emergency-ring bg-sr-emergency-soft text-sr-emergency-soft-ink'
                       : 'border-sr-warning bg-sr-warning-soft text-sr-warning-soft-ink'
@@ -569,9 +545,9 @@ export function Tools({
                         ) : (
                           <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
                         )}
-                        <span className="min-w-0 break-words leading-snug">{item.filename}</span>
+                        <span className="min-w-0 leading-snug [overflow-wrap:anywhere]">{item.filename}</span>
                       </p>
-                      <p className="text-xs font-medium">
+                      <p className="text-xs font-medium [overflow-wrap:anywhere]">
                         {formatBytes(item.sizeBytes)} ·{' '}
                         {item.status === 'uploading'
                           ? 'Uploading to server — not stored yet'
@@ -579,27 +555,27 @@ export function Tools({
                           ? 'Confirming with server — not stored yet'
                           : 'Upload failed — not stored'}
                       </p>
-                      {item.error && <p className="text-xs">{item.error}</p>}
+                      {item.error && <p className="text-xs [overflow-wrap:anywhere]">{item.error}</p>}
                     </div>
                     {item.status === 'failed' && (
                       <div className="flex flex-wrap gap-2">
-                        <button
+                        <Button
                           type="button"
-                          className={BTN_SECONDARY}
+                          variant="secondary"
                           disabled={evidenceBusy}
+                          icon={<RefreshCw className="h-4 w-4" />}
                           onClick={() => void persistMedia(item.file, item.type, item.title, item.id)}
                         >
-                          <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                          <span>Retry</span>
-                        </button>
-                        <button
+                          Retry
+                        </Button>
+                        <Button
                           type="button"
-                          className={BTN_SECONDARY}
+                          variant="secondary"
+                          icon={<X className="h-4 w-4" />}
                           onClick={() => dismissPendingUpload(item.id)}
                         >
-                          <X className="h-4 w-4" aria-hidden="true" />
-                          <span>Dismiss</span>
-                        </button>
+                          Dismiss
+                        </Button>
                       </div>
                     )}
                   </div>
@@ -651,20 +627,20 @@ export function Tools({
             />
           ) : (
             <>
-              <p className="text-xs font-bold text-sr-ink-muted">
-                Stored vault entries
-              </p>
+              <p className="text-xs font-bold text-sr-ink-muted">Stored vault entries</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 {evidenceEntries.data.map((entry) => {
                   const hasProtectedMode = Boolean(entry.pqcVerified && entry.cipherMode);
                   return (
-                    <div
+                    <Card
                       key={entry.id}
-                      className="flex flex-col justify-between gap-2.5 rounded-xl border border-sr-border-card bg-sr-inset p-4"
+                      variant="inset"
+                      padding="sm"
+                      className="flex flex-col justify-between gap-2.5"
                     >
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="min-w-0 break-words text-sm font-bold leading-snug text-sr-ink">
+                          <span className="min-w-0 text-sm font-bold leading-snug text-sr-ink [overflow-wrap:anywhere]">
                             {entry.title ?? entry.type}
                           </span>
                           <StatusTag
@@ -676,7 +652,7 @@ export function Tools({
                             }
                           />
                         </div>
-                        <p className="break-words text-xs leading-relaxed text-sr-ink-secondary">
+                        <p className="text-xs leading-relaxed text-sr-ink-secondary [overflow-wrap:anywhere]">
                           {entry.content ??
                             (entry.originalFilename
                               ? `${entry.originalFilename}${
@@ -698,42 +674,42 @@ export function Tools({
                           Stored · {new Date(entry.createdAt).toLocaleString()}
                         </p>
                         {(entry.hasFile || entry.type === 'photo' || entry.type === 'audio') && (
-                          <button
+                          <Button
                             type="button"
+                            variant="secondary"
                             disabled={evidenceBusy}
+                            icon={<Download className="h-4 w-4" />}
                             onClick={() => void downloadEvidenceFile(entry)}
-                            className={BTN_SECONDARY}
                           >
-                            <Download className="h-4 w-4" aria-hidden="true" />
-                            <span>Download</span>
-                          </button>
+                            Download
+                          </Button>
                         )}
                       </div>
-                    </div>
+                    </Card>
                   );
                 })}
               </div>
               {evidenceEntries.error && (
-                <p role="alert" className="text-center text-xs font-semibold text-sr-emergency-text">
+                <p role="alert" className="text-center text-xs font-semibold text-sr-emergency-text [overflow-wrap:anywhere]">
                   {evidenceEntries.error}
                 </p>
               )}
               {evidenceEntries.hasMore && (
                 <div className="flex justify-center pt-1">
-                  <button
+                  <Button
                     type="button"
-                    className={BTN_SECONDARY}
-                    disabled={evidenceEntries.loadingMore}
+                    variant="secondary"
+                    loading={evidenceEntries.loadingMore}
                     onClick={() => void evidenceEntries.loadMore()}
                   >
                     {evidenceEntries.loadingMore ? 'Loading more…' : 'Load more evidence'}
-                  </button>
+                  </Button>
                 </div>
               )}
             </>
           )}
         </div>
-      </article>
+      </Card>
 
       <ActionSheet
         open={shakePromptOpen}

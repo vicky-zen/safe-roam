@@ -104,7 +104,7 @@ export function SwipeRow({
               action.onAction();
             }}
             style={{ width: `${ACTION_WIDTH_PX}px` }}
-            className="flex min-h-[44px] flex-col items-center justify-center border-l border-sr-border-subtle bg-sr-inset px-2 text-xs font-bold text-sr-ink transition-colors hover:bg-sr-border-subtle"
+            className="flex min-h-[44px] flex-col items-center justify-center border-l border-sr-border-control bg-sr-inset px-2 text-xs font-bold text-sr-ink transition-colors hover:bg-sr-border-subtle"
           >
             <span>{action.label}</span>
           </button>

@@ -3,6 +3,24 @@ import { useOverlayHistory } from '../../lib/historyStack';
 
 const FOCUSABLE_SELECTOR = 'button:not([disabled])';
 
+function isElementVisible(el: HTMLElement, container: HTMLElement): boolean {
+  let current: HTMLElement | null = el;
+  while (current) {
+    if (current.hasAttribute('hidden') || current.getAttribute('aria-hidden') === 'true') {
+      return false;
+    }
+    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+      const style = window.getComputedStyle(current);
+      if (style.display === 'none' || style.visibility === 'hidden') {
+        return false;
+      }
+    }
+    if (current === container) break;
+    current = current.parentElement;
+  }
+  return true;
+}
+
 function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 }
@@ -30,7 +48,10 @@ export function ActionSheet({
   const messageId = useId();
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
-  const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
+  const desktopCancelBtnRef = useRef<HTMLButtonElement | null>(null);
+  const mobileCancelBtnRef = useRef<HTMLButtonElement | null>(null);
+  const onCancelRef = useRef(onCancel);
+  onCancelRef.current = onCancel;
   const busyRef = useRef(busy);
   busyRef.current = busy;
   const [rendered, setRendered] = useState(open);
@@ -38,7 +59,7 @@ export function ActionSheet({
   const exitTimerRef = useRef<number | null>(null);
 
   useOverlayHistory(open, 'action-sheet', () => {
-    if (!busyRef.current) onCancel();
+    if (!busyRef.current) onCancelRef.current();
   });
 
   useEffect(() => {
@@ -75,18 +96,17 @@ export function ActionSheet({
     if (!open) return;
     triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
-    const frame = window.requestAnimationFrame(() => {
-      cancelBtnRef.current?.focus();
-    });
-
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        if (!busy) onCancel();
+        if (!busyRef.current) onCancelRef.current();
         return;
       }
       if (event.key !== 'Tab' || !dialogRef.current) return;
-      const buttons = Array.from(dialogRef.current.querySelectorAll<HTMLButtonElement>(FOCUSABLE_SELECTOR));
+      const dialog = dialogRef.current;
+      const buttons = Array.from(dialog.querySelectorAll<HTMLButtonElement>(FOCUSABLE_SELECTOR)).filter(
+        (btn) => isElementVisible(btn, dialog)
+      );
       if (buttons.length === 0) return;
       const first = buttons[0]!;
       const last = buttons[buttons.length - 1]!;
@@ -104,14 +124,30 @@ export function ActionSheet({
     document.addEventListener('keydown', handleKeyDown);
 
     return () => {
-      window.cancelAnimationFrame(frame);
       document.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = previousOverflow;
       if (triggerRef.current && triggerRef.current.isConnected) {
         triggerRef.current.focus();
       }
     };
-  }, [open, busy, onCancel]);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !rendered) return;
+    const frame = window.requestAnimationFrame(() => {
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      if (dialog.contains(document.activeElement)) return;
+      const candidates = [desktopCancelBtnRef.current, mobileCancelBtnRef.current].filter(
+        (btn): btn is HTMLButtonElement => Boolean(btn)
+      );
+      const visibleCancel = candidates.find((btn) => isElementVisible(btn, dialog));
+      (visibleCancel ?? candidates[0])?.focus();
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+    };
+  }, [open, rendered]);
 
   if (!rendered) return null;
 
@@ -139,12 +175,12 @@ export function ActionSheet({
           exiting ? 'sr-dialog-exit pointer-events-none' : 'sr-dialog-enter'
         }`}
       >
-        <div className="overflow-hidden rounded-2xl border border-sr-border-card bg-sr-surface-elevated shadow-2xl">
+        <div className="overflow-hidden rounded-[14px] border border-sr-border-card bg-sr-surface-elevated shadow-2xl">
           <div className="px-5 pt-5 pb-4 text-center sm:text-left">
-            <h2 id={titleId} className="text-base font-bold tracking-tight text-sr-ink">
+            <h2 id={titleId} className="text-base font-bold tracking-tight text-sr-ink [overflow-wrap:anywhere]">
               {title}
             </h2>
-            <p id={messageId} className="mt-1.5 text-sm leading-relaxed text-sr-ink-muted">
+            <p id={messageId} className="mt-1.5 text-sm leading-relaxed text-sr-ink-muted [overflow-wrap:anywhere]">
               {message}
             </p>
           </div>
@@ -154,12 +190,12 @@ export function ActionSheet({
               type="button"
               disabled={busy}
               onClick={onConfirm}
-              className="flex min-h-[48px] w-full items-center justify-center px-5 py-3 text-sm font-bold text-sr-ink underline decoration-sr-border-card underline-offset-4 transition-colors hover:bg-sr-inset disabled:cursor-not-allowed disabled:opacity-50 sm:flex-1"
+              className="flex min-h-[48px] w-full items-center justify-center px-5 py-3 text-sm font-bold text-sr-ink underline decoration-sr-border-control underline-offset-4 transition-colors hover:bg-sr-inset disabled:cursor-not-allowed disabled:opacity-50 sm:flex-1"
             >
               {busy ? 'Working…' : confirmLabel}
             </button>
             <button
-              ref={cancelBtnRef}
+              ref={desktopCancelBtnRef}
               type="button"
               disabled={busy}
               onClick={onCancel}
@@ -172,10 +208,11 @@ export function ActionSheet({
 
         {/* Separated Cancel card on mobile — native action sheet rhythm */}
         <button
+          ref={mobileCancelBtnRef}
           type="button"
           disabled={busy}
           onClick={onCancel}
-          className="flex min-h-[48px] w-full items-center justify-center rounded-2xl border border-sr-border-card bg-sr-surface-elevated px-5 py-3 text-sm font-bold text-sr-ink shadow-xl transition-colors hover:bg-sr-inset disabled:opacity-50 sm:hidden"
+          className="flex min-h-[48px] w-full items-center justify-center rounded-[14px] border-[1.5px] border-sr-border-control bg-sr-surface-elevated px-5 py-3 text-sm font-bold text-sr-ink shadow-xl transition-colors hover:bg-sr-inset disabled:opacity-50 sm:hidden"
         >
           {cancelLabel}
         </button>

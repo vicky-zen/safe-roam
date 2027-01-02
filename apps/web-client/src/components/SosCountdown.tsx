@@ -141,16 +141,18 @@ export function SosCountdown({
       <div
         role="alert"
         aria-live="assertive"
-        className="flex flex-col justify-between gap-4 rounded-2xl border-2 border-sr-emergency-ring bg-sr-emergency-soft p-5 text-sr-emergency-soft-ink"
+        className="flex flex-col justify-between gap-4 rounded-[14px] border-2 border-sr-emergency-ring bg-sr-emergency-soft p-5 text-sr-emergency-soft-ink"
       >
-        <div className="space-y-2">
-          <div className="flex items-center gap-2.5">
-            <ShieldAlert className="h-6 w-6 shrink-0" aria-hidden="true" />
-            <p className="text-base font-bold">
-              Sending SOS in <span className="font-mono text-xl tabular">{remainingSec}</span>s…
-            </p>
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <ShieldAlert className="h-6 w-6 shrink-0" aria-hidden="true" />
+              <p className="text-base font-bold [overflow-wrap:anywhere]">
+                Sending SOS in <span className="font-mono text-2xl font-bold tabular">{remainingSec}</span>s…
+              </p>
+            </div>
           </div>
-          <p className="text-sm leading-snug">
+          <p className="text-sm leading-snug [overflow-wrap:anywhere]">
             {isOffline
               ? offlineHint ??
                 'You are offline — this SOS will be saved locally to send when signal returns. Call 112 right now for immediate help.'
@@ -161,7 +163,7 @@ export function SosCountdown({
             aria-hidden="true"
           >
             <div
-              className="h-full w-full origin-left bg-sr-emergency transition-transform duration-150 ease-linear"
+              className="h-full w-full origin-left bg-sr-emergency"
               style={{ transform: `scaleX(${scale})` }}
             />
           </div>
@@ -189,7 +191,7 @@ export function SosCountdown({
 
         <a
           href={`tel:${emergencyNumber}`}
-          className={`${BTN_EMERGENCY} min-h-[44px] w-full text-sm`}
+          className={`${BTN_EMERGENCY} min-h-[48px] w-full text-sm`}
         >
           <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Call {emergencyNumber}</span>
@@ -205,7 +207,7 @@ export function SosCountdown({
       disabled={disabled}
       onClick={startCountdown}
       aria-label={`Send SOS alert (${countdownSeconds}-second cancelable countdown)`}
-      className="group flex min-h-[180px] w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-sr-emergency-ring bg-sr-emergency p-6 text-center text-white ring-2 ring-inset ring-white hover:bg-sr-emergency-hover disabled:cursor-not-allowed disabled:opacity-60 dark:ring-0"
+      className="flex min-h-[184px] w-full flex-col items-center justify-center gap-3 rounded-[14px] border-2 border-sr-emergency-ring bg-sr-emergency p-6 text-center text-sr-emergency-ink ring-2 ring-inset ring-white hover:bg-sr-emergency-hover disabled:cursor-not-allowed disabled:opacity-60 dark:ring-0"
     >
       <img
         src={sosButtonMark}
@@ -216,7 +218,7 @@ export function SosCountdown({
         className="h-14 w-14 shrink-0"
       />
       <strong className="text-2xl font-bold tracking-wide">Send SOS</strong>
-      <span className="max-w-xs text-sm font-medium text-white/95">
+      <span className="max-w-xs text-sm font-medium text-sr-emergency-ink/95 [overflow-wrap:anywhere]">
         {isOffline
           ? offlineHint ??
             'Offline — saves SOS locally for retry when signal returns. Call 112 for urgent help.'

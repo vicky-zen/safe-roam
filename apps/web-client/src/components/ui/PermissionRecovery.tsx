@@ -128,13 +128,13 @@ export function PermissionRecovery({
     <div
       role="region"
       aria-label={`How to re-enable ${meta.settingName}`}
-      className="space-y-3 rounded-xl border border-sr-border-card bg-sr-inset p-4 text-sm text-sr-ink"
+      className="space-y-3 rounded-[14px] border border-sr-border-card bg-sr-inset p-4 text-sm text-sr-ink"
     >
       <div className="flex items-start gap-2.5">
         <Icon className="mt-0.5 h-4 w-4 shrink-0 text-sr-brand-text" aria-hidden="true" />
         <div className="min-w-0 space-y-1">
-          <p className="font-bold text-sr-ink">{title ?? meta.defaultTitle}</p>
-          <p className="text-xs leading-relaxed text-sr-ink-secondary">
+          <p className="font-bold text-sr-ink [overflow-wrap:anywhere]">{title ?? meta.defaultTitle}</p>
+          <p className="text-xs leading-relaxed text-sr-ink-secondary [overflow-wrap:anywhere]">
             {reason ?? meta.defaultReason}
           </p>
         </div>
@@ -154,7 +154,7 @@ export function PermissionRecovery({
               role="tab"
               aria-selected={active}
               onClick={() => setSelectedEnv(env)}
-              className={`min-h-[44px] rounded-lg border px-3 py-2 text-xs font-bold transition-colors ${
+              className={`min-h-[44px] rounded-[10px] border-[1.5px] px-3 py-2 text-xs font-bold transition-colors ${
                 active
                   ? 'border-sr-brand-text bg-sr-brand-soft text-sr-brand-soft-ink'
                   : 'border-sr-border-control bg-sr-surface text-sr-ink-secondary hover:bg-sr-canvas'

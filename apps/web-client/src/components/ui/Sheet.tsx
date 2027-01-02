@@ -9,9 +9,27 @@ const FOCUSABLE_SELECTOR =
 
 const EDGE_GUARD_PX = 20;
 
+function isElementVisible(el: HTMLElement, container: HTMLElement): boolean {
+  let current: HTMLElement | null = el;
+  while (current) {
+    if (current.hasAttribute('hidden') || current.getAttribute('aria-hidden') === 'true') {
+      return false;
+    }
+    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+      const style = window.getComputedStyle(current);
+      if (style.display === 'none' || style.visibility === 'hidden') {
+        return false;
+      }
+    }
+    if (current === container) break;
+    current = current.parentElement;
+  }
+  return true;
+}
+
 function getFocusableElements(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (el) => !el.hasAttribute('disabled') && el.getAttribute('aria-hidden') !== 'true'
+    (el) => !el.hasAttribute('disabled') && isElementVisible(el, container)
   );
 }
 
@@ -41,6 +59,10 @@ export function Sheet({
   const headingId = useId();
   const sheetRef = useRef<HTMLElement | null>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const initialDetentRef = useRef(initialDetent);
+  initialDetentRef.current = initialDetent;
   const [detent, setDetent] = useState<SheetDetent>(initialDetent);
   const [dragY, setDragY] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
@@ -49,7 +71,7 @@ export function Sheet({
   const exitTimerRef = useRef<number | null>(null);
   const dragStartRef = useRef<{ pointerId: number; startY: number; startX: number; active: boolean } | null>(null);
 
-  useOverlayHistory(open, 'sheet', onClose);
+  useOverlayHistory(open, 'sheet', () => onCloseRef.current());
 
   useEffect(() => {
     if (open) {
@@ -83,22 +105,15 @@ export function Sheet({
 
   useEffect(() => {
     if (!open) return;
-    setDetent(initialDetent);
+    setDetent(initialDetentRef.current);
     setDragY(0);
     setIsDragging(false);
     triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
-    const frame = window.requestAnimationFrame(() => {
-      const sheet = sheetRef.current;
-      if (!sheet) return;
-      const focusables = getFocusableElements(sheet);
-      (focusables[0] ?? sheet).focus();
-    });
-
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key !== 'Tab' || !sheetRef.current) return;
@@ -124,14 +139,27 @@ export function Sheet({
     document.addEventListener('keydown', handleKeyDown);
 
     return () => {
-      window.cancelAnimationFrame(frame);
       document.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = previousOverflow;
       if (triggerRef.current && triggerRef.current.isConnected) {
         triggerRef.current.focus();
       }
     };
-  }, [open, initialDetent, onClose]);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !rendered) return;
+    const frame = window.requestAnimationFrame(() => {
+      const sheet = sheetRef.current;
+      if (!sheet) return;
+      if (sheet.contains(document.activeElement)) return;
+      const focusables = getFocusableElements(sheet);
+      (focusables[0] ?? sheet).focus();
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+    };
+  }, [open, rendered]);
 
   if (!rendered) return null;
 
@@ -216,9 +244,9 @@ export function Sheet({
           transform: dragY !== 0 ? `translateY(${dragY}px)` : undefined,
           transition: transitionStyle,
         }}
-        className={`sr-material-sheet relative z-10 flex w-full flex-col overflow-hidden rounded-t-2xl border-t border-sr-border-card shadow-2xl outline-none ${maxHeightClass} ${
+        className={`sr-material-sheet relative z-10 flex w-full flex-col overflow-hidden rounded-t-[14px] border-t border-sr-border-card shadow-2xl outline-none ${maxHeightClass} ${
           exiting ? 'sr-sheet-exit pointer-events-none' : 'sr-sheet-enter'
-        } ${desktopCentered ? 'sm:max-w-md sm:rounded-2xl sm:border' : ''}`}
+        } ${desktopCentered ? 'sm:max-w-md sm:rounded-[14px] sm:border' : ''}`}
       >
         {/* Drag grabber header — toggles medium/large detent on tap or drags to resize/dismiss */}
         <div
@@ -251,14 +279,14 @@ export function Sheet({
           </div>
           {title && (
             <div className="flex items-center justify-between gap-3">
-              <h2 id={headingId} className="text-base font-bold tracking-tight text-sr-ink">
+              <h2 id={headingId} className="text-base font-bold tracking-tight text-sr-ink [overflow-wrap:anywhere]">
                 {title}
               </h2>
               <button
                 type="button"
                 aria-label="Close"
                 onClick={onClose}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border border-sr-border-control bg-sr-inset text-sr-ink hover:bg-sr-surface"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-inset text-sr-ink hover:bg-sr-surface"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>

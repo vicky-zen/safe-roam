@@ -23,7 +23,7 @@ export function PasswordStrength({ value }: { value: string }) {
 
   return (
     <div
-      className="mt-2 space-y-2 rounded-[10px] border border-sr-border-card bg-sr-inset p-3"
+      className="mt-2 space-y-2 rounded-[14px] border border-sr-border-card bg-sr-inset p-3.5"
       aria-live="polite"
     >
       <div className="flex items-center justify-between gap-2 text-xs">

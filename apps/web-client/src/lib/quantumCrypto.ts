@@ -1,4 +1,5 @@
 import { ml_kem1024, ml_kem768 } from '@noble/post-quantum/ml-kem.js';
+import { ensureCsrf, setCsrfToken } from './api';
 
 export type PqcCipherMode = 'ML-KEM-768+AES-256-GCM' | 'ML-KEM-1024+AES-256-GCM';
 
@@ -230,28 +231,43 @@ export async function establishPqcSession(
       // Zeroize raw shared secret buffer after HKDF derivation
       sharedSecret.fill(0);
 
-      const csrfResp = await fetch(`${API_BASE}/auth/csrf`, { credentials: 'include' });
-      const csrfJson = csrfResp.ok
-        ? ((await csrfResp.json().catch(() => null)) as { data?: { csrfToken?: string } } | null)
-        : null;
-      const csrfHeader: Record<string, string> = csrfJson?.data?.csrfToken
-        ? { 'x-csrf-token': csrfJson.data.csrfToken }
+      const csrfToken = await ensureCsrf().catch(() => null);
+      const csrfHeader: Record<string, string> = csrfToken
+        ? { 'x-csrf-token': csrfToken }
         : {};
 
-      const handshakeResp = await fetch(`${API_BASE}/crypto/pqc-handshake`, {
+      const handshakeBody = JSON.stringify({
+        keyId: payload.keyId,
+        mode,
+        cipherTextBase64: bytesToBase64(cipherText),
+        confirmationMac,
+      });
+
+      let handshakeResp = await fetch(`${API_BASE}/crypto/pqc-handshake`, {
         method: 'POST',
         credentials: 'include',
         headers: {
           'content-type': 'application/json',
           ...csrfHeader,
         },
-        body: JSON.stringify({
-          keyId: payload.keyId,
-          mode,
-          cipherTextBase64: bytesToBase64(cipherText),
-          confirmationMac,
-        }),
+        body: handshakeBody,
       });
+
+      if (handshakeResp.status === 403) {
+        setCsrfToken(null);
+        const refreshedToken = await ensureCsrf().catch(() => null);
+        if (refreshedToken) {
+          handshakeResp = await fetch(`${API_BASE}/crypto/pqc-handshake`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+              'content-type': 'application/json',
+              'x-csrf-token': refreshedToken,
+            },
+            body: handshakeBody,
+          });
+        }
+      }
 
       if (!handshakeResp.ok) {
         throw new Error(`Post-quantum key confirmation failed (${handshakeResp.status}).`);

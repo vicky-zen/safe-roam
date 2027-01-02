@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { CircleAlert, Ellipsis, LogOut, Phone, PhoneCall, ShieldAlert, ShieldCheck, X, Settings as SettingsIcon } from 'lucide-react';
+import { CircleAlert, Ellipsis, Home as HomeIcon, LogOut, Phone, PhoneCall, ShieldAlert, ShieldCheck, X, Settings as SettingsIcon } from 'lucide-react';
 import { api, ApiError, logout, retryPendingLogoutRevoke } from '../lib/api';
 import { rotatePqcSession } from '../lib/quantumCrypto';
 import {
@@ -13,7 +13,7 @@ import {
   type OfflineQueueSummary,
 } from '../lib/pingQueue';
 import { BTN_EMERGENCY, BTN_SECONDARY, NAV_ITEMS, VIEW_META, BrandMark, message } from '../lib/ui';
-import type { ClientConfig, Session, User, View } from '../types/app';
+import type { Alert, ClientConfig, Session, User, View } from '../types/app';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { FeatureLoader } from '../components/ui/FeatureLoader';
 import { QuantumCipherBadge } from '../components/QuantumCipherBadge';
@@ -65,6 +65,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
   const [shakeRemainingSec, setShakeRemainingSec] = useState<number | null>(null);
   const [fakeCall, setFakeCall] = useState(false);
   const [shareToken, setShareToken] = useState<string | null>(null);
+  const [unreadAlerts, setUnreadAlerts] = useState(0);
   const worker = useRef<Worker | null>(null);
   const spikes = useRef<number[]>([]);
   const shakeListener = useRef<((event: DeviceMotionEvent) => void) | null>(null);
@@ -99,13 +100,35 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
     });
   }, []);
 
+  const fetchUnreadAlerts = useCallback(async () => {
+    try {
+      const res = await api<Alert[] | { data?: Alert[] }>('/alerts?limit=50');
+      const list = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
+      const count = list.filter((a) => !a.isRead).length;
+      setUnreadAlerts(count);
+    } catch {
+      // Non-blocking badge sync
+    }
+  }, []);
+
   const loadSession = useCallback(async () => {
     try {
       const next = await api<Session | null>('/sessions/active');
-      if (next?.sessionId && next.offlineSosToken) {
-        saveSessionSosToken(next.sessionId, next.offlineSosToken, next.offlineSosTokenExpiresAt);
+      const validSession =
+        next &&
+        typeof next === 'object' &&
+        (('id' in next && Boolean(next.id)) || ('sessionId' in next && Boolean(next.sessionId)))
+          ? next
+          : null;
+      if (validSession?.sessionId && validSession.offlineSosToken) {
+        saveSessionSosToken(
+          validSession.sessionId,
+          validSession.offlineSosToken,
+          validSession.offlineSosTokenExpiresAt
+        );
       }
-      setActive(next);
+      setActive(validSession);
+      void fetchUnreadAlerts();
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 401) {
         if (hadSessionRef.current) setSessionExpired(true);
@@ -114,7 +137,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
       }
       setError(message(reason));
     }
-  }, []);
+  }, [fetchUnreadAlerts]);
 
   const bootstrap = useCallback(async () => {
     setBooting(true);
@@ -142,6 +165,20 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
   }, [bootstrap]);
 
   useEffect(() => {
+    if (!user) return undefined;
+    const handleAlertsChanged = (event: Event) => {
+      const detail = (event as CustomEvent<{ unreadCount?: number }>).detail;
+      if (typeof detail?.unreadCount === 'number') {
+        setUnreadAlerts(Math.max(0, detail.unreadCount));
+      } else {
+        void fetchUnreadAlerts();
+      }
+    };
+    window.addEventListener('saferoam:alerts-changed', handleAlertsChanged);
+    return () => window.removeEventListener('saferoam:alerts-changed', handleAlertsChanged);
+  }, [user, fetchUnreadAlerts]);
+
+  useEffect(() => {
     if (!user || !('Notification' in window) || Notification.permission !== 'granted') return;
     let unsubscribe: () => void = () => {};
     void import('../lib/push')
@@ -166,6 +203,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
       hadSessionRef.current = false;
       setSessionExpired(false);
       setSosAuthWarning(false);
+      setUnreadAlerts(0);
       setUser(null);
     } finally {
       setLogoutBusy(false);
@@ -679,15 +717,31 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
       </div>
 
       {/* Desktop Navigation Rail */}
-      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-64 lg:shrink-0 lg:flex-col lg:justify-between lg:border-r lg:border-sr-border-card lg:bg-sr-surface lg:px-4 lg:py-6">
-        <div className="space-y-6">
+      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-64 lg:shrink-0 lg:flex-col lg:justify-between lg:overflow-y-auto lg:border-r lg:border-sr-border-subtle lg:bg-sr-surface lg:px-4 lg:py-6">
+        <div className="space-y-5">
           <div className="flex items-center gap-3 px-2">
             <BrandMark size="sm" />
             <div className="min-w-0">
-              <p className="break-words text-sm font-bold tracking-tight text-sr-ink leading-snug">SafeRoam</p>
-              <p className="break-words text-xs font-medium text-sr-ink-muted leading-snug">Personal Safety</p>
+              <p className="text-sm font-bold leading-snug tracking-tight text-sr-ink [overflow-wrap:anywhere]">SafeRoam</p>
+              <p className="text-xs font-medium leading-snug text-sr-ink-muted [overflow-wrap:anywhere]">Personal Safety</p>
             </div>
           </div>
+
+          {view !== 'home' && (
+            <a
+              href="?view=home"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('home');
+              }}
+              className="sr-press flex min-h-[44px] w-full items-center justify-between gap-2 rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-inset px-3 py-2 text-xs font-bold text-sr-ink transition-colors hover:bg-sr-canvas"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <HomeIcon className="h-4 w-4 shrink-0 text-sr-brand-text" aria-hidden="true" />
+                <span className="[overflow-wrap:anywhere]">Quick SOS on Home</span>
+              </span>
+            </a>
+          )}
 
           <nav className="space-y-1" aria-label="Workspace navigation">
             <p className="px-3 pb-1.5 text-xs font-bold tracking-wide text-sr-ink-muted">
@@ -696,11 +750,13 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = view === item.id;
+              const isAlerts = item.id === 'alerts';
               return (
                 <button
                   key={item.id}
                   type="button"
                   aria-current={isActive ? 'page' : undefined}
+                  aria-label={isAlerts ? (unreadAlerts > 0 ? `Alerts (${unreadAlerts} unread)` : 'Alerts') : undefined}
                   onClick={() => navigate(item.id)}
                   className={`flex min-h-[44px] w-full items-center gap-3 rounded-[10px] border-l-[3px] px-3 py-2 text-sm font-bold transition-colors ${
                     isActive
@@ -709,18 +765,31 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
                   }`}
                 >
                   <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={isActive ? 2.2 : 1.9} aria-hidden="true" />
-                  <span className="min-w-0 break-words text-left leading-snug">{item.label}</span>
+                  <span className="min-w-0 flex-1 text-left leading-snug [overflow-wrap:anywhere]">{item.label}</span>
+                  {isAlerts && unreadAlerts > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className={`inline-flex min-w-[22px] shrink-0 items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-bold tabular ${
+                        isActive
+                          ? 'bg-sr-surface text-sr-ink'
+                          : 'bg-sr-brand-soft text-sr-brand-soft-ink'
+                      }`}
+                    >
+                      {unreadAlerts > 99 ? '99+' : unreadAlerts}
+                    </span>
+                  )}
                 </button>
               );
             })}
           </nav>
         </div>
 
-        <div className="space-y-2 border-t border-sr-border-subtle pt-4">
+        <div className="mt-6 space-y-2 border-t border-sr-border-subtle pt-4">
           <PWAInstallButton variant="sidebar" />
           <ThemeToggle />
           <button
             type="button"
+            aria-current={view === 'settings' ? 'page' : undefined}
             onClick={() => navigate('settings')}
             className={`flex min-h-[44px] w-full items-center gap-3 rounded-[10px] border-l-[3px] px-3 py-2 text-sm font-bold transition-colors ${
               view === 'settings'
@@ -728,17 +797,17 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
                 : 'border-l-transparent text-sr-ink-secondary hover:bg-sr-inset hover:text-sr-ink'
             }`}
           >
-            <SettingsIcon className="h-[18px] w-[18px]" strokeWidth={1.9} aria-hidden="true" />
-            <span>Settings</span>
+            <SettingsIcon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} aria-hidden="true" />
+            <span className="min-w-0 text-left [overflow-wrap:anywhere]">Settings</span>
           </button>
 
-          <div className="flex items-center gap-3 rounded-xl border border-sr-border-card bg-sr-inset px-3 py-2.5">
+          <div className="flex items-center gap-3 rounded-[12px] border border-sr-border-card bg-sr-inset px-3 py-2.5">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sr-brand text-xs font-bold text-sr-brand-ink">
               {user.name?.[0]?.toUpperCase() ?? 'S'}
             </span>
             <div className="min-w-0 flex-1">
-              <p className="break-words text-xs font-bold text-sr-ink leading-snug">{user.name}</p>
-              <p className="text-xs text-sr-ink-muted leading-snug [overflow-wrap:anywhere]">
+              <p className="text-xs font-bold leading-snug text-sr-ink [overflow-wrap:anywhere]">{user.name}</p>
+              <p className="text-xs leading-snug text-sr-ink-muted [overflow-wrap:anywhere]">
                 {online ? user.email : 'Offline · Queuing'}
               </p>
             </div>
@@ -747,11 +816,11 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
       </aside>
 
       {/* Main Content Stage */}
-      <div className="flex min-w-0 flex-1 flex-col pb-28 lg:pb-10">
-        {/* Clean Single-Row Top Bar — keeps Call 112 prominent at 360px */}
-        <header className="sr-material-bar sticky top-0 z-30 border-b border-sr-border-card pt-safe">
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Clean Single-Row Top Bar — keeps Call 112 prominent down to 320px */}
+        <header className="sr-material-bar sticky top-0 z-30 border-b border-sr-border-subtle pt-safe">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 py-2.5 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] sm:gap-4 sm:py-3 sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] lg:px-10">
-            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
               <span className="lg:hidden">
                 <BrandMark size="sm" />
               </span>
@@ -759,23 +828,25 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
                 <p className="hidden text-xs font-semibold text-sr-ink-muted lg:block">
                   SafeRoam <span className="mx-1 text-sr-border-card">/</span> {meta.eyebrow}
                 </p>
-                {/* Compact mobile title reveals smoothly as large title scrolls away */}
-                <span
-                  aria-hidden="true"
-                  className={`block break-words text-base font-bold leading-snug tracking-tight text-sr-ink transition-[opacity,transform] duration-200 lg:hidden ${
-                    largeTitleCollapsed ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-1.5 opacity-0'
-                  }`}
-                >
-                  {view === 'home' ? `${greeting}, ${user.name?.split(' ')[0]}` : meta.title}
-                </span>
-                <h1 className="hidden break-words text-xl font-bold leading-snug tracking-tight text-sr-ink lg:block">
+                {/* Compact mobile title only enters flow once large title scrolls away */}
+                {largeTitleCollapsed && (
+                  <span
+                    aria-hidden="true"
+                    className="block text-base font-bold leading-snug tracking-tight text-sr-ink [overflow-wrap:anywhere] lg:hidden"
+                  >
+                    {view === 'home' ? `${greeting}, ${user.name?.split(' ')[0]}` : meta.title}
+                  </span>
+                )}
+                <h1 className="hidden text-xl font-bold leading-snug tracking-tight text-sr-ink [overflow-wrap:anywhere] lg:block">
                   {view === 'home' ? `${greeting}, ${user.name?.split(' ')[0]}` : meta.title}
                 </h1>
               </div>
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
-              <QuantumCipherBadge compact />
+              <div className={largeTitleCollapsed ? 'hidden min-[420px]:block' : undefined}>
+                <QuantumCipherBadge compact />
+              </div>
               <span className="hidden sm:inline-flex">
                 <PWAInstallButton variant="compact" />
               </span>
@@ -786,7 +857,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
               <a
                 href={`tel:${config.market.emergencyNumber}`}
                 aria-label={`Call emergency number ${config.market.emergencyNumber}`}
-                className={`${BTN_EMERGENCY} whitespace-nowrap px-3 text-sm sm:px-4`}
+                className={`${BTN_EMERGENCY} shrink-0 px-2.5 text-sm sm:px-4`}
               >
                 <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Call {config.market.emergencyNumber}</span>
@@ -798,12 +869,12 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
         <main
           id="main-content"
           tabIndex={-1}
-          className="mx-auto w-full max-w-6xl flex-1 pt-4 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] focus:outline-none sm:pt-6 sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] md:pr-[max(2rem,env(safe-area-inset-right))] md:pl-[max(2rem,env(safe-area-inset-left))] lg:px-10"
+          className="mx-auto w-full max-w-6xl flex-1 pt-4 pr-[max(1rem,env(safe-area-inset-right))] pb-28 pl-[max(1rem,env(safe-area-inset-left))] focus:outline-none sm:pt-6 sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] md:pr-[max(2rem,env(safe-area-inset-right))] md:pl-[max(2rem,env(safe-area-inset-left))] lg:px-10 lg:pb-10"
         >
           {/* Collapsing Large Title on compact viewports */}
           <div className="mb-4 lg:hidden">
             <p className="text-caption-1 font-semibold text-sr-ink-muted">{meta.eyebrow}</p>
-            <h1 className="text-large-title mt-0.5 text-sr-ink break-words">
+            <h1 className="text-large-title mt-0.5 text-sr-ink [overflow-wrap:anywhere]">
               {view === 'home' ? `${greeting}, ${user.name?.split(' ')[0]}` : meta.title}
             </h1>
             <div ref={largeTitleSentinelRef} className="h-px w-full" aria-hidden="true" />
@@ -816,19 +887,19 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
           {(notice || error) && (
             <div
               role="status"
-              className={`mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border-[1.5px] px-4 py-3 text-sm font-medium ${
+              className={`mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border-[1.5px] px-4 py-3 text-sm font-medium ${
                 error
                   ? 'border-sr-emergency-ring bg-sr-emergency-soft text-sr-emergency-soft-ink'
                   : 'border-sr-border-card bg-sr-surface text-sr-ink'
               }`}
             >
-              <span className="flex min-w-0 items-center gap-2.5">
+              <span className="flex min-w-0 flex-1 items-center gap-2.5">
                 {error ? (
                   <CircleAlert className="h-5 w-5 shrink-0" aria-hidden="true" />
                 ) : (
                   <ShieldCheck className="h-5 w-5 shrink-0 text-sr-success" aria-hidden="true" />
                 )}
-                <span className="min-w-0 break-words">{error || notice}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{error || notice}</span>
               </span>
               <div className="flex items-center gap-2">
                 {sosTimedOut && (
@@ -848,7 +919,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
                     setNotice('');
                     setSosTimedOut(false);
                   }}
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] text-sr-ink-secondary hover:bg-black/5 dark:hover:bg-white/10"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-surface text-sr-ink-secondary hover:bg-sr-inset hover:text-sr-ink"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -860,11 +931,11 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
             <div
               role="alert"
               aria-live="assertive"
-              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-sr-emergency-ring bg-sr-emergency-soft p-4 text-sr-emergency-soft-ink"
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border-2 border-sr-emergency-ring bg-sr-emergency-soft p-4 text-sr-emergency-soft-ink"
             >
               <span className="flex min-w-0 items-center gap-2.5 text-sm font-bold">
                 <ShieldAlert className="h-5 w-5 shrink-0" aria-hidden="true" />
-                <span className="min-w-0 break-words">Your SOS has not been sent. Call {config.market.emergencyNumber}.</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">Your SOS has not been sent. Call {config.market.emergencyNumber}.</span>
               </span>
               <a
                 href={`tel:${config.market.emergencyNumber}`}
@@ -879,11 +950,11 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
           {(!user.emailVerified || (user.phone && !user.phoneVerified)) && (
             <div
               role="status"
-              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sr-warning bg-sr-warning-soft px-4 py-3 text-sm text-sr-warning-soft-ink"
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-sr-warning bg-sr-warning-soft px-4 py-3 text-sm text-sr-warning-soft-ink"
             >
               <div className="flex min-w-0 items-center gap-2">
                 <CircleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="min-w-0 break-words font-semibold">
+                <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">
                   {!user.emailVerified && user.phone && !user.phoneVerified
                     ? 'Verify your email and phone to secure account recovery and alerts.'
                     : !user.emailVerified
@@ -894,7 +965,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
               <button
                 type="button"
                 onClick={() => navigate('settings')}
-                className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-[10px] border border-sr-warning bg-sr-surface px-3.5 text-xs font-bold text-sr-ink hover:bg-sr-inset"
+                className="sr-press inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-surface px-3.5 text-xs font-bold text-sr-ink hover:bg-sr-inset"
               >
                 Verify now
               </button>
@@ -905,7 +976,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
             <div
               role="alert"
               aria-live="assertive"
-              className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-sr-emergency-ring bg-sr-emergency-soft p-4 text-sr-emergency-soft-ink"
+              className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border-2 border-sr-emergency-ring bg-sr-emergency-soft p-4 text-sr-emergency-soft-ink"
             >
               <div className="flex items-start gap-2.5">
                 <ShieldAlert className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
@@ -967,7 +1038,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
                 setNotice={setNotice}
               />
             )}
-            {view === 'journeys' && <Journeys />}
+            {view === 'journeys' && <Journeys onStartJourney={() => navigate('home')} />}
             {view === 'contacts' && <Contacts setNotice={setNotice} />}
             {view === 'checkins' && <Checkins setNotice={setNotice} />}
             {view === 'zones' && <UnsafeZones config={config} setNotice={setNotice} />}
@@ -1001,37 +1072,60 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
       {/* Mobile Bottom Navigation Bar — solid surface (no blur), minimum 12px labels, red accent active state */}
       <nav
         aria-label="Primary navigation"
-        className="fixed right-0 bottom-0 left-0 z-40 grid min-h-16 grid-cols-5 items-stretch border-t border-sr-border-card bg-sr-surface pt-1 pr-[max(0.25rem,env(safe-area-inset-right))] pb-[max(0.25rem,env(safe-area-inset-bottom))] pl-[max(0.25rem,env(safe-area-inset-left))] lg:hidden"
+        className="fixed right-0 bottom-0 left-0 z-40 grid min-h-16 grid-cols-5 items-stretch border-t border-sr-border-subtle bg-sr-surface pt-1 pr-safe pb-safe pl-safe lg:hidden"
       >
         {mobileNav.map((item) => {
           const Icon = item.icon;
           const isActive = view === item.id;
+          const isAlerts = item.id === 'alerts';
           return (
             <button
               key={item.id}
               type="button"
               aria-current={isActive ? 'page' : undefined}
+              aria-label={isAlerts ? (unreadAlerts > 0 ? `Alerts (${unreadAlerts} unread)` : 'Alerts') : undefined}
               onClick={() => navigate(item.id)}
-              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 py-1.5 transition-colors ${
+              className={`relative flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 py-1.5 transition-colors ${
                 isActive ? 'text-sr-brand-text' : 'text-sr-ink-muted'
               }`}
             >
-              <Icon className="h-5 w-5 shrink-0" strokeWidth={isActive ? 2.3 : 1.9} aria-hidden="true" />
-              <span className="max-w-full text-center text-xs font-bold leading-tight [overflow-wrap:anywhere]">{item.label.split(' ')[0]}</span>
+              <span className="relative inline-flex items-center justify-center">
+                <Icon className="h-5 w-5 shrink-0" strokeWidth={isActive ? 2.3 : 1.9} aria-hidden="true" />
+                {isAlerts && unreadAlerts > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-1.5 -right-3 inline-flex min-w-[18px] items-center justify-center rounded-full bg-sr-brand px-1 text-xs font-bold leading-4 text-sr-brand-ink tabular"
+                  >
+                    {unreadAlerts > 99 ? '99+' : unreadAlerts}
+                  </span>
+                )}
+              </span>
+              <span className="max-w-full text-center text-xs font-bold leading-tight [overflow-wrap:anywhere]">
+                {item.shortLabel ?? item.label}
+              </span>
             </button>
           );
         })}
         <button
           type="button"
           aria-expanded={mobileMenuOpen}
+          aria-label={unreadAlerts > 0 ? 'More navigation options (unread alerts)' : 'More navigation options'}
           onClick={() => setMobileMenuOpen((open) => !open)}
-          className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 py-1.5 ${
+          className={`relative flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 py-1.5 ${
             mobileMenuOpen || ['checkins', 'zones', 'tools', 'settings'].includes(view)
               ? 'text-sr-brand-text'
               : 'text-sr-ink-muted'
           }`}
         >
-          <Ellipsis className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span className="relative inline-flex items-center justify-center">
+            <Ellipsis className="h-5 w-5 shrink-0" aria-hidden="true" />
+            {unreadAlerts > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute -top-0.5 -right-1.5 h-2 w-2 rounded-full bg-sr-brand-text"
+              />
+            )}
+          </span>
           <span className="max-w-full text-center text-xs font-bold leading-tight [overflow-wrap:anywhere]">More</span>
         </button>
       </nav>
@@ -1049,19 +1143,23 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
             { id: 'settings' as View, label: 'Settings', icon: SettingsIcon },
           ].map((item) => {
             const Icon = item.icon;
+            const isActive = view === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
+                aria-current={isActive ? 'page' : undefined}
                 onClick={() => navigate(item.id)}
-                className="flex min-h-[60px] items-start gap-3 rounded-xl border border-sr-border-card bg-sr-canvas p-3.5 text-left transition-colors hover:bg-sr-inset"
+                className={`sr-press flex min-h-[60px] items-start gap-3 rounded-[12px] border-[1.5px] border-sr-border-control p-3.5 text-left transition-colors ${
+                  isActive ? 'bg-sr-inset' : 'bg-sr-surface hover:bg-sr-inset'
+                }`}
               >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-sr-border-subtle bg-sr-surface text-sr-brand-text">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-sr-border-subtle bg-sr-inset text-sr-brand-text">
                   <Icon className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <span className="min-w-0">
-                  <strong className="block break-words text-sm font-bold leading-snug text-sr-ink">{item.label}</strong>
-                  <span className="mt-0.5 block break-words text-xs leading-snug text-sr-ink-muted">
+                  <strong className="block text-sm font-bold leading-snug text-sr-ink [overflow-wrap:anywhere]">{item.label}</strong>
+                  <span className="mt-0.5 block text-xs leading-snug text-sr-ink-muted [overflow-wrap:anywhere]">
                     {VIEW_META[item.id].eyebrow}
                   </span>
                 </span>
@@ -1070,13 +1168,17 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
           })}
         </div>
         <div className="mt-4 space-y-2 border-t border-sr-border-subtle pt-4">
+          <div className="flex items-center justify-between gap-2 min-[420px]:hidden">
+            <span className="text-xs font-bold text-sr-ink-secondary">Connection security</span>
+            <QuantumCipherBadge compact />
+          </div>
           <PWAInstallButton variant="sidebar" />
           <ThemeToggle />
           <button
             type="button"
             disabled={logoutBusy}
             onClick={() => void requestLogout()}
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-surface px-4 py-2 text-center text-sm font-bold leading-snug text-sr-ink transition-colors hover:bg-sr-inset [overflow-wrap:anywhere]"
+            className="sr-press flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-surface px-4 py-2 text-center text-sm font-bold leading-snug text-sr-ink transition-colors hover:bg-sr-inset [overflow-wrap:anywhere]"
           >
             <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Log out</span>
@@ -1093,10 +1195,10 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
         <div className="space-y-4">
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-xl border-2 border-sr-emergency-ring bg-sr-emergency-soft p-3.5 text-sm font-semibold text-sr-emergency-soft-ink"
+            className="flex items-start gap-2.5 rounded-[12px] border-2 border-sr-emergency-ring bg-sr-emergency-soft p-3.5 text-sm font-semibold text-sr-emergency-soft-ink"
           >
             <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-            <p className="min-w-0 break-words">
+            <p className="min-w-0 [overflow-wrap:anywhere]">
               {logoutQueueSummary && logoutQueueSummary.sosCount > 0
                 ? `An SOS has not been sent yet. Call ${config.market.emergencyNumber}, or stay signed in until it sends.`
                 : `You have ${logoutQueueSummary?.pingCount ?? 0} unsent location update(s). Stay signed in until they send.`}
@@ -1119,7 +1221,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
             </button>
             <button
               type="button"
-              className="min-h-[44px] w-full rounded-[10px] border border-sr-emergency-ring/50 px-4 py-2 text-sm font-bold text-sr-emergency-soft-ink hover:bg-sr-emergency-soft"
+              className="sr-press min-h-[44px] w-full rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-surface px-4 py-2 text-sm font-bold text-sr-emergency-soft-ink hover:bg-sr-emergency-soft"
               onClick={() => {
                 setLogoutWarningOpen(false);
                 setLogoutDiscardConfirmOpen(true);
@@ -1144,15 +1246,18 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
 
       {/* Discreet Incoming Call Overlay */}
       {fakeCall && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-[#0A0A0B]/98 pt-[max(4rem,env(safe-area-inset-top))] pr-[max(1.5rem,env(safe-area-inset-right))] pb-[max(4rem,env(safe-area-inset-bottom))] pl-[max(1.5rem,env(safe-area-inset-left))] text-[#F5F3EF]">
+        <div
+          data-theme="dark"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-sr-canvas/98 pt-[max(4rem,env(safe-area-inset-top))] pr-[max(1.5rem,env(safe-area-inset-right))] pb-[max(4rem,env(safe-area-inset-bottom))] pl-[max(1.5rem,env(safe-area-inset-left))] text-sr-ink"
+        >
           <div className="text-center">
-            <p className="text-xs font-semibold tracking-[0.2em] uppercase text-[#A1A1AA]">Incoming Call</p>
+            <p className="text-xs font-semibold tracking-[0.2em] uppercase text-sr-ink-muted">Incoming Call</p>
             <h2 className="mt-3 text-4xl font-bold tracking-tight">{config.fakeCallCallerName}</h2>
-            <p className="mt-1 text-sm text-[#D4D4D8]">Mobile · India</p>
+            <p className="mt-1 text-sm text-sr-ink-secondary">Mobile · India</p>
           </div>
 
           <div className="relative flex h-28 w-28 items-center justify-center">
-            <span className="absolute inset-0 rounded-full bg-white/10 animate-pulse-ring" />
+            <span className="absolute inset-0 rounded-full bg-sr-ink/10 animate-pulse-ring" />
             <BrandMark size="lg" />
           </div>
 
@@ -1161,7 +1266,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
               type="button"
               aria-label="Decline call"
               onClick={() => setFakeCall(false)}
-              className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-sr-emergency-ring bg-sr-emergency text-white transition-transform active:scale-95"
+              className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-sr-emergency-ring bg-sr-emergency text-sr-emergency-ink"
             >
               <Phone className="h-7 w-7 rotate-[135deg]" aria-hidden="true" />
             </button>
@@ -1169,7 +1274,7 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
               type="button"
               aria-label="Accept call"
               onClick={() => setFakeCall(false)}
-              className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#7CE0B4] bg-[#146B46] text-white transition-transform active:scale-95"
+              className="sr-press flex h-16 w-16 items-center justify-center rounded-full border-2 border-sr-success-soft-ink bg-sr-success text-sr-success-ink"
             >
               <PhoneCall className="h-7 w-7" aria-hidden="true" />
             </button>

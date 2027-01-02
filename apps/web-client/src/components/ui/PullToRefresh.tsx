@@ -87,7 +87,7 @@ export function PullToRefresh({
         }}
         className="pointer-events-none flex h-0 items-start justify-center overflow-visible"
       >
-        <div className="inline-flex items-center gap-2 rounded-full border border-sr-border-card bg-sr-surface px-3 py-1.5 text-xs font-bold text-sr-ink shadow-sm">
+        <div className="inline-flex items-center gap-2 rounded-full border border-sr-border-control bg-sr-surface px-3 py-1.5 text-xs font-bold text-sr-ink shadow-sm">
           <RefreshCw
             className={`h-3.5 w-3.5 text-sr-ink-secondary ${refreshing ? 'animate-spin' : ''}`}
             style={{

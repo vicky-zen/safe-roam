@@ -397,7 +397,11 @@ async function fetchCsrfToken(fetchFn: typeof fetch, apiBase: string, provided?:
     const res = await fetchFn(`${apiBase}/auth/csrf`, { credentials: 'include' });
     if (!res.ok) return null;
     const body = (await res.json().catch(() => null)) as { data?: { csrfToken?: string } } | null;
-    return typeof body?.data?.csrfToken === 'string' && body.data.csrfToken ? body.data.csrfToken : null;
+    const token = typeof body?.data?.csrfToken === 'string' && body.data.csrfToken ? body.data.csrfToken : null;
+    if (token && typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('saferoam:csrf-updated', { detail: { csrfToken: token } }));
+    }
+    return token;
   } catch {
     return null;
   }

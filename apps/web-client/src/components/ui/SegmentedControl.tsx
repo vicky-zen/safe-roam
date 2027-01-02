@@ -47,13 +47,13 @@ export function SegmentedControl<T extends string | number>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={`relative grid rounded-xl border border-sr-border-subtle bg-sr-inset p-1 ${className}`}
+      className={`relative grid rounded-[12px] border border-sr-border-subtle bg-sr-inset p-1 ${className}`}
       style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
     >
       {/* Sliding indicator pill — transform only */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute top-1 bottom-1 left-1 rounded-[8px] border border-sr-border-control bg-sr-surface shadow-xs transition-transform duration-[var(--motion-quick,160ms)] ease-[var(--ease-spring,cubic-bezier(0.22,1,0.36,1))]"
+        className="pointer-events-none absolute top-1 bottom-1 left-1 rounded-[8px] border border-sr-border-control bg-sr-surface transition-transform duration-[var(--motion-quick,160ms)] ease-[var(--ease-spring,cubic-bezier(0.22,1,0.36,1))]"
         style={{
           width: `calc((100% - 0.5rem) / ${count})`,
           transform: `translateX(${activeIndex * 100}%)`,
@@ -77,7 +77,7 @@ export function SegmentedControl<T extends string | number>({
               selected ? 'text-sr-ink' : 'text-sr-ink-secondary hover:text-sr-ink'
             }`}
           >
-            <span className="min-w-0 break-words leading-snug">{opt.label}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere] leading-snug">{opt.label}</span>
           </button>
         );
       })}

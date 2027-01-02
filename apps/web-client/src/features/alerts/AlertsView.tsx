@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   CircleAlert,
@@ -11,12 +11,15 @@ import {
 import { api } from '../../lib/api';
 import { formatCoords, hasFiniteCoords } from '../../lib/location';
 import { useCursorList } from '../../hooks/useResources';
-import { BTN_PRIMARY, BTN_SECONDARY, ResourceState, StatusTag, message } from '../../lib/ui';
+import { ResourceState, StatusTag, message } from '../../lib/ui';
 import { useOnlineStatus } from '../../components/pwa/usePWA';
 import { ActionSheet } from '../../components/ui/ActionSheet';
-import { SwipeRow } from '../../components/ui/SwipeRow';
+import { Button } from '../../components/ui/Button';
+import { Card } from '../../components/ui/Card';
 import { ContextMenu } from '../../components/ui/ContextMenu';
 import { PullToRefresh } from '../../components/ui/PullToRefresh';
+import { SectionHeader } from '../../components/ui/SectionHeader';
+import { SwipeRow } from '../../components/ui/SwipeRow';
 import type { Alert } from '../../types/app';
 import illSuccess from '../../assets/ill-success.svg';
 
@@ -55,6 +58,13 @@ function formatPlainLabel(raw: string): string {
 function capitalize(text: string): string {
   if (!text) return '';
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function isEmergencyAlert(alert: Alert): boolean {
+  return (
+    alert.status !== 'resolved' &&
+    (alert.severity === 'critical' || alert.alertType.includes('sos'))
+  );
 }
 
 function describeDelivery(alert: Alert): {
@@ -101,12 +111,43 @@ function describeDelivery(alert: Alert): {
   }
 }
 
+function emitAlertsChanged(items: Alert[]) {
+  if (typeof window === 'undefined') return;
+  const unreadCount = items.filter((a) => !a.isRead).length;
+  window.dispatchEvent(
+    new CustomEvent('saferoam:alerts-changed', { detail: { unreadCount } })
+  );
+}
+
 export function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
   const { isOnline } = useOnlineStatus();
   const resource = useCursorList<Alert>('/alerts', 25);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!resource.loading) {
+      emitAlertsChanged(resource.data);
+    }
+  }, [resource.data, resource.loading]);
+
+  const sortedAlerts = useMemo(() => {
+    return [...resource.data].sort((a, b) => {
+      const aResolved = a.status === 'resolved' ? 1 : 0;
+      const bResolved = b.status === 'resolved' ? 1 : 0;
+      if (aResolved !== bResolved) return aResolved - bResolved;
+
+      const aEmergency = isEmergencyAlert(a) ? 0 : 1;
+      const bEmergency = isEmergencyAlert(b) ? 0 : 1;
+      if (aEmergency !== bEmergency) return aEmergency - bEmergency;
+
+      return Date.parse(b.createdAt) - Date.parse(a.createdAt);
+    });
+  }, [resource.data]);
+
+  const unresolvedAlerts = sortedAlerts.filter((a) => a.status !== 'resolved');
+  const resolvedAlerts = sortedAlerts.filter((a) => a.status === 'resolved');
 
   async function markRead(alertId: string) {
     setBusyId(alertId);
@@ -149,7 +190,13 @@ export function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
   }
 
   if (resource.loading) {
-    return <ResourceState kind="loading" title="Loading alerts" detail="Retrieving your safety activity." />;
+    return (
+      <ResourceState
+        kind="loading"
+        title="Loading alerts"
+        detail="Retrieving your safety activity."
+      />
+    );
   }
   if (resource.error && !resource.data.length) {
     return (
@@ -180,78 +227,83 @@ export function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
     ? resource.data.find((a) => a.id === confirmDeleteId) ?? null
     : null;
 
-  return (
-    <PullToRefresh onRefresh={() => resource.reload()}>
-    <section className="space-y-3.5" aria-label="Safety alerts">
-      {resource.data.map((alert) => {
-        const expanded = expandedId === alert.id;
-        const isResolved = alert.status === 'resolved';
-        const isActiveEmergency =
-          !isResolved && (alert.severity === 'critical' || alert.alertType.includes('sos'));
-        const statusTone: 'emerald' | 'crimson' | 'amber' | 'neutral' = isResolved
-          ? 'emerald'
-          : isActiveEmergency
-          ? 'crimson'
-          : alert.status === 'acknowledged'
-          ? 'amber'
-          : 'amber';
-        const statusLabel = isResolved
-          ? 'Resolved'
-          : isActiveEmergency
-          ? 'Active emergency'
-          : capitalize(formatPlainLabel(alert.status));
+  function renderAlertCard(alert: Alert) {
+    const expanded = expandedId === alert.id;
+    const isResolved = alert.status === 'resolved';
+    const isActiveEmergency = isEmergencyAlert(alert);
+    const statusTone: 'emerald' | 'crimson' | 'amber' | 'neutral' = isResolved
+      ? 'emerald'
+      : isActiveEmergency
+        ? 'crimson'
+        : 'amber';
+    const statusLabel = isResolved
+      ? 'Resolved'
+      : isActiveEmergency
+        ? 'Active emergency'
+        : capitalize(formatPlainLabel(alert.status));
 
-        const delivery = describeDelivery(alert);
-        const deliveries = alert.deliveries ?? [];
-        const formattedCoords = formatCoords(alert.lastLat, alert.lastLng);
-        const mapsUrl = hasFiniteCoords(alert.lastLat, alert.lastLng)
-          ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${alert.lastLat},${alert.lastLng}`)}`
-          : null;
+    const delivery = describeDelivery(alert);
+    const deliveries = alert.deliveries ?? [];
+    const formattedCoords = formatCoords(alert.lastLat, alert.lastLng);
+    const mapsUrl = hasFiniteCoords(alert.lastLat, alert.lastLng)
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${alert.lastLat},${alert.lastLng}`)}`
+      : null;
 
-        return (
-          <article
-            key={alert.id}
-            className={`overflow-hidden rounded-2xl bg-sr-surface ${
-              isActiveEmergency
-                ? 'border-2 border-sr-emergency-ring'
-                : 'border border-sr-border-card'
-            }`}
-          >
-            <SwipeRow
-              actions={[
-                ...(isResolved
-                  ? [
-                      {
-                        label: alert.isRead ? 'Details' : 'Mark read',
-                        onAction: () => {
-                          if (alert.isRead) setExpandedId(expanded ? null : alert.id);
-                          else void markRead(alert.id);
-                        },
-                      },
-                    ]
-                  : [
-                      {
-                        label: 'Resolve',
-                        ariaLabel: 'Mark alert safe and resolved',
-                        onAction: () => void resolve(alert.id),
-                      },
-                    ]),
-                {
-                  label: 'Delete',
-                  ariaLabel: 'Delete alert',
-                  onAction: () => setConfirmDeleteId(alert.id),
-                },
-              ]}
-            >
-            <div className="p-5">
+    return (
+      <Card
+        key={alert.id}
+        as="article"
+        padding="none"
+        className={`overflow-hidden ${
+          isActiveEmergency
+            ? 'border-2 border-sr-emergency-ring'
+            : 'border border-sr-border-card'
+        }`}
+      >
+        <SwipeRow
+          actions={[
+            ...(isResolved
+              ? [
+                  {
+                    label: alert.isRead ? 'Details' : 'Mark read',
+                    onAction: () => {
+                      if (alert.isRead) setExpandedId(expanded ? null : alert.id);
+                      else void markRead(alert.id);
+                    },
+                  },
+                ]
+              : [
+                  {
+                    label: 'Resolve',
+                    ariaLabel: 'Mark alert safe and resolved',
+                    onAction: () => void resolve(alert.id),
+                  },
+                ]),
+            {
+              label: 'Delete',
+              ariaLabel: 'Delete alert',
+              onAction: () => setConfirmDeleteId(alert.id),
+            },
+          ]}
+        >
+          <div className="p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <StatusTag tone={statusTone} label={statusLabel} />
-              <span className="font-mono text-xs text-sr-ink-muted tabular">
-                {alert.isRead ? 'Read' : 'Unread'} · {new Date(alert.createdAt).toLocaleString()}
+              <span className="inline-flex items-center gap-1.5 font-mono text-xs text-sr-ink-muted tabular [overflow-wrap:anywhere]">
+                {!alert.isRead && (
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 shrink-0 rounded-full bg-sr-brand-text"
+                  />
+                )}
+                <span>
+                  {alert.isRead ? 'Read' : 'Unread'} ·{' '}
+                  {new Date(alert.createdAt).toLocaleString()}
+                </span>
               </span>
             </div>
 
-            <h3 className="mt-3 text-base font-bold text-sr-ink">
+            <h3 className="mt-3 text-base font-bold text-sr-ink [overflow-wrap:anywhere]">
               {capitalize(formatPlainLabel(alert.alertType))}
             </h3>
 
@@ -260,77 +312,59 @@ export function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
                 {delivery.isSuccess ? (
                   <CircleCheck className="h-3.5 w-3.5 shrink-0 text-sr-success" aria-hidden="true" />
                 ) : delivery.isFailure ? (
-                  <CircleAlert className="h-3.5 w-3.5 shrink-0 text-sr-emergency-text" aria-hidden="true" />
+                  <CircleAlert
+                    className="h-3.5 w-3.5 shrink-0 text-sr-emergency-text"
+                    aria-hidden="true"
+                  />
                 ) : (
                   <Clock className="h-3.5 w-3.5 shrink-0 text-sr-ink-muted" aria-hidden="true" />
                 )}
-                <span className={delivery.isFailure ? 'font-bold text-sr-emergency-text' : ''}>
+                <span
+                  className={`min-w-0 [overflow-wrap:anywhere] ${
+                    delivery.isFailure ? 'font-bold text-sr-emergency-text' : ''
+                  }`}
+                >
                   {delivery.label}
                 </span>
               </span>
               <span className="inline-flex items-center gap-1.5 text-sr-ink-muted">
-                Priority: <strong className="font-semibold text-sr-ink">{capitalize(formatPlainLabel(alert.severity))}</strong>
+                Priority:{' '}
+                <strong className="font-semibold text-sr-ink">
+                  {capitalize(formatPlainLabel(alert.severity))}
+                </strong>
               </span>
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                className={BTN_SECONDARY}
-                onClick={() => setExpandedId(expanded ? null : alert.id)}
-              >
-                {expanded ? 'Hide details' : 'Inspect details'}
-              </button>
-              {!alert.isRead && (
-                <button
-                  type="button"
-                  className={BTN_SECONDARY}
-                  disabled={busyId === alert.id}
-                  onClick={() => void markRead(alert.id)}
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {!isResolved && (
+                  <Button
+                    variant="primary"
+                    disabled={busyId === alert.id}
+                    icon={<Check className="h-4 w-4" aria-hidden="true" />}
+                    onClick={() => void resolve(alert.id)}
+                  >
+                    I’m safe · Resolve
+                  </Button>
+                )}
+                <Button
+                  variant="secondary"
+                  aria-expanded={expanded}
+                  onClick={() => setExpandedId(expanded ? null : alert.id)}
                 >
-                  Mark read
-                </button>
-              )}
-              {!isResolved && (
-                <button
-                  type="button"
-                  className={BTN_PRIMARY}
-                  disabled={busyId === alert.id}
-                  onClick={() => void resolve(alert.id)}
-                >
-                  <Check className="h-4 w-4 shrink-0" aria-hidden="true" /> I’m safe · Resolve
-                </button>
-              )}
-              <button
-                type="button"
-                className={BTN_SECONDARY}
-                disabled={busyId === alert.id}
-                onClick={() => setConfirmDeleteId(alert.id)}
-              >
-                <Trash2 className="h-4 w-4 shrink-0 text-sr-ink-secondary" aria-hidden="true" /> Delete
-              </button>
+                  {expanded ? 'Hide details' : 'Inspect details'}
+                </Button>
+              </div>
+
               <ContextMenu
                 ariaLabel={`More actions for ${formatPlainLabel(alert.alertType)} alert`}
                 disabled={busyId === alert.id}
                 items={[
-                  {
-                    label: expanded ? 'Hide details' : 'Inspect details',
-                    onSelect: () => setExpandedId(expanded ? null : alert.id),
-                  },
                   ...(!alert.isRead
                     ? [
                         {
                           label: 'Mark read',
                           onSelect: () => void markRead(alert.id),
-                        },
-                      ]
-                    : []),
-                  ...(!isResolved
-                    ? [
-                        {
-                          label: 'Mark safe & resolve',
-                          icon: Check,
-                          onSelect: () => void resolve(alert.id),
                         },
                       ]
                     : []),
@@ -344,44 +378,52 @@ export function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
             </div>
 
             {expanded && (
-              <div className="mt-4 space-y-3 rounded-xl border border-sr-border-subtle bg-sr-inset p-4 text-xs text-sr-ink-secondary">
+              <div className="mt-4 space-y-3 rounded-[12px] border border-sr-border-subtle bg-sr-inset p-4 text-xs text-sr-ink-secondary">
                 <div className="space-y-1 font-mono tabular">
-                  <p className="break-all">Alert ID: {alert.id}</p>
-                  <p>
-                    Coordinates:{' '}
-                    {formattedCoords ?? 'Location unknown (not shared)'}
+                  <p className="[overflow-wrap:anywhere]">Alert ID: {alert.id}</p>
+                  <p className="[overflow-wrap:anywhere]">
+                    Coordinates: {formattedCoords ?? 'Location unknown (not shared)'}
                   </p>
                 </div>
 
                 <div className="space-y-2 border-t border-sr-border-subtle pt-3">
-                  <p className="text-xs font-bold text-sr-ink">Trusted Contact Delivery Status</p>
+                  <p className="text-xs font-bold text-sr-ink">
+                    Trusted Contact Delivery Status
+                  </p>
                   {deliveries.length === 0 ? (
-                    <p className="text-sr-ink-muted">No contact delivery attempts recorded yet.</p>
+                    <p className="text-sr-ink-muted">
+                      No contact delivery attempts recorded yet.
+                    </p>
                   ) : (
                     <ul className="space-y-2">
                       {deliveries.map((d) => (
                         <li
                           key={d.id}
-                          className="rounded-xl border border-sr-border-card bg-sr-surface px-3.5 py-3"
+                          className="rounded-[10px] border border-sr-border-card bg-sr-surface px-3.5 py-3"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 font-bold text-sr-ink">
-                              <Mail className="h-3.5 w-3.5 shrink-0 text-sr-ink-muted" aria-hidden="true" />
+                            <span className="inline-flex min-w-0 items-center gap-1.5 font-bold text-sr-ink [overflow-wrap:anywhere]">
+                              <Mail
+                                className="h-3.5 w-3.5 shrink-0 text-sr-ink-muted"
+                                aria-hidden="true"
+                              />
                               <span>
-                                {d.contactName} · {capitalize(formatPlainLabel(d.channel))} ({d.provider})
+                                {d.contactName} · {capitalize(formatPlainLabel(d.channel))} (
+                                {d.provider})
                               </span>
                             </span>
-                            <span className="font-mono text-xs text-sr-ink-secondary tabular">
-                              {capitalize(formatPlainLabel(d.status))} · {d.attempts}/{d.maxAttempts} attempts
+                            <span className="font-mono text-xs text-sr-ink-secondary tabular [overflow-wrap:anywhere]">
+                              {capitalize(formatPlainLabel(d.status))} · {d.attempts}/
+                              {d.maxAttempts} attempts
                             </span>
                           </div>
                           {d.providerMessageId && (
-                            <p className="mt-1 break-all font-mono text-xs text-sr-ink-muted">
+                            <p className="mt-1 font-mono text-xs text-sr-ink-muted [overflow-wrap:anywhere]">
                               Message ID: {d.providerMessageId}
                             </p>
                           )}
                           {d.failureReason && (
-                            <p className="mt-1 flex items-center gap-1.5 text-xs font-bold text-sr-emergency-text">
+                            <p className="mt-1 flex items-center gap-1.5 text-xs font-bold text-sr-emergency-text [overflow-wrap:anywhere]">
                               <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                               <span>Failure: {formatPlainLabel(d.failureReason)}</span>
                             </p>
@@ -392,66 +434,93 @@ export function Alerts({ setNotice }: { setNotice: (value: string) => void }) {
                   )}
                 </div>
 
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {mapsUrl && (
-                    <a
-                      href={mapsUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className={BTN_SECONDARY}
-                    >
-                      <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      Open coordinates on map
-                    </a>
-                  )}
-                  {alert.responseToken && (
-                    <a
-                      href={`/respond/${encodeURIComponent(alert.responseToken)}`}
-                      className={BTN_SECONDARY}
-                    >
-                      Open trusted contact view
-                    </a>
-                  )}
-                </div>
+                {(mapsUrl || alert.responseToken) && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {mapsUrl && (
+                      <a
+                        href={mapsUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="sr-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-surface px-3.5 py-2 text-sm font-bold text-sr-ink transition-[background-color,border-color,transform] hover:bg-sr-inset"
+                      >
+                        <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>Open coordinates on map</span>
+                      </a>
+                    )}
+                    {alert.responseToken && (
+                      <a
+                        href={`/respond/${encodeURIComponent(alert.responseToken)}`}
+                        className="sr-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] border-[1.5px] border-sr-border-control bg-sr-surface px-3.5 py-2 text-sm font-bold text-sr-ink transition-[background-color,border-color,transform] hover:bg-sr-inset"
+                      >
+                        <span>Open trusted contact view</span>
+                      </a>
+                    )}
+                  </div>
+                )}
               </div>
             )}
-            </div>
-            </SwipeRow>
-          </article>
-        );
-      })}
-      {resource.error && (
-        <p role="alert" className="flex items-center justify-center gap-1.5 text-center text-xs font-bold text-sr-emergency-text">
-          <CircleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{resource.error}</span>
-        </p>
-      )}
-      {resource.hasMore && (
-        <div className="flex justify-center pt-1">
-          <button
-            type="button"
-            className={BTN_SECONDARY}
-            disabled={resource.loadingMore}
-            onClick={() => void resource.loadMore()}
-          >
-            {resource.loadingMore ? 'Loading more…' : 'Load more alerts'}
-          </button>
-        </div>
-      )}
-    </section>
+          </div>
+        </SwipeRow>
+      </Card>
+    );
+  }
 
-    <ActionSheet
-      open={alertToDelete !== null}
-      title="Delete alert from history?"
-      message="This removes the alert record permanently and cannot be undone."
-      confirmLabel="Delete alert"
-      cancelLabel="Keep alert"
-      busy={busyId !== null}
-      onConfirm={() => {
-        if (alertToDelete) void remove(alertToDelete.id);
-      }}
-      onCancel={() => setConfirmDeleteId(null)}
-    />
+  return (
+    <PullToRefresh onRefresh={() => resource.reload()}>
+      <section className="space-y-6" aria-label="Safety alerts">
+        {unresolvedAlerts.length > 0 && (
+          <div className="space-y-3.5">
+            <SectionHeader
+              eyebrow="Needs attention"
+              title="Unresolved alerts"
+              description="Confirm you are safe to resolve an active alert."
+            />
+            <div className="space-y-3.5">{unresolvedAlerts.map(renderAlertCard)}</div>
+          </div>
+        )}
+
+        {resolvedAlerts.length > 0 && (
+          <div className="space-y-3.5">
+            <SectionHeader eyebrow="History" title="Resolved alerts" />
+            <div className="space-y-3.5">{resolvedAlerts.map(renderAlertCard)}</div>
+          </div>
+        )}
+
+        {resource.error && (
+          <p
+            role="alert"
+            className="flex items-center justify-center gap-1.5 text-center text-xs font-bold text-sr-emergency-text"
+          >
+            <CircleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{resource.error}</span>
+          </p>
+        )}
+
+        {resource.hasMore && (
+          <div className="flex justify-center pt-1">
+            <Button
+              variant="secondary"
+              loading={resource.loadingMore}
+              onClick={() => void resource.loadMore()}
+            >
+              {resource.loadingMore ? 'Loading more…' : 'Load more alerts'}
+            </Button>
+          </div>
+        )}
+      </section>
+
+      <ActionSheet
+        open={alertToDelete !== null}
+        title="Delete alert from history?"
+        message="This removes the alert record permanently and cannot be undone."
+        confirmLabel="Delete alert"
+        cancelLabel="Keep alert"
+        busy={busyId !== null}
+        onConfirm={() => {
+          if (alertToDelete) void remove(alertToDelete.id);
+        }}
+        onCancel={() => setConfirmDeleteId(null)}
+      />
     </PullToRefresh>
   );
 }

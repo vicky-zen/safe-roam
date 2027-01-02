@@ -15,12 +15,12 @@ export function PWAInstallButton({
   if (!isInstallable && !isIOS) {
     if (variant !== 'card') return null;
     return (
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-sr-border-control bg-sr-inset px-4 py-3">
+      <div className="flex items-center justify-between gap-3 rounded-[14px] border border-sr-border-card bg-sr-inset px-4 py-3">
         <div className="flex min-w-0 items-center gap-3">
           <Smartphone className="h-4 w-4 shrink-0 text-sr-ink-secondary" aria-hidden="true" />
           <div className="min-w-0">
-            <p className="text-xs font-bold text-sr-ink">Installable Web App</p>
-            <p className="text-xs text-sr-ink-muted">
+            <p className="text-xs font-bold text-sr-ink [overflow-wrap:anywhere]">Installable Web App</p>
+            <p className="text-xs text-sr-ink-muted [overflow-wrap:anywhere]">
               Use your browser menu (&ldquo;Install app&rdquo; or &ldquo;Add to Home Screen&rdquo;) for full-screen access.
             </p>
           </div>
@@ -49,14 +49,14 @@ export function PWAInstallButton({
           <span className="min-w-0 break-words text-left leading-snug">{isIOS ? 'Add to Home Screen' : 'Install SafeRoam'}</span>
         </button>
       ) : variant === 'card' ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sr-border-control bg-sr-inset p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-sr-border-card bg-sr-inset p-4">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-sr-border-control bg-sr-surface text-sr-brand-text">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-sr-border-subtle bg-sr-surface text-sr-brand-text">
               <Download className="h-4 w-4" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <p className="text-sm font-bold text-sr-ink">Install SafeRoam App</p>
-              <p className="text-xs text-sr-ink-muted">
+              <p className="text-sm font-bold text-sr-ink [overflow-wrap:anywhere]">Install SafeRoam App</p>
+              <p className="text-xs text-sr-ink-muted [overflow-wrap:anywhere]">
                 Launch from your home screen with offline shell caching and faster access.
               </p>
             </div>
@@ -64,7 +64,7 @@ export function PWAInstallButton({
           <button
             type="button"
             onClick={handleClick}
-            className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-[10px] bg-sr-brand px-4 py-2 text-xs font-bold text-sr-brand-ink transition-colors hover:bg-sr-brand-hover"
+            className="sr-press inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-[10px] bg-sr-brand px-4 py-2 text-xs font-bold text-sr-brand-ink transition-[background-color,transform] hover:bg-sr-brand-hover"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
             <span>{isIOS ? 'iOS Setup Guide' : 'Install App'}</span>
@@ -91,7 +91,7 @@ export function PWAInstallButton({
       >
         <ol className="mt-1 space-y-3 text-sm text-sr-ink-secondary">
           <li className="flex items-start gap-2.5">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-sr-border-control bg-sr-inset text-xs font-bold text-sr-ink">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-sr-border-subtle bg-sr-inset text-xs font-bold text-sr-ink">
               1
             </span>
             <span>
@@ -99,7 +99,7 @@ export function PWAInstallButton({
             </span>
           </li>
           <li className="flex items-start gap-2.5">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-sr-border-control bg-sr-inset text-xs font-bold text-sr-ink">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-sr-border-subtle bg-sr-inset text-xs font-bold text-sr-ink">
               2
             </span>
             <span>
@@ -107,7 +107,7 @@ export function PWAInstallButton({
             </span>
           </li>
           <li className="flex items-start gap-2.5">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-sr-border-control bg-sr-inset text-xs font-bold text-sr-ink">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-sr-border-subtle bg-sr-inset text-xs font-bold text-sr-ink">
               3
             </span>
             <span>
