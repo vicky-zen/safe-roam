@@ -32,6 +32,9 @@ class JourneyViewModel @Inject constructor(
     private val _sosState = MutableStateFlow<Boolean>(false)
     val sosState: StateFlow<Boolean> = _sosState.asStateFlow()
 
+    private val _sosStatusMessage = MutableStateFlow<String?>(null)
+    val sosStatusMessage: StateFlow<String?> = _sosStatusMessage.asStateFlow()
+
     private val _sessionHistory = MutableStateFlow<List<SessionListItem>>(emptyList())
     val sessionHistory: StateFlow<List<SessionListItem>> = _sessionHistory.asStateFlow()
 
@@ -151,11 +154,17 @@ class JourneyViewModel @Inject constructor(
             _sosState.value = true
             safetyHardwareManager.startEmergencySignals(id)
             sessionRepository.triggerSos(id, "Emergency trigger via mobile shake or button press")
-                .onSuccess {
+                .onSuccess { res ->
                     _sosState.value = false
+                    _sosStatusMessage.value = if (res.deliveryStatus == "dispatched") {
+                        "Checking delivery status. Call 112 if you need immediate help."
+                    } else {
+                        "Not sent. Call 112."
+                    }
                 }
                 .onFailure {
                     _sosState.value = false
+                    _sosStatusMessage.value = "Not sent. Call 112."
                 }
         }
     }

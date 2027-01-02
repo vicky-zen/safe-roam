@@ -365,6 +365,7 @@ export interface OutboxStore {
     limit?: number,
     options?: { readonly includeScheduled?: boolean }
   ): Promise<OutboxRecord[]> | OutboxRecord[];
+  claimPending?(limit?: number, leaseMs?: number): Promise<OutboxRecord[]> | OutboxRecord[];
   markPublished(id: string): Promise<void> | void;
   markAttemptFailed(
     id: string,
@@ -499,6 +500,60 @@ export class PostgresOutboxStore implements OutboxStore {
       lastError: r.last_error ?? null,
       deadLetteredAt: r.dead_lettered_at ?? null,
     }));
+  }
+
+  public async claimPending(limit = 50, leaseMs = 30_000): Promise<OutboxRecord[]> {
+    if (!this.supportsRetryMetadata) {
+      return this.listPending(limit);
+    }
+    const leaseSeconds = Math.max(1, Math.ceil(leaseMs / 1000));
+    return this.db.withTransaction(async (tx) => {
+      const res = await tx.query<{
+        id: string;
+        aggregate_type: string;
+        aggregate_id: string;
+        topic: KafkaTopic;
+        event_type: string;
+        payload: EventEnvelope;
+        status: 'pending' | 'published' | 'failed';
+        attempts: number;
+        created_at: string;
+        published_at: string | null;
+        next_attempt_at?: string | null;
+        last_error?: string | null;
+        dead_lettered_at?: string | null;
+      }>(
+        `WITH claimed AS (
+           SELECT id
+           FROM outbox_events
+           WHERE status = 'pending' AND next_attempt_at <= NOW()
+           ORDER BY next_attempt_at ASC, created_at ASC
+           LIMIT $1
+           FOR UPDATE SKIP LOCKED
+         )
+         UPDATE outbox_events o
+         SET next_attempt_at = NOW() + make_interval(secs => $2)
+         FROM claimed
+         WHERE o.id = claimed.id
+         RETURNING o.id, o.aggregate_type, o.aggregate_id, o.topic, o.event_type, o.payload, o.status, o.attempts, o.created_at, o.published_at, o.next_attempt_at, o.last_error, o.dead_lettered_at`,
+        [limit, leaseSeconds]
+      );
+      return res.rows.map((r) => ({
+        id: r.id,
+        aggregateType: r.aggregate_type,
+        aggregateId: r.aggregate_id,
+        topic: r.topic,
+        eventType: r.event_type,
+        payload: typeof r.payload === 'string' ? (JSON.parse(r.payload) as EventEnvelope) : r.payload,
+        status: r.status,
+        attempts: r.attempts,
+        createdAt: r.created_at,
+        publishedAt: r.published_at,
+        nextAttemptAt: r.next_attempt_at ?? null,
+        lastError: r.last_error ?? null,
+        deadLetteredAt: r.dead_lettered_at ?? null,
+      }));
+    });
   }
 
   public async getByIdempotencyKey(idempotencyKey: string): Promise<OutboxRecord | null> {
@@ -660,6 +715,149 @@ export interface EventBusPublisher {
   publish(topic: KafkaTopic, envelope: EventEnvelope): Promise<void>;
 }
 
+export const ALERT_OUTBOX_EVENT_TYPES = new Set<string>([
+  'anomaly.created',
+  'checkin.missed',
+  'identity.duress_detected',
+]);
+export const DEFAULT_ALERT_MAX_RETRY_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
+export const DEFAULT_ALERT_OVERDUE_WARN_MS = 60_000; // 1 minute
+
+export interface HttpAlertFallbackPublisherOptions {
+  readonly alertingServiceUrl: string;
+  readonly internalAuthSecret: string;
+  readonly timeoutMs?: number;
+  readonly fetchImpl?: typeof fetch;
+}
+
+/**
+ * Authenticated internal HTTP fallback publisher that delivers alert-producing
+ * outbox events directly to alerting-service's idempotent POST /internal/v1/alerts/trigger.
+ */
+export class HttpAlertFallbackPublisher implements EventBusPublisher {
+  private readonly baseUrl: string;
+  private readonly internalAuthSecret: string;
+  private readonly timeoutMs: number;
+  private readonly fetchImpl: typeof fetch;
+
+  constructor(options: HttpAlertFallbackPublisherOptions) {
+    this.baseUrl = options.alertingServiceUrl.replace(/\/+$/, '');
+    this.internalAuthSecret = options.internalAuthSecret;
+    this.timeoutMs = options.timeoutMs ?? 3_000;
+    this.fetchImpl = options.fetchImpl ?? fetch;
+  }
+
+  public async publish(_topic: KafkaTopic, envelope: EventEnvelope): Promise<void> {
+    const body = this.mapEnvelopeToTriggerPayload(envelope);
+    if (!body) {
+      // Non-alert event types are ignored by the alert-trigger HTTP fallback.
+      return;
+    }
+    const res = await this.fetchImpl(`${this.baseUrl}/internal/v1/alerts/trigger`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-saferoam-internal-token': this.internalAuthSecret,
+        ...(envelope.traceparent ? { traceparent: envelope.traceparent } : {}),
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(this.timeoutMs),
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '');
+      throw new Error(`HTTP alert fallback failed (HTTP ${res.status})${detail ? `: ${detail.slice(0, 200)}` : ''}`);
+    }
+  }
+
+  public mapEnvelopeToTriggerPayload(envelope: EventEnvelope): Record<string, unknown> | null {
+    const payload = (envelope.payload ?? {}) as Record<string, unknown>;
+    if (envelope.eventType === 'anomaly.created') {
+      return {
+        ...(typeof payload.anomalyId === 'string' ? { alertId: payload.anomalyId } : {}),
+        idempotencyKey: envelope.idempotencyKey,
+        userId: payload.userId,
+        userName: payload.userName,
+        sessionId: payload.sessionId ?? null,
+        alertType: payload.alertType ?? 'manual_sos',
+        severity: payload.severity ?? 'critical',
+        lastLat: payload.lastLat ?? null,
+        lastLng: payload.lastLng ?? null,
+      };
+    }
+    if (envelope.eventType === 'checkin.missed') {
+      const contactIds = Array.isArray(payload.contactIds)
+        ? payload.contactIds.filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+        : [];
+      return {
+        ...(typeof payload.alertId === 'string' ? { alertId: payload.alertId } : {}),
+        idempotencyKey: envelope.idempotencyKey || `checkin:missed:${String(payload.checkinId ?? '')}`,
+        userId: payload.userId,
+        alertType: 'missed_checkin',
+        severity: 'high',
+        targetContactIds: contactIds.length > 0 ? contactIds : null,
+      };
+    }
+    if (envelope.eventType === 'identity.duress_detected') {
+      return {
+        idempotencyKey: envelope.idempotencyKey,
+        userId: payload.userId,
+        userName: payload.userName,
+        alertType: 'duress_login',
+        severity: 'critical',
+        isCovert: true,
+      };
+    }
+    return null;
+  }
+}
+
+/**
+ * Dual-path publisher for alert reliability:
+ * - Always publishes to Kafka when configured.
+ * - For alert-producing events (SOS, missed check-in, duress), ALSO delivers via the
+ *   authenticated HTTP fallback so alerts are still created immediately even if Kafka
+ *   accepts the event while alerting-service's consumer is down.
+ * - Succeeds if either path delivers for alert events; idempotencyKey prevents duplicates.
+ */
+export class CompositeAlertPublisher implements EventBusPublisher {
+  constructor(
+    private readonly primary: EventBusPublisher | null,
+    private readonly fallback: EventBusPublisher | null
+  ) {}
+
+  public async publish(topic: KafkaTopic, envelope: EventEnvelope): Promise<void> {
+    const isAlertEvent = ALERT_OUTBOX_EVENT_TYPES.has(envelope.eventType);
+    if (!isAlertEvent) {
+      if (this.primary) {
+        await this.primary.publish(topic, envelope);
+      }
+      return;
+    }
+
+    const errors: unknown[] = [];
+    let succeeded = false;
+    if (this.primary) {
+      try {
+        await this.primary.publish(topic, envelope);
+        succeeded = true;
+      } catch (err) {
+        errors.push(err);
+      }
+    }
+    if (this.fallback) {
+      try {
+        await this.fallback.publish(topic, envelope);
+        succeeded = true;
+      } catch (err) {
+        errors.push(err);
+      }
+    }
+    if (!succeeded) {
+      throw errors[0] ?? new Error('No alert publisher (Kafka or HTTP fallback) is configured.');
+    }
+  }
+}
+
 export interface OutboxRelayOptions {
   readonly serviceName?: string;
   readonly pollIntervalMs?: number;
@@ -667,6 +865,13 @@ export interface OutboxRelayOptions {
   readonly maxAttempts?: number;
   readonly baseBackoffMs?: number;
   readonly maxBackoffMs?: number;
+  /** Minimum retry horizon for alert events (SOS, missed check-in, duress). Defaults to 24h. */
+  readonly alertMaxRetryAgeMs?: number;
+  /** Age threshold after which an unsent alert event logs a warning and increments overdue metric. Defaults to 60s. */
+  readonly alertOverdueWarnMs?: number;
+  /** Claim lease duration to prevent concurrent relay replicas from sending the same outbox row. Defaults to 30s. */
+  readonly claimLeaseMs?: number;
+  readonly now?: () => number;
   readonly onDeadLetter?: (record: OutboxRecord, reason: string) => Promise<void> | void;
   readonly logger?: {
     info: (msg: string, fields?: Record<string, unknown>) => void;
@@ -706,6 +911,7 @@ export class OutboxRelayWorker {
   private lastFlushAt: string | null = null;
   private pendingCountGauge = 0;
   private failedCountGauge = 0;
+  private overdueAlertsGauge = 0;
   private oldestPendingAgeSeconds = 0;
   private readonly publishLagHistogram = new PrometheusHistogram(
     'saferoam_outbox_publish_lag_seconds',
@@ -744,20 +950,27 @@ export class OutboxRelayWorker {
         Promise.resolve(this.store.pendingCount()),
         this.store.failedCount ? Promise.resolve(this.store.failedCount()) : Promise.resolve(0),
       ]);
+      const alertOverdueWarnMs = this.options.alertOverdueWarnMs ?? DEFAULT_ALERT_OVERDUE_WARN_MS;
       let oldestAge = 0;
+      let overdueAlerts = 0;
       if (pendingCount > 0) {
         const sample = await Promise.resolve(this.store.listPending(50, { includeScheduled: true }));
-        const now = Date.now();
+        const now = this.options.now ? this.options.now() : Date.now();
         for (const rec of sample) {
           const createdMs = Date.parse(rec.createdAt);
           if (Number.isFinite(createdMs)) {
-            const ageSec = Math.max(0, (now - createdMs) / 1000);
+            const ageMs = Math.max(0, now - createdMs);
+            const ageSec = ageMs / 1000;
             if (ageSec > oldestAge) oldestAge = ageSec;
+            if (ALERT_OUTBOX_EVENT_TYPES.has(rec.eventType) && ageMs >= alertOverdueWarnMs) {
+              overdueAlerts += 1;
+            }
           }
         }
       }
       this.pendingCountGauge = pendingCount;
       this.failedCountGauge = failedCount;
+      this.overdueAlertsGauge = overdueAlerts;
       this.oldestPendingAgeSeconds = Number(oldestAge.toFixed(3));
     } catch {
       // Never allow observability refresh failures to disrupt outbox relaying
@@ -786,6 +999,9 @@ export class OutboxRelayWorker {
       `# HELP saferoam_outbox_oldest_pending_age_seconds Age in seconds of the oldest pending outbox event`,
       `# TYPE saferoam_outbox_oldest_pending_age_seconds gauge`,
       `saferoam_outbox_oldest_pending_age_seconds{service="${svc}"} ${this.oldestPendingAgeSeconds}`,
+      `# HELP saferoam_outbox_overdue_alerts Alert outbox events still unsent after overdue threshold (default 60s)`,
+      `# TYPE saferoam_outbox_overdue_alerts gauge`,
+      `saferoam_outbox_overdue_alerts{service="${svc}"} ${this.overdueAlertsGauge}`,
       ...this.publishLagHistogram.toPrometheusLines(),
     ];
   }
@@ -796,13 +1012,19 @@ export class OutboxRelayWorker {
     }
 
     const run = async (): Promise<OutboxFlushResult> => {
+      const nowFn = this.options.now ?? (() => Date.now());
       const batchSize = this.options.batchSize ?? 25;
       const maxAttempts = this.options.maxAttempts ?? 5;
       const baseBackoffMs = Math.max(0, this.options.baseBackoffMs ?? 0);
       const maxBackoffMs = Math.max(baseBackoffMs, this.options.maxBackoffMs ?? 30_000);
+      const alertMaxRetryAgeMs = this.options.alertMaxRetryAgeMs ?? DEFAULT_ALERT_MAX_RETRY_AGE_MS;
+      const alertOverdueWarnMs = this.options.alertOverdueWarnMs ?? DEFAULT_ALERT_OVERDUE_WARN_MS;
+      const claimLeaseMs = this.options.claimLeaseMs ?? 30_000;
       const svcLabel = this.options.serviceName ?? 'unknown';
 
-      const pending = await this.store.listPending(batchSize);
+      const pending = this.store.claimPending
+        ? await this.store.claimPending(batchSize, claimLeaseMs)
+        : await this.store.listPending(batchSize);
       let published = 0;
       let failed = 0;
 
@@ -814,29 +1036,52 @@ export class OutboxRelayWorker {
           this.publishedTotal += 1;
           const createdMs = Date.parse(record.createdAt);
           if (Number.isFinite(createdMs)) {
-            this.publishLagHistogram.observe(Math.max(0, (Date.now() - createdMs) / 1000), {
+            this.publishLagHistogram.observe(Math.max(0, (nowFn() - createdMs) / 1000), {
               service: svcLabel,
             });
           }
         } catch (err) {
           const reason = err instanceof Error ? err.message : String(err);
+          const nowMs = nowFn();
+          const createdMs = Date.parse(record.createdAt);
+          const ageMs = Number.isFinite(createdMs) ? Math.max(0, nowMs - createdMs) : 0;
+          const isAlertEvent = ALERT_OUTBOX_EVENT_TYPES.has(record.eventType);
           const nextAttemptNumber = record.attempts + 1;
-          const willDeadLetter = nextAttemptNumber >= maxAttempts;
+          // Alert events keep retrying with capped backoff for at least 24 hours instead of giving up at 10 attempts.
+          const effectiveMaxAttempts = isAlertEvent ? 1_000_000 : maxAttempts;
+          const willDeadLetter = isAlertEvent
+            ? ageMs >= alertMaxRetryAgeMs
+            : nextAttemptNumber >= maxAttempts;
           const delayMs =
             !willDeadLetter && baseBackoffMs > 0
-              ? Math.min(maxBackoffMs, baseBackoffMs * 2 ** record.attempts)
+              ? Math.min(maxBackoffMs, baseBackoffMs * 2 ** Math.min(record.attempts, 16))
               : 0;
-          const nextAttemptAt = new Date(Date.now() + delayMs).toISOString();
-          const deadLetteredAt = willDeadLetter ? new Date().toISOString() : null;
+          const nextAttemptAt = new Date(nowMs + delayMs).toISOString();
+          const deadLetteredAt = willDeadLetter ? new Date(nowMs).toISOString() : null;
 
-          await this.store.markAttemptFailed(record.id, maxAttempts, {
-            errorMessage: reason,
-            nextAttemptAt,
-            deadLetteredAt,
-          });
+          await this.store.markAttemptFailed(
+            record.id,
+            willDeadLetter ? nextAttemptNumber : effectiveMaxAttempts,
+            {
+              errorMessage: reason,
+              nextAttemptAt,
+              deadLetteredAt,
+            }
+          );
           failed += 1;
           this.failedAttemptsTotal += 1;
           this.lastError = reason;
+
+          if (isAlertEvent && ageMs >= alertOverdueWarnMs) {
+            this.options.logger?.warn('Alert outbox event still unsent after overdue threshold', {
+              outboxId: record.id,
+              topic: record.topic,
+              eventType: record.eventType,
+              ageSeconds: Math.round(ageMs / 1000),
+              attempt: nextAttemptNumber,
+              error: reason,
+            });
+          }
 
           if (willDeadLetter) {
             this.deadLetteredTotal += 1;

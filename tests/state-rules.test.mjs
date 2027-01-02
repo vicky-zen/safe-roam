@@ -864,7 +864,8 @@ test('State Rule 4: duress login raises a covert alert to user own trusted conta
     'x-csrf-token': stack.csrfToken,
   };
 
-  // Deliver the relayed Kafka event to alerting-service consumer
+  // Flush the fire-and-forget duress outbox event, then deliver via Kafka consumer
+  await stack.identity.outboxRelay.flushOnce();
   await stack.broker.notifyConsumers();
 
   // Verify User A's own trusted contacts received the covert duress alert (and NOT User B's contact, NOT User A's device!)

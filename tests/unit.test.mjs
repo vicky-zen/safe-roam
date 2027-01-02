@@ -617,12 +617,12 @@ test('Unit: OutboxRelayWorker enforces exponential backoff and invokes onDeadLet
   const outbox = new InMemoryOutbox();
   outbox.enqueue(
     'journey-service',
-    KAFKA_TOPICS.ANOMALY_CREATED,
-    'anomaly.created',
+    KAFKA_TOPICS.SESSION_STARTED,
+    'session.started',
     'session',
     'sess-1',
-    { anomalyId: crypto.randomUUID(), userId: 'u-1', alertType: 'manual_sos' },
-    'sos:sess-1:1'
+    { sessionId: 'sess-1', userId: 'u-1' },
+    'session:start:sess-1'
   );
 
   const deadLetters = [];

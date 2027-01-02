@@ -430,23 +430,46 @@ export class AlertDeliveryOrchestrator {
     this.contactPlans.set(alert.id, orderedContacts);
 
     const existingDeliveries = await this.deliveryRepo.listByAlertId(alert.id);
-    if (existingDeliveries.some((d) => (d.escalationLevel ?? 1) === escalationLevel)) {
-      return {
-        deliveries: existingDeliveries,
-        summary: summarizeAlertDeliveries(existingDeliveries),
-      };
-    }
-
     const levelContacts = this.selectContactsForEscalationLevel(
       orderedContacts,
       effectiveAlert,
       escalationLevel
     );
 
+    const contactKey = (c: { contactId?: string | null; destination?: string }) =>
+      c.contactId?.trim() || c.destination?.trim() || '';
+
     for (const contact of levelContacts) {
       const candidates = extractContactChannels(contact);
       if (candidates.length === 0) continue;
       const primary = candidates[0]!;
+      const key = contactKey({ contactId: contact.id, destination: primary.destination });
+      const matchingExisting = existingDeliveries.filter(
+        (d) =>
+          (d.escalationLevel ?? 1) === escalationLevel &&
+          contactKey({ contactId: d.contactId, destination: d.destination }) === key
+      );
+
+      // Never resend to a contact already accepted by a provider, delivered, or actively retrying.
+      if (
+        matchingExisting.some(
+          (d) =>
+            d.status === 'sent' ||
+            d.status === 'delivered' ||
+            d.status === 'retrying' ||
+            d.status === 'failed'
+        )
+      ) {
+        continue;
+      }
+
+      // Resume an existing queued record created before a crash rather than duplicating it.
+      const resumable = matchingExisting.find((d) => d.status === 'queued' && d.attempts === 0);
+      if (resumable) {
+        await this.attemptDelivery(resumable, effectiveAlert, traceparent);
+        continue;
+      }
+
       const now = new Date().toISOString();
       const provider = this.getProvider(primary.channel);
       const record: AlertDeliveryRecord = {

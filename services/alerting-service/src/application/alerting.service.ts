@@ -100,7 +100,7 @@ export class AlertingApplicationService {
 
     const existing = await this.repo.findByIdempotencyKey(input.idempotencyKey);
     if (existing) {
-      return { alertId: existing.id, deduplicated: true };
+      return this.resumeExistingAlertDispatch(existing, traceparent);
     }
 
     const userPolicy = this.hooks.policyRepo
@@ -204,7 +204,7 @@ export class AlertingApplicationService {
       : await persistAlert(this.repo, this.outbox);
 
     if (!saved.created) {
-      return { alertId: saved.alert.id, deduplicated: true };
+      return this.resumeExistingAlertDispatch(saved.alert, traceparent);
     }
 
     if (this.hooks.deliveryOrchestrator) {
@@ -228,6 +228,45 @@ export class AlertingApplicationService {
       responseToken,
       responseTokenExpiresAt: saved.alert.responseTokenExpiresAt,
       deduplicated: false,
+    };
+  }
+
+  private async resumeExistingAlertDispatch(
+    existing: AlertRecord,
+    traceparent?: string
+  ): Promise<{
+    alertId: string;
+    deduplicated: true;
+    deliveries?: AlertDeliveryRecord[];
+    deliverySummary?: DeliverySummary;
+  }> {
+    if (!this.hooks.deliveryOrchestrator || existing.status !== 'active') {
+      return { alertId: existing.id, deduplicated: true };
+    }
+    const existingDeliveries = this.hooks.deliveryRepo
+      ? await this.hooks.deliveryRepo.listByAlertId(existing.id)
+      : [];
+    const hasUnfinished =
+      existingDeliveries.length === 0 ||
+      existingDeliveries.some((d) => d.status === 'queued' && d.attempts === 0);
+    if (!hasUnfinished) {
+      return {
+        alertId: existing.id,
+        deduplicated: true,
+        deliveries: existingDeliveries,
+        deliverySummary: summarizeAlertDeliveries(existingDeliveries),
+      };
+    }
+    const resumed = await this.hooks.deliveryOrchestrator.dispatchForAlert(
+      existing,
+      undefined,
+      traceparent
+    );
+    return {
+      alertId: existing.id,
+      deduplicated: true,
+      deliveries: resumed.deliveries,
+      deliverySummary: resumed.summary,
     };
   }
 

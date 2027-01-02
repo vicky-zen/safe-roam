@@ -517,14 +517,16 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
       onLateSuccess: (result) => {
         setSosTimedOut(false);
         setError('');
-        if (result?.deliveryStatus === 'queued_for_retry') {
-          setNotice(
-            `SOS recorded and queued for retry.${unknownHint} Trusted contacts have not been notified yet — open Alerts to check delivery.`
-          );
+        if (result?.deliveryStatus !== 'dispatched') {
+          setNotice('');
+          setError(`Not sent. Call ${config.market.emergencyNumber}. Saved to retry.${unknownHint}`);
         } else {
           setNotice(
-            `SOS alert recorded.${unknownHint} Open Alerts to confirm whether trusted contacts were notified.`
+            `Checking delivery status…${unknownHint} Call ${config.market.emergencyNumber} if you need immediate help.`
           );
+        }
+        if (result?.alertId) {
+          void pollAlertDeliveryStatus(result.alertId, unknownHint);
         }
         void loadSession();
       },
@@ -536,14 +538,16 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
 
     if (outcome.outcome === 'sent') {
       const result = outcome.value;
-      if (result?.deliveryStatus === 'queued_for_retry') {
-        setNotice(
-          `SOS recorded and queued for retry.${unknownHint} Trusted contacts have not been notified yet — open Alerts to check delivery.`
-        );
+      if (result?.deliveryStatus !== 'dispatched') {
+        setNotice('');
+        setError(`Not sent. Call ${config.market.emergencyNumber}. Saved to retry.${unknownHint}`);
       } else {
         setNotice(
-          `SOS alert recorded.${unknownHint} Open Alerts to confirm whether trusted contacts were notified.`
+          `Checking delivery status…${unknownHint} Call ${config.market.emergencyNumber} if you need immediate help.`
         );
+      }
+      if (result?.alertId) {
+        void pollAlertDeliveryStatus(result.alertId, unknownHint);
       }
       await loadSession();
       return;
@@ -564,11 +568,51 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
       await requestBackgroundSync();
       setNotice('');
       setError(
-        `SOS has NOT been sent due to a connection failure. It is saved on this device.${unknownHint} Call or text ${config.market.emergencyNumber} directly.`
+        `Not sent. Call ${config.market.emergencyNumber}. Saved on this device to retry.${unknownHint}`
       );
       return;
     }
     setError(message(reason));
+  }
+
+  async function pollAlertDeliveryStatus(alertId: string, unknownHint: string) {
+    const emergencyNum = config.market.emergencyNumber;
+    const maxAttempts = 10;
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      try {
+        const alert = await api<{
+          status?: string;
+          deliverySummary?: { overallStatus?: string; totalContacts?: number };
+        }>(`/alerts/${encodeURIComponent(alertId)}`);
+        const overall = alert?.deliverySummary?.overallStatus;
+        if (overall === 'delivered') {
+          setError('');
+          setNotice(`Delivered to trusted contact(s).${unknownHint} Call ${emergencyNum} if you need immediate help.`);
+          return;
+        }
+        if (overall === 'sent') {
+          setError('');
+          setNotice(
+            `Sent to provider — waiting for delivery confirmation.${unknownHint} Call ${emergencyNum} if you need immediate help.`
+          );
+        } else if (overall === 'no_contacts') {
+          setNotice('');
+          setError(`Not sent. No trusted contacts configured — nobody was notified. Call ${emergencyNum}.${unknownHint}`);
+          return;
+        } else if (overall === 'failed') {
+          setNotice('');
+          setError(`Not sent. Call ${emergencyNum}.${unknownHint}`);
+          return;
+        } else {
+          setNotice('');
+          setError(`Saved to retry. Not sent yet. Call ${emergencyNum}.${unknownHint}`);
+        }
+        if (alert?.status === 'resolved') return;
+      } catch {
+        // Keep polling briefly; never claim delivered when status cannot be checked.
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+    }
   }
 
   function scheduleShakeSos() {

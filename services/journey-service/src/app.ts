@@ -3,11 +3,13 @@ import {
   adminJourneysQuerySchema,
   BadGatewayError,
   batchPingsBodySchema,
+  CompositeAlertPublisher,
   createCheckinBodySchema,
   createMicroserviceServer,
   geocodeNearbyQuerySchema,
   geocodeReverseQuerySchema,
   geocodeSearchQuerySchema,
+  HttpAlertFallbackPublisher,
   InMemoryOutbox,
   KafkaEventPublisher,
   NotFoundError,
@@ -46,6 +48,8 @@ export interface JourneyAppOptions {
   readonly outbox?: OutboxStore;
   readonly db?: SqlExecutor;
   readonly identityServiceUrl?: string;
+  readonly alertingServiceUrl?: string;
+  readonly alertFallbackTimeoutMs?: number;
   readonly contactVerifier?: ContactOwnershipVerifier | null;
   readonly now?: () => number;
   readonly defaultReminderLeadSeconds?: number;
@@ -153,12 +157,43 @@ export function createJourneyApp(options: JourneyAppOptions = {}) {
 
   const configuredBrokers =
     options.kafkaBrokers !== undefined ? [...options.kafkaBrokers] : parseKafkaBrokers();
+  const alertingServiceUrl = (options.alertingServiceUrl ?? process.env.ALERTING_SERVICE_URL ?? '')
+    .trim()
+    .replace(/\/+$/, '');
+  const isProduction = process.env.NODE_ENV?.trim().toLowerCase() === 'production';
+
   const ownedKafkaPublisher =
     !options.publisher && configuredBrokers.length > 0
       ? new KafkaEventPublisher({ clientId: 'journey-service', brokers: configuredBrokers })
       : null;
-  const publisher: (EventBusPublisher & Partial<DeadLetterPublisher>) | null =
+  const primaryPublisher: (EventBusPublisher & Partial<DeadLetterPublisher>) | null =
     options.publisher ?? ownedKafkaPublisher;
+  const httpFallbackPublisher = alertingServiceUrl
+    ? new HttpAlertFallbackPublisher({
+        alertingServiceUrl,
+        internalAuthSecret,
+        timeoutMs: options.alertFallbackTimeoutMs ?? 3_000,
+        fetchImpl: options.fetchFn,
+      })
+    : null;
+
+  if (isProduction && !primaryPublisher && !httpFallbackPublisher) {
+    throw new Error(
+      'Missing alert delivery transport in production environment. Set KAFKA_BROKERS and/or ALERTING_SERVICE_URL.'
+    );
+  }
+
+  // Dual-path publisher: when both Kafka and ALERTING_SERVICE_URL are configured,
+  // alert events (manual SOS, missed check-in) are ALSO delivered immediately via HTTP
+  // so alerts are created even if Kafka accepts the event while the consumer is down.
+  const publisher: (EventBusPublisher & Partial<DeadLetterPublisher>) | null =
+    primaryPublisher && httpFallbackPublisher
+      ? Object.assign(new CompositeAlertPublisher(primaryPublisher, httpFallbackPublisher), {
+          publishDeadLetter: primaryPublisher.publishDeadLetter
+            ? primaryPublisher.publishDeadLetter.bind(primaryPublisher)
+            : undefined,
+        })
+      : primaryPublisher ?? httpFallbackPublisher;
 
   let outboxRelay: OutboxRelayWorker | null = null;
   let checkinScheduler: CheckinSchedulerWorker | null = null;
@@ -644,13 +679,14 @@ export function createJourneyApp(options: JourneyAppOptions = {}) {
   if (publisher) {
     outboxRelay = new OutboxRelayWorker(outbox, publisher, {
       serviceName: 'journey-service',
+      now: options.now,
       pollIntervalMs:
         options.outboxPollIntervalMs ?? parseInt(process.env.OUTBOX_POLL_INTERVAL_MS ?? '1000', 10),
       maxAttempts: options.outboxMaxAttempts ?? parseInt(process.env.OUTBOX_MAX_ATTEMPTS ?? '10', 10),
       baseBackoffMs:
         options.outboxBaseBackoffMs ?? parseInt(process.env.OUTBOX_BASE_BACKOFF_MS ?? '250', 10),
       maxBackoffMs:
-        options.outboxMaxBackoffMs ?? parseInt(process.env.OUTBOX_MAX_BACKOFF_MS ?? '15000', 10),
+        options.outboxMaxBackoffMs ?? parseInt(process.env.OUTBOX_MAX_BACKOFF_MS ?? '30000', 10),
       logger: server.logger,
       onDeadLetter: publisher.publishDeadLetter
         ? async (record, reason) => {

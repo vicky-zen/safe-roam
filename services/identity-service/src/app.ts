@@ -6,6 +6,7 @@ import {
   adminUsersQuerySchema,
   changePasswordBodySchema,
   closeRedisClient,
+  CompositeAlertPublisher,
   confirmVerificationBodySchema,
   createContactBodySchema,
   createMicroserviceServer,
@@ -13,6 +14,7 @@ import {
   deleteAccountBodySchema,
   fcmTokenBodySchema,
   forgotPasswordBodySchema,
+  HttpAlertFallbackPublisher,
   InMemoryOutbox,
   internalStepUpMfaBodySchema,
   isAdminRole,
@@ -123,12 +125,31 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
 
   const configuredBrokers =
     options.kafkaBrokers !== undefined ? [...options.kafkaBrokers] : parseKafkaBrokers();
+  const alertingServiceUrl = (options.alertingServiceUrl ?? process.env.ALERTING_SERVICE_URL ?? '').trim().replace(/\/+$/, '');
+  const internalAuthSecret = options.internalAuthSecret ?? process.env.INTERNAL_SERVICE_TOKEN ?? '';
+
   const ownedKafkaPublisher =
     !options.publisher && configuredBrokers.length > 0
       ? new KafkaEventPublisher({ clientId: 'identity-service', brokers: configuredBrokers })
       : null;
-  const publisher: (EventBusPublisher & Partial<DeadLetterPublisher>) | null =
+  const primaryPublisher: (EventBusPublisher & Partial<DeadLetterPublisher>) | null =
     options.publisher ?? ownedKafkaPublisher;
+  const httpFallbackPublisher = alertingServiceUrl
+    ? new HttpAlertFallbackPublisher({
+        alertingServiceUrl,
+        internalAuthSecret,
+        timeoutMs: 3_000,
+      })
+    : null;
+
+  const publisher: (EventBusPublisher & Partial<DeadLetterPublisher>) | null =
+    primaryPublisher && httpFallbackPublisher
+      ? Object.assign(new CompositeAlertPublisher(primaryPublisher, httpFallbackPublisher), {
+          publishDeadLetter: primaryPublisher.publishDeadLetter
+            ? primaryPublisher.publishDeadLetter.bind(primaryPublisher)
+            : undefined,
+        })
+      : primaryPublisher ?? httpFallbackPublisher;
 
   let outboxRelay: OutboxRelayWorker | null = null;
   const flushOutboxFn = publisher
@@ -142,8 +163,6 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
   const clockNow = options.now ?? (() => Date.now());
   const secureCookies = shouldUseSecureCookies();
   const isProduction = process.env.NODE_ENV?.trim().toLowerCase() === 'production';
-  const alertingServiceUrl = (options.alertingServiceUrl ?? process.env.ALERTING_SERVICE_URL ?? '').trim().replace(/\/+$/, '');
-  const internalAuthSecret = options.internalAuthSecret ?? process.env.INTERNAL_SERVICE_TOKEN ?? '';
 
   if (isProduction && !options.onSendVerificationCode && !alertingServiceUrl) {
     throw new Error(
@@ -889,13 +908,15 @@ export function createIdentityApp(options: IdentityAppOptions = {}) {
 
   if (publisher) {
     outboxRelay = new OutboxRelayWorker(outbox, publisher, {
+      serviceName: 'identity-service',
+      now: options.now,
       pollIntervalMs:
         options.outboxPollIntervalMs ?? parseInt(process.env.OUTBOX_POLL_INTERVAL_MS ?? '1000', 10),
       maxAttempts: options.outboxMaxAttempts ?? parseInt(process.env.OUTBOX_MAX_ATTEMPTS ?? '10', 10),
       baseBackoffMs:
         options.outboxBaseBackoffMs ?? parseInt(process.env.OUTBOX_BASE_BACKOFF_MS ?? '250', 10),
       maxBackoffMs:
-        options.outboxMaxBackoffMs ?? parseInt(process.env.OUTBOX_MAX_BACKOFF_MS ?? '15000', 10),
+        options.outboxMaxBackoffMs ?? parseInt(process.env.OUTBOX_MAX_BACKOFF_MS ?? '30000', 10),
       logger: server.logger,
       onDeadLetter: publisher.publishDeadLetter
         ? async (record, reason) => {

@@ -627,8 +627,9 @@ export class IdentityApplicationService {
         input.traceparent
       );
       if (this.hooks.flushOutbox) {
-        // Best-effort immediate dispatch; never fail or alter the covert login response
-        await this.hooks.flushOutbox().catch(() => undefined);
+        // Fire-and-forget so covert duress login latency matches a normal login
+        // and never waits on alerting-service.
+        void this.hooks.flushOutbox().catch(() => undefined);
       }
     }
 

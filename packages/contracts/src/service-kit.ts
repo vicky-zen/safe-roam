@@ -121,6 +121,11 @@ export function createStructuredLogger(serviceName: string, domain: string) {
 
 export class InMemoryOutbox implements OutboxStore {
   private readonly records: OutboxRecord[] = [];
+  private readonly now: () => number;
+
+  constructor(options: { readonly now?: () => number } = {}) {
+    this.now = options.now ?? (() => Date.now());
+  }
 
   public enqueue<T>(
     sourceService: string,
@@ -132,12 +137,13 @@ export class InMemoryOutbox implements OutboxStore {
     idempotencyKey: string,
     traceparent?: string
   ): OutboxRecord<T> {
+    const nowIso = new Date(this.now()).toISOString();
     const envelope: EventEnvelope<T> = {
       eventId: crypto.randomUUID(),
       eventType,
       schemaVersion: '1.0',
       sourceService,
-      occurredAt: new Date().toISOString(),
+      occurredAt: nowIso,
       idempotencyKey,
       traceparent,
       partitionKey: aggregateId,
@@ -163,10 +169,20 @@ export class InMemoryOutbox implements OutboxStore {
   }
 
   public pending(): OutboxRecord[] {
-    const now = Date.now();
+    const now = this.now();
     return this.records.filter(
       (r) => r.status === 'pending' && (!r.nextAttemptAt || Date.parse(r.nextAttemptAt) <= now)
     );
+  }
+
+  public claimPending(limit = 50, leaseMs = 30_000): OutboxRecord[] {
+    const now = this.now();
+    const due = this.pending().slice(0, limit);
+    const leaseUntil = new Date(now + Math.max(1_000, leaseMs)).toISOString();
+    for (const rec of due) {
+      rec.nextAttemptAt = leaseUntil;
+    }
+    return due;
   }
 
   public listPending(limit = 50, options: { readonly includeScheduled?: boolean } = {}): OutboxRecord[] {
