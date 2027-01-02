@@ -1,5 +1,6 @@
 import { Injectable, signal, computed } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
+import { IS_BACKGROUND_REQUEST } from '../core/http-context';
 import { Observable, catchError, map, of, tap } from 'rxjs';
 
 export interface Admin {
@@ -589,8 +590,9 @@ export class AdminService {
 
   // ── Admin Evolution Endpoints ─────────────────────────────────
 
-  getLiveOperations(): Observable<any> {
-    return this.http.get<any>('/api/admin/operations/live');
+  getLiveOperations(options?: { background?: boolean }): Observable<any> {
+    const context = options?.background ? new HttpContext().set(IS_BACKGROUND_REQUEST, true) : undefined;
+    return this.http.get<any>('/api/admin/operations/live', context ? { context } : undefined);
   }
 
   getUserIntelligence(id: string): Observable<any> {

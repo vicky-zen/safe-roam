@@ -55,8 +55,8 @@ export class OperationsLiveComponent implements OnInit, OnDestroy {
     }
   }
 
-  loadLiveSnapshot(): void {
-    this.adminService.getLiveOperations().subscribe({
+  loadLiveSnapshot(background = false): void {
+    this.adminService.getLiveOperations({ background }).subscribe({
       next: (res) => {
         if (res.success) {
           const data = res.data;
@@ -87,11 +87,11 @@ export class OperationsLiveComponent implements OnInit, OnDestroy {
 
     // Server automatically joins authenticated admins into admin_room on connect
     this.socket.on('location:update', () => {
-      this.loadLiveSnapshot();
+      this.loadLiveSnapshot(true);
     });
 
     this.socket.on('session:status', () => {
-      this.loadLiveSnapshot();
+      this.loadLiveSnapshot(true);
     });
 
     this.socket.on('sos:alert', (data) => {
@@ -100,7 +100,7 @@ export class OperationsLiveComponent implements OnInit, OnDestroy {
         summary: 'DISTRESS SIGNAL',
         detail: `Critical SOS alert: ${data?.alertType || 'Manual SOS'} reported.`
       });
-      this.loadLiveSnapshot();
+      this.loadLiveSnapshot(true);
     });
 
     this.socket.on('alert:status', (data) => {
@@ -109,7 +109,7 @@ export class OperationsLiveComponent implements OnInit, OnDestroy {
         summary: 'ALERT UPDATE',
         detail: `Alert ${data?.alertId ? `#${String(data.alertId).slice(0, 8)}` : ''} status updated to ${data?.status || 'active'}.`
       });
-      this.loadLiveSnapshot();
+      this.loadLiveSnapshot(true);
     });
   }
 

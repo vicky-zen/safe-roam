@@ -599,7 +599,7 @@ export class IdentityApplicationService {
       : loginNowMs + ACCESS_TOKEN_TTL_SECONDS * 1000;
     const sessionCreatedIso = new Date(loginNowMs).toISOString();
     await this.repo.upsertUserSession({
-      jti: sessionJti,
+      jti: sessionSid,
       userId: user.id,
       deviceLabel: describeUserAgent(input.userAgent),
       userAgent: input.userAgent ? input.userAgent.slice(0, 512) : null,
