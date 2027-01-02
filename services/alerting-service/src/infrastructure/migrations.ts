@@ -156,4 +156,13 @@ CREATE INDEX IF NOT EXISTS idx_alerts_user_created_id
   ON alerts (user_id, created_at DESC, id DESC);
 `,
   },
+  {
+    version: '007_alert_delivery_atomic_claim',
+    name: 'Prevent duplicate primary alert deliveries across concurrent alerting-service instances',
+    upSql: `
+CREATE UNIQUE INDEX IF NOT EXISTS idx_alert_deliveries_unique_primary
+  ON alert_deliveries (alert_id, escalation_level, channel, destination)
+  WHERE fallback_from_delivery_id IS NULL;
+`,
+  },
 ];

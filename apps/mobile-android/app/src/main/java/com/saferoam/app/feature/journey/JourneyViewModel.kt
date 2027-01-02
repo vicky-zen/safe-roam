@@ -3,9 +3,11 @@ package com.saferoam.app.feature.journey
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.saferoam.app.data.remote.dto.*
+import com.saferoam.app.domain.repository.AlertRepository
 import com.saferoam.app.domain.repository.SessionRepository
 import com.saferoam.app.core.hardware.SafetyHardwareManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,6 +25,7 @@ sealed interface JourneyUiState {
 @HiltViewModel
 class JourneyViewModel @Inject constructor(
     private val sessionRepository: SessionRepository,
+    private val alertRepository: AlertRepository,
     private val safetyHardwareManager: SafetyHardwareManager
 ) : ViewModel() {
 
@@ -159,13 +162,35 @@ class JourneyViewModel @Inject constructor(
                     _sosStatusMessage.value = if (res.deliveryStatus == "dispatched") {
                         "Checking delivery status. Call 112 if you need immediate help."
                     } else {
-                        "Not sent. Call 112."
+                        SosDeliveryMessages.offline().text
+                    }
+                    if (!res.alertId.isNullOrBlank()) {
+                        pollAlertDeliveryStatus(res.alertId)
                     }
                 }
                 .onFailure {
                     _sosState.value = false
-                    _sosStatusMessage.value = "Not sent. Call 112."
+                    _sosStatusMessage.value = SosDeliveryMessages.offline().text
                 }
+        }
+    }
+
+    private fun pollAlertDeliveryStatus(alertId: String) {
+        viewModelScope.launch {
+            for (attempt in 0 until 10) {
+                alertRepository.getAlertDetails(alertId)
+                    .onSuccess { alert ->
+                        val msg = SosDeliveryMessages.format(alert.deliverySummary?.overallStatus)
+                        _sosStatusMessage.value = msg.text
+                        if (msg.isTerminal || alert.status == "resolved") {
+                            return@launch
+                        }
+                    }
+                    .onFailure {
+                        // Keep polling briefly; never claim delivered when status cannot be checked.
+                    }
+                delay(2_000L)
+            }
         }
     }
 

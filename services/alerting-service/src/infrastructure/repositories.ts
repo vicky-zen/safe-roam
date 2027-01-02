@@ -783,6 +783,73 @@ export class PostgresAlertDeliveryRepository implements AlertDeliveryRepository 
     return d;
   }
 
+  public async createOrGetPrimary(
+    d: AlertDeliveryRecord
+  ): Promise<{ delivery: AlertDeliveryRecord; created: boolean }> {
+    const res = await this.db.query<AlertDeliveryRow>(
+      `INSERT INTO alert_deliveries
+        (id, alert_id, contact_id, contact_name, channel, destination, provider, status, escalation_level,
+         attempts, max_attempts, provider_message_id, failure_reason, fallback_from_delivery_id,
+         next_attempt_at, last_attempt_at, sent_at, delivered_at, created_at, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+       ON CONFLICT (alert_id, escalation_level, channel, destination)
+       WHERE fallback_from_delivery_id IS NULL
+       DO NOTHING
+       RETURNING *`,
+      [
+        d.id,
+        d.alertId,
+        d.contactId,
+        d.contactName,
+        d.channel,
+        d.destination,
+        d.provider,
+        d.status,
+        d.escalationLevel ?? 1,
+        d.attempts,
+        d.maxAttempts,
+        d.providerMessageId,
+        d.failureReason,
+        d.fallbackFromDeliveryId,
+        d.nextAttemptAt,
+        d.lastAttemptAt,
+        d.sentAt,
+        d.deliveredAt,
+        d.createdAt,
+        d.updatedAt,
+      ]
+    );
+    if (res.rows[0]) {
+      return { delivery: mapDeliveryRow(res.rows[0]), created: true };
+    }
+    const existing = await this.db.query<AlertDeliveryRow>(
+      `SELECT * FROM alert_deliveries
+       WHERE alert_id = $1 AND escalation_level = $2 AND channel = $3 AND destination = $4
+         AND fallback_from_delivery_id IS NULL
+       LIMIT 1`,
+      [d.alertId, d.escalationLevel ?? 1, d.channel, d.destination]
+    );
+    if (!existing.rows[0]) {
+      throw new Error(`Conflict creating primary alert delivery for alert ${d.alertId}, but existing row not found.`);
+    }
+    return { delivery: mapDeliveryRow(existing.rows[0]), created: false };
+  }
+
+  public async claimForAttempt(id: string, leaseMs = 30_000): Promise<AlertDeliveryRecord | null> {
+    const leaseSeconds = Math.max(1, Math.ceil(leaseMs / 1000));
+    const res = await this.db.query<AlertDeliveryRow>(
+      `UPDATE alert_deliveries
+       SET next_attempt_at = NOW() + make_interval(secs => $2),
+           updated_at = NOW()
+       WHERE id = $1
+         AND status IN ('queued', 'retrying')
+         AND next_attempt_at <= NOW()
+       RETURNING *`,
+      [id, leaseSeconds]
+    );
+    return res.rows[0] ? mapDeliveryRow(res.rows[0]) : null;
+  }
+
   public async findById(id: string): Promise<AlertDeliveryRecord | null> {
     const res = await this.db.query<AlertDeliveryRow>(
       `SELECT * FROM alert_deliveries WHERE id = $1 LIMIT 1`,
@@ -874,6 +941,35 @@ export class InMemoryAlertDeliveryRepository implements AlertDeliveryRepository 
   public async create(delivery: AlertDeliveryRecord): Promise<AlertDeliveryRecord> {
     this.byId.set(delivery.id, { ...delivery });
     return { ...delivery };
+  }
+
+  public async createOrGetPrimary(
+    delivery: AlertDeliveryRecord
+  ): Promise<{ delivery: AlertDeliveryRecord; created: boolean }> {
+    for (const existing of this.byId.values()) {
+      if (
+        !existing.fallbackFromDeliveryId &&
+        existing.alertId === delivery.alertId &&
+        (existing.escalationLevel ?? 1) === (delivery.escalationLevel ?? 1) &&
+        existing.channel === delivery.channel &&
+        existing.destination === delivery.destination
+      ) {
+        return { delivery: { ...existing }, created: false };
+      }
+    }
+    this.byId.set(delivery.id, { ...delivery });
+    return { delivery: { ...delivery }, created: true };
+  }
+
+  public async claimForAttempt(id: string, leaseMs = 30_000): Promise<AlertDeliveryRecord | null> {
+    const rec = this.byId.get(id);
+    if (!rec) return null;
+    if (rec.status !== 'queued' && rec.status !== 'retrying') return null;
+    const now = Date.now();
+    if (Date.parse(rec.nextAttemptAt) > now) return null;
+    rec.nextAttemptAt = new Date(now + Math.max(1_000, leaseMs)).toISOString();
+    rec.updatedAt = new Date(now).toISOString();
+    return { ...rec };
   }
 
   public async findById(id: string): Promise<AlertDeliveryRecord | null> {

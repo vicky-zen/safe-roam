@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { CircleAlert, Ellipsis, Home as HomeIcon, LogOut, Phone, PhoneCall, ShieldAlert, ShieldCheck, X, Settings as SettingsIcon } from 'lucide-react';
 import { api, ApiError, logout, retryPendingLogoutRevoke } from '../lib/api';
+import { formatSosDeliveryMessage } from '../lib/sos-delivery';
 import { rotatePqcSession } from '../lib/quantumCrypto';
 import {
   flushOfflineQueue,
@@ -585,29 +586,15 @@ export function AuthenticatedApp({ config }: { config: ClientConfig }) {
           deliverySummary?: { overallStatus?: string; totalContacts?: number };
         }>(`/alerts/${encodeURIComponent(alertId)}`);
         const overall = alert?.deliverySummary?.overallStatus;
-        if (overall === 'delivered') {
-          setError('');
-          setNotice(`Delivered to trusted contact(s).${unknownHint} Call ${emergencyNum} if you need immediate help.`);
-          return;
-        }
-        if (overall === 'sent') {
-          setError('');
-          setNotice(
-            `Sent to provider — waiting for delivery confirmation.${unknownHint} Call ${emergencyNum} if you need immediate help.`
-          );
-        } else if (overall === 'no_contacts') {
+        const formatted = formatSosDeliveryMessage(overall, emergencyNum, unknownHint);
+        if (formatted.isError) {
           setNotice('');
-          setError(`Not sent. No trusted contacts configured — nobody was notified. Call ${emergencyNum}.${unknownHint}`);
-          return;
-        } else if (overall === 'failed') {
-          setNotice('');
-          setError(`Not sent. Call ${emergencyNum}.${unknownHint}`);
-          return;
+          setError(formatted.text);
         } else {
-          setNotice('');
-          setError(`Saved to retry. Not sent yet. Call ${emergencyNum}.${unknownHint}`);
+          setError('');
+          setNotice(formatted.text);
         }
-        if (alert?.status === 'resolved') return;
+        if (formatted.isTerminal || alert?.status === 'resolved') return;
       } catch {
         // Keep polling briefly; never claim delivered when status cannot be checked.
       }

@@ -129,6 +129,10 @@ export interface EscalationPolicyRepository {
 
 export interface AlertDeliveryRepository {
   create(delivery: AlertDeliveryRecord): Promise<AlertDeliveryRecord>;
+  createOrGetPrimary?(
+    delivery: AlertDeliveryRecord
+  ): Promise<{ delivery: AlertDeliveryRecord; created: boolean }>;
+  claimForAttempt?(id: string, leaseMs?: number): Promise<AlertDeliveryRecord | null>;
   findById(id: string): Promise<AlertDeliveryRecord | null>;
   findByProviderMessageId(provider: string, providerMessageId: string): Promise<AlertDeliveryRecord | null>;
   listByAlertId(alertId: string): Promise<AlertDeliveryRecord[]>;

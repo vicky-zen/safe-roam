@@ -3,6 +3,24 @@ package com.saferoam.app.data.remote.dto
 import kotlinx.serialization.Serializable
 
 @Serializable
+data class DeliverySummaryDto(
+    @kotlinx.serialization.SerialName("totalDeliveries")
+    val totalDeliveries: Int = 0,
+    @kotlinx.serialization.SerialName("totalContacts")
+    val totalContacts: Int = 0,
+    @kotlinx.serialization.SerialName("deliveredContacts")
+    val deliveredContacts: Int = 0,
+    @kotlinx.serialization.SerialName("sentContacts")
+    val sentContacts: Int = 0,
+    @kotlinx.serialization.SerialName("pendingContacts")
+    val pendingContacts: Int = 0,
+    @kotlinx.serialization.SerialName("failedContacts")
+    val failedContacts: Int = 0,
+    @kotlinx.serialization.SerialName("overallStatus")
+    val overallStatus: String = "not_dispatched"
+)
+
+@Serializable
 data class AlertResponse(
     @kotlinx.serialization.SerialName("id")
     val id: String,
@@ -37,7 +55,9 @@ data class AlertResponse(
     @kotlinx.serialization.SerialName("escalationLevel")
     val escalationLevel: Int? = null,
     @kotlinx.serialization.SerialName("isCovert")
-    val isCovert: Boolean? = null
+    val isCovert: Boolean? = null,
+    @kotlinx.serialization.SerialName("deliverySummary")
+    val deliverySummary: DeliverySummaryDto? = null
 )
 
 @Serializable

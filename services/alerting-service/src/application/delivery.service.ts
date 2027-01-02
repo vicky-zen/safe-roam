@@ -494,8 +494,10 @@ export class AlertDeliveryOrchestrator {
         createdAt: now,
         updatedAt: now,
       };
-      await this.deliveryRepo.create(record);
-      await this.attemptDelivery(record, effectiveAlert, traceparent);
+      const targetRecord = this.deliveryRepo.createOrGetPrimary
+        ? (await this.deliveryRepo.createOrGetPrimary(record)).delivery
+        : await this.deliveryRepo.create(record);
+      await this.attemptDelivery(targetRecord, effectiveAlert, traceparent);
     }
 
     const finalDeliveries = await this.deliveryRepo.listByAlertId(alert.id);
@@ -610,6 +612,16 @@ export class AlertDeliveryOrchestrator {
   ): Promise<AlertDeliveryRecord> {
     if (delivery.status === 'sent' || delivery.status === 'delivered') {
       return delivery;
+    }
+
+    // Atomically claim with an expiring lease so two concurrent alerting-service
+    // instances (or retry workers) can never send the same delivery row twice.
+    if (this.deliveryRepo.claimForAttempt) {
+      const claimed = await this.deliveryRepo.claimForAttempt(delivery.id, 30_000);
+      if (!claimed) {
+        return (await this.deliveryRepo.findById(delivery.id)) ?? delivery;
+      }
+      delivery = claimed;
     }
 
     const alert = alertOverride ?? (await this.alertRepo.findById(delivery.alertId));
